@@ -198,6 +198,7 @@ export interface DataContextValue {
   activeVehicleVerified: boolean;
   fillups: Fillup[];
   prices: RegulatedPriceConfig | null;
+  priceSnapshotAt?: number;
   updateAdminPrices: (payload: OutboxPayload) => Promise<void>;
   /** True while the initial fill-up snapshot is still loading. */
   loadingFillups: boolean;
@@ -800,6 +801,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const vehicleDocumentsRef = useRef(new Map<string, OutboxPayload>());
   const [fillups, setFillups] = useState<Fillup[]>([]);
   const [fillupPriceSnapshot, setFillupPriceSnapshot] = useState<{ scope: TankInputScope; values: ReadonlyMap<string, boolean> } | null>(null);
+  const [priceSnapshotAt, setPriceSnapshotAt] = useState(0);
   const [prices, setPrices] = useState<RegulatedPriceConfig | null>(null);
   const [ready, setReady] = useState(false);
   const [loadingFillups, setLoadingFillups] = useState(true);
@@ -1505,6 +1507,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         known = withKnownPriceNotices(normalizePriceDocument(snapshot.data()), known);
         const next = known;
         const publicPrices = cachedPublicPrices();
+        setPriceSnapshotAt(Date.now());
         setPrices(current => withPublicPrices(withKnownPriceNotices(next, current), publicPrices));
         writeCache(uid, "prices", next);
       },
@@ -1524,7 +1527,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden' || Date.now() - lastAttempt < 15 * 60_000) return;
       lastAttempt = Date.now();
       void refreshPublicPrices().then(reading => {
-        if (active) setPrices(current => withPublicPrices(current, reading));
+        if (!active) return;
+        setPriceSnapshotAt(Date.now());
+        setPrices(current => withPublicPrices(current, reading));
       }).catch(() => { /* Cached/server prices remain visible. */ });
     };
     refresh();
@@ -2988,6 +2993,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       activeVehicleVerified,
       fillups: scopedFillups,
       prices,
+      priceSnapshotAt,
       updateAdminPrices,
       loadingFillups: scopedLoadingFillups,
       fillupsFromCache,
@@ -3062,6 +3068,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       activeVehicleVerified,
       scopedFillups,
       prices,
+      priceSnapshotAt,
       updateAdminPrices,
       scopedLoadingFillups,
       fillupsFromCache,
