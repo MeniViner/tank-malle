@@ -19,7 +19,8 @@ it('keeps counts of ordered users separate from permission errors for event tota
     return new Response(null, { status: 403 });
   });
   const result = await readJourney('fixture');
-  expect(requests).toHaveLength(5);
+  expect(requests).toHaveLength(6);
+  expect(result.ota).toEqual({ status: 'forbidden' });
   expect(result.funnel).toMatchObject({ status: 'ok', counts: { signin_viewed: 9, first_action_saved: 2 } });
   expect(result.operations).toEqual({ status: 'forbidden' });
 });

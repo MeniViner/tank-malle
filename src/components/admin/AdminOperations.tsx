@@ -186,17 +186,19 @@ async function readJourney(signal: AbortSignal) {
 }
 
 export function AdminJourney({ revision, dedicated = false }: { revision: number; dedicated?: boolean }) {
-  const [report, setReport] = useState<'funnel' | 'writes'>('funnel');
+  const [report, setReport] = useState<'funnel' | 'writes' | 'ota'>('funnel');
   const { value, loading } = useLoad(readJourney, revision);
   const result = value?.result;
   const data = result?.status === 'ok' ? result.value : null;
-  return <AdminPanel title={dedicated && report === 'writes' ? 'שמירות ואישורי שרת' : 'מהכניסה לפעולה הראשונה'} note="שבעת הימים המלאים האחרונים לפי GA4 · מכשירים שהפעילו מדידה">
+  return <AdminPanel title={dedicated && report === 'ota' ? 'עדכוני Android' : dedicated && report === 'writes' ? 'שמירות ואישורי שרת' : 'מהכניסה לפעולה הראשונה'} note="שבעת הימים המלאים האחרונים לפי GA4 · מכשירים שהפעילו מדידה">
     {dedicated && <Segmented value={report} onChange={setReport} size="sm" ariaLabel="סוג דוח"
-      options={[{ value: 'funnel', label: 'שלבי ההצטרפות' }, { value: 'writes', label: 'שמירה וסנכרון' }]} />}
+      options={[{ value: 'funnel', label: 'שלבי ההצטרפות' }, { value: 'writes', label: 'שמירה וסנכרון' }, { value: 'ota', label: 'עדכוני Android' }]} />}
     {data ? <>
       <p className="helper">עודכן {date(data.collectedAt)} {value && value.checkedAt - data.collectedAt > 12 * 3600000 && <Badge tone="warn">הנתונים ישנים</Badge>}</p>
       {(!dedicated || report === 'funnel') && <><h3>משתמשים שהגיעו לכל שלב לפי הסדר</h3>
       <JourneyRows labels={journey.steps} report={data.funnel} /></>}
+      {(!dedicated || report === 'ota') && <><h3>עדכונים מרחוק ב־Android</h3>
+        {data.ota ? <JourneyRows labels={journey.ota} report={data.ota} /> : <p className="helper">טרם התקבל דוח עדכונים.</p>}</>}
       {(!dedicated || report === 'writes') && <><h3>שמירה וסנכרון בכל המסלולים הנמדדים</h3>
       <p className="helper">כל רשומת יומן נספרת כשהיא נשמרת במכשיר וכשהשרת מאשר אותה. בייבוא נספרת כל רשומה בנפרד. האישור עשוי להגיע ביום אחר.</p>
       <JourneyRows labels={journey.writes} report={data.operations} />
