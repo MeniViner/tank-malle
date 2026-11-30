@@ -19,6 +19,11 @@ on:
   schedule:
     # UTC; actual price activation is derived from the notice in Asia/Jerusalem.
     - cron: "17 */2 * * *"
+  push:
+    branches: [main]
+    paths:
+      - 'src/lib/prices/publicSource.ts'
+      - 'scripts/updateFuelPrices.mjs'
   workflow_dispatch:
 
 concurrency:
@@ -52,3 +57,12 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node "$RUNNER_TEMP/tank-fuel/scripts/updateFuelPrices.mjs"
+
+  notify:
+    needs: update
+    uses: ./.github/workflows/push-notifications.yml
+    with:
+      prices: true
+    secrets:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}

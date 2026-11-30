@@ -32,6 +32,22 @@ const sender = (results: Record<string, SendResult> | ((device: string, message:
 const at = { today: '2026-11-11', now: 1 };
 
 describe('runPush', () => {
+  it('sends a price once per account with a petrol car, independently of reminders', async () => {
+    const priceNotice = { effectiveFrom: 2000, pricePerLiter: 7.61, retrievedAt: 1, sourceUrl: '', publishedOn: null, via: 'direct' as const,
+      change: { effectiveFrom: 2000, price: 7.61, previousPrice: 7.85, delta: -.24, sourceUrl: null } };
+    const options = { ...at, priceNotice };
+    const vehicles = [{ id: 'v1', fuelType: '95' }, { id: 'v2', fuelType: '95' }];
+    const { store, reads } = fakeStore({ vehicles, profile: { settings: { reminderNotifications: false } } });
+    const s = sender();
+    await runPush(store, s.send, options);
+    await runPush(store, s.send, options);
+    expect(s.calls).toHaveLength(1);
+    expect(s.calls[0].message.title).toContain('יוזל');
+    expect(reads).toEqual([]);
+    for (const other of [fakeStore({ vehicles, profile: { settings: { priceNotifications: false } } }), fakeStore({ vehicles: [{ id: 'ev', fuelType: 'electric' }] })])
+      expect((await runPush(other.store, s.send, options)).messages).toBe(0);
+    expect((await runPush(fakeStore({ vehicles }).store, s.send, { ...options, now: 2000 })).messages).toBe(0);
+  });
   it('sends a due reminder once to every device, then never again', async () => {
     const { store, sent } = fakeStore({ devices: ['d1', 'd2'] }), s = sender();
     expect(await runPush(store, s.send, at)).toMatchObject({ users: 1, devices: 2, messages: 2, occurrences: 1 });

@@ -19,6 +19,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import webpush from 'web-push';
 import { WEB_PUSH_PUBLIC_KEY } from '../../src/lib/push/config';
+import { normalizePriceDocument, upcomingOfficialPrice } from '../../src/lib/prices/regulated';
 import { runPush, type PushStore, type RawDoc } from '../../src/lib/push/run';
 
 const TIME_ZONE = 'Asia/Jerusalem';
@@ -89,21 +90,26 @@ async function main() {
   if (privateKey) webpush.setVapidDetails('https://tank-malle.web.app', WEB_PUSH_PUBLIC_KEY, privateKey);
 
   const now = Date.now();
+  const priceOnly = process.argv.includes('--prices');
+  const priceNotice = priceOnly ? upcomingOfficialPrice(normalizePriceDocument((await db.doc('appConfig/fuelPrices').get()).data()), now) : null;
+  if (priceOnly && !priceNotice?.change) { console.log('No confirmed upcoming price change.'); return; }
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now);
   const report = await runPush(store, async (subscription, message) => {
     try {
+      const ttl = priceNotice ? Math.floor((priceNotice.effectiveFrom - Date.now()) / 1000) : 86400;
+      if (ttl < 1) return 'failed';
       if ('transport' in subscription) {
         await getMessaging().send({
           token: subscription.token,
-          data: { uid: subscription.uid, route: message.url, event: message.tag },
-          android: { priority: 'high', ttl: 12 * 3_600_000 },
+          data: { uid: subscription.uid, route: message.url, event: message.tag, ...(priceNotice ? { priceTitle: message.title, priceBody: message.body } : {}) },
+          android: { priority: 'high', ttl: Math.min(ttl, 43200) * 1000 },
         });
         return 'sent';
       }
       await webpush.sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
         JSON.stringify({ title: message.title, body: message.body, url: message.url, tag: message.tag }),
         // The timeout keeps one unanswering address from holding up everyone after it.
-        { TTL: 24 * 60 * 60, urgency: message.urgent ? 'high' : 'normal', timeout: 10_000 });
+        { TTL: Math.min(ttl, 86400), urgency: message.urgent ? 'high' : 'normal', timeout: 10_000 });
       return 'sent';
     } catch (error) {
       const failure = error as { statusCode?: number; code?: string };
@@ -112,8 +118,8 @@ async function main() {
       console.warn(`push failed (${failure.statusCode ?? failure.code ?? 'network'}) for one device`);
       return 'failed';
     }
-  }, { today, now, dryRun, warn: message => console.warn(message) });
-  if (!dryRun) await db.doc('ownerConsole/delivery').set({ checkedAt: now, ...report });
+  }, { today, now, dryRun, priceNotice: priceNotice ?? undefined, warn: message => console.warn(message) });
+  if (!dryRun) await db.doc('ownerConsole/delivery').set(priceOnly ? { priceDelivery: { checkedAt: now, ...report } } : { checkedAt: now, ...report }, { merge: true });
   console.log(`${dryRun ? 'dry run' : 'sent'} ${today} · project ${projectId} · ${JSON.stringify(report)}`);
   // The other accounts were served; the failed run still shows red so it gets looked at.
   if (report.errors) process.exitCode = 1;
