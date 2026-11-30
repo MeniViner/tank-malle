@@ -10,6 +10,7 @@ function fakeStore(over: { plans?: RawDoc[]; vehicles?: RawDoc[]; profile?: Reco
   const sent = new Map<string, string>(), removed: string[] = [], reads: string[] = [];
   const subs: RegisteredPushDevice[] = (over.users ?? ['alice']).flatMap(uid => (over.devices ?? ['d1']).map(id => ({ uid, id, endpoint: `https://push/${id}`, p256dh: 'k', auth: 'a', createdAt: over.createdAt?.[id] ?? null })));
   const store: PushStore = {
+    monthlyActivity: async () => false,
     subscriptions: async () => subs.filter(s => !removed.includes(s.id)),
     profile: async uid => { if (uid === over.broken) throw new Error('quota'); return over.profile === undefined ? { settings: {} } : over.profile; },
     vehicles: async () => over.vehicles ?? [{ id: 'v1', nickname: 'המשפחתית', archived: false }],
@@ -33,6 +34,28 @@ const sender = (results: Record<string, SendResult> | ((device: string, message:
 const at = { today: '2026-11-11', now: 1 };
 
 describe('runPush', () => {
+  it('delivers the closed month once per eligible vehicle through the Android summary channel', async () => {
+    const { store, sent } = fakeStore({ vehicles: [{ id: 'first', nickname: 'private-name' }, { id: 'empty' }, { id: 'archived', archived: true }],
+      profile: { settings: { reminderNotifications: false, priceNotifications: false } } });
+    const [web] = await store.subscriptions();
+    store.subscriptions = vi.fn(async () => [web, { uid: 'alice', id: 'phone', token: 'fixture', transport: 'fcm' as const }]);
+    store.monthlyActivity = vi.fn(async (_uid, car, month) => car === 'first' && month === '2026-11');
+    const options = { today: '2026-12-01', now: 1, monthly: true };
+    const s = sender();
+    expect((await runPush(store, s.send, { ...options, today: '2026-12-08' })).devices).toBe(0);
+    expect(store.subscriptions).not.toHaveBeenCalled();
+    expect(await runPush(store, s.send, { ...options, dryRun: true })).toMatchObject({ devices: 1, messages: 1 });
+    expect(sent.size).toBe(0);
+    await runPush(store, s.send, options);
+    await runPush(store, s.send, { ...options, today: '2026-12-06' });
+    expect(s.calls).toHaveLength(1);
+    const [{ device, message }] = s.calls;
+    expect(device).toBe('phone');
+    expect(nativePushPayload('alice', message)).toMatchObject({ category: 'summary', title: 'כמה עלה לך הרכב בנובמבר?',
+      route: '/open?vehicle=first&to=%2Fstats%3Ftab%3Dspend%26month%3D2026-11' });
+    expect(message.title + message.body).not.toMatch(/private-name|₪/);
+    expect([...sent.values()]).toEqual(['first:month:2026-11']);
+  });
   it('sends a price once per account with a petrol car, independently of reminders', async () => {
     const priceNotice = { effectiveFrom: 2000, pricePerLiter: 7.61, retrievedAt: 1, sourceUrl: '', publishedOn: null, via: 'direct' as const,
       change: { effectiveFrom: 2000, price: 7.61, previousPrice: 7.85, delta: -.24, sourceUrl: null } };

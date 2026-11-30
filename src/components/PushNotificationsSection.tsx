@@ -17,6 +17,8 @@ const NOTE: Record<PushStatus, string> = {
   unavailable: 'לא ניתן לאמת את הרישום לשרת. בדקו את החיבור ורעננו את ההגדרות.',
 };
 
+const ANDROID_NOTE = 'מחירי דלק, טסט, ביטוח, טיפולים וסיכומי הוצאות חודשיים מגיעים לטלפון. את קטגוריות ההתראות אפשר לנהל בהגדרות Android.';
+
 /** Real phone notifications (Web Push), per device. The in-app list is unchanged. */
 function usePushControls() {
   const { user } = useAuth();
@@ -86,8 +88,8 @@ export function PushNotificationsSection() {
     </GroupRow></div>
     <p className="helper">{nativeBuild && !remote && (status === 'on' || status === 'off')
       ? 'תזכורות מקומיות לטסט, ביטוח וטיפולים לפי הנתונים שסונכרנו למכשיר.'
-      : status ? NOTE[status] : 'בודקים את ההרשאה במכשיר…'}</p>
-    {status === 'denied' && remote ? <Button variant="secondary" onClick={() => {
+      : remote && (status === 'on' || status === 'off') ? ANDROID_NOTE : status ? NOTE[status] : 'בודקים את ההרשאה במכשיר…'}</p>
+    {remote && (status === 'denied' || status === 'on') ? <Button variant="secondary" onClick={() => {
       void import('../lib/native/remotePush').then(module => module.TankRemotePush.openSettings()).catch(() => {});
     }}>פתיחת הגדרות התראות ב־Android</Button> : null}
     {error ? <p role="alert" className="text-[14px] text-danger">{error}</p> : null}
@@ -108,7 +110,7 @@ export function PushNotificationsInvite({ uid }: { uid: string }) {
   };
   return <Sheet open={open} onClose={close} title="לקבל התראות במכשיר?">
     <div className="flex flex-col gap-3">
-      <p>{status === 'needsInstall' ? NOTE.needsInstall : nativeBuild && !remote ? 'טסט, ביטוח וטיפולים מגיעים כהודעה במכשיר גם כשמסך האפליקציה סגור.' : NOTE.off}</p>
+      <p>{status === 'needsInstall' ? NOTE.needsInstall : nativeBuild && !remote ? 'טסט, ביטוח וטיפולים מגיעים כהודעה במכשיר גם כשמסך האפליקציה סגור.' : remote ? ANDROID_NOTE : NOTE.off}</p>
       {status === 'off' ? <Button full loading={busy} onClick={() => void toggle(true)}>הפעלת התראות</Button> : null}
       {error ? <p role="alert">{error}</p> : null}
       <Button full variant="secondary" onClick={close}>{status === 'needsInstall' ? 'הבנתי' : 'אולי אחר כך'}</Button>

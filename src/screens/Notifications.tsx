@@ -13,11 +13,12 @@ import { vehicleDay } from '../lib/vehicle/format';
 import { parseCivilDay } from '../lib/civilDate';
 import { snoozePresets } from '../lib/vehicle/snooze';
 import { createNotificationUndo, restoredNotification } from '../lib/vehicle/notificationUndo';
-import { ArchiveIcon, TrashIcon, RestoreIcon, BellIcon, ChevronStart, PumpIcon, WarningIcon, CloudOffIcon, WrenchIcon, DocumentIcon } from '../components/icons';
+import { ArchiveIcon, TrashIcon, RestoreIcon, BellIcon, ChevronStart, PumpIcon, WarningIcon, CloudOffIcon, WrenchIcon, DocumentIcon, ChartIcon } from '../components/icons';
 import type { NotificationState } from '../lib/vehicle/model';
 import '../notification-design.css';
 
 const notificationKinds = {
+  recap: { label: 'סיכום חודשי', icon: ChartIcon },
   price: { label: 'מחירי דלק', icon: PumpIcon },
   document: { label: 'מסמכי רכב', icon: DocumentIcon },
   reminder: { label: 'טיפולי רכב', icon: WrenchIcon },
