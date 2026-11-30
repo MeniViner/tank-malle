@@ -35,7 +35,7 @@ export function SpendingInsights({ month, stats, consumption, range, from, to, h
   const vehicle = useVehicleData();
   const ev = isEv(useData().activeVehicle);
   const copy = energyCopy(ev);
-  const recap = useMemo(() => month ? monthlyRecap(vehicle.ledger, month, ev) : null, [vehicle.ledger, month, ev]);
+  const recap = month ? monthlyRecap(vehicle.ledger, month, ev) : null;
   const tank = useTankEstimate();
   const tco = useTco(tank.estimate.mobility.kmPerDay);
   const summary = useMemo(() => spendingSummary(vehicle.ledger, from, to), [vehicle.ledger, from, to]);
