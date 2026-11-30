@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cachedPublicPrices } from './browserFetch';
-import { latestOfficialPriceChange, normalizePriceDocument, officialPriceFor, regulatedMaxPrice, suggestPricePerLiter, upcomingOfficialPrice, withPublicPrices, type RegulatedPriceConfig } from './regulated';
+import { latestOfficialPriceChange, normalizePriceDocument, officialPriceFor, regulatedMaxPrice, suggestPricePerLiter, upcomingOfficialPrice, withKnownPriceNotices, withPublicPrices, type RegulatedPriceConfig } from './regulated';
 import { CHECKED_AT, FIFTH, NOVEMBER, NOVEMBER_FIFTH, NOVEMBER_START, OCTOBER, OCTOBER_START, SNAPSHOT } from './__fixtures__/officialNotices';
 
 const config = () => withPublicPrices(null, SNAPSHOT, CHECKED_AT)!;
@@ -77,6 +77,20 @@ describe('active and upcoming official prices', () => {
     expect(officialPriceFor(data, '95', NOVEMBER_FIFTH).price).toBe(7.35);
     const reopened = withPublicPrices(data, { notices: [NOVEMBER, stale], readAt: CHECKED_AT }, NOVEMBER_FIFTH + 1000);
     expect(officialPriceFor(reopened, '95', NOVEMBER_FIFTH + 1000).price).toBe(7.35);
+  });
+  it('keeps the latest dated evidence across partial snapshots and respects a newer withdrawal', () => {
+    const fresh = config();
+    const partial = withPublicPrices(null, { notices: [OCTOBER, NOVEMBER], readAt: CHECKED_AT }, CHECKED_AT)!;
+    expect(upcomingOfficialPrice(withKnownPriceNotices(partial, fresh), CHECKED_AT)?.sourceUrl).toBe(FIFTH.url);
+    const later = CHECKED_AT + 2000;
+    const withdrawn = withPublicPrices(fresh, { notices: [], checkedUrls: [FIFTH.url], readAt: later }, later)!;
+    expect(upcomingOfficialPrice(withKnownPriceNotices(withdrawn, fresh), later)).toBeNull();
+    expect(upcomingOfficialPrice(withKnownPriceNotices(fresh, withdrawn), later)).toBeNull();
+  });
+  it('keeps legacy positive readings but discards unverified checked-page flags from the old browser cache', () => {
+    vi.useFakeTimers(); vi.setSystemTime(CHECKED_AT);
+    vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'tm.official-price.v3' ? JSON.stringify(SNAPSHOT) : null });
+    expect(cachedPublicPrices()).toMatchObject({ notices: SNAPSHOT.notices, checkedUrls: [] });
   });
   it('does not let an old checked-URL cache cancel a newer server notice', () => {
     const data = config();

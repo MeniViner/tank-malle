@@ -31,7 +31,9 @@ function useVehicleSources() {
   const care=useMemo(()=>demoCare?{scope,data:Object.fromEntries(CARE_COLLECTIONS.map(name=>[name,(demoCare[name]??[]).filter(row=>validCareRecord(name,row))])) as unknown as CareData,loaded:[...CARE_COLLECTIONS] as string[],cached:[] as string[],errors:[] as string[],malformed:0,loading:false}:accountCare,[demoCare,accountCare,scope]);
   const notificationLifetime=useMemo(()=>({uid,vehicleId}),[uid,vehicleId]);
   const [extra,setExtra]=useState<ExtraSourceState>(emptyExtraSources);
-  const [now,setNow]=useState(()=>Date.now());
+  const [clockTime,setNow]=useState(()=>Date.now());
+  // A price read can arrive between minute ticks.
+  const now = Math.max(clockTime, data.priceSnapshotAt ?? 0);
   const today=localDay(new Date(now));
   useEffect(()=>{const resume=()=>setNow(Date.now());window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);const timer=setInterval(resume,60000);return()=>{clearInterval(timer);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume);};},[]);
   useEffect(()=>{if(!uid||!vehicleId||data.demo)return;let current=true;const invalid=new Map<string,number>();

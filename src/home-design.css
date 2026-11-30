@@ -11,9 +11,11 @@
 .home-spotlight-track { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 4px 0; }
 .home-spotlight-track::-webkit-scrollbar { display: none; }
 .home-spotlight-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
-.home-spotlight-dots { display: flex; gap: 5px; padding: 5px 2px 0; }
-.home-spotlight-dots i { width: 5px; height: 5px; border-radius: 99px; background: var(--line); }
-.home-spotlight-dots i[data-active="true"] { width: 17px; background: var(--ink); }
+.home-spotlight-dots { display: flex; justify-content: center; }
+.home-spotlight-dots button { display: grid; place-items: center; width: 32px; height: 28px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; cursor: pointer; }
+.home-spotlight-dots button::after { content: ""; width: 7px; height: 7px; border-radius: 99px; background: var(--ink-2); }
+.home-spotlight-dots button[aria-current="true"]::after { width: 17px; background: var(--ink); }
+.home-spotlight-dots button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .home-empty { display: grid; gap: 12px; padding: 22px 20px; border: 1px dashed var(--line); border-radius: var(--r-lg); color: var(--ink); }
 .home-empty h2 { margin: 0; font: 400 42px/1 var(--font-display); }
 .home-empty p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
