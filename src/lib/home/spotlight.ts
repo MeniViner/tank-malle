@@ -83,6 +83,9 @@ export function deriveSpotlight(input: SpotlightInput): SpotlightItem[] {
     target: { kind: "route", to: "/settings/unsynced" },
   });
   if (!vehicle) return items;
+  const pricesForVehicle = isEv(vehicle) ? [] : priceSpotlights(prices, vehicle, now);
+  const hasUpcomingPrice = pricesForVehicle.some(item => item.id.startsWith("price:95:upcoming:"));
+  if (hasUpcomingPrice) items.push(...pricesForVehicle);
   const mileageCards: SpotlightItem[] = [];
   const mileageAge = mileage ? (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${mileage.day}T12:00:00Z`)) / 86_400_000 : Infinity;
   if (mileage && !mileage.ambiguous && mileageAge >= 0 && mileageAge <= 30) {
@@ -119,7 +122,7 @@ export function deriveSpotlight(input: SpotlightInput): SpotlightItem[] {
   const date = new Date(now);
   const previousDate = new Date(date.getFullYear(), date.getMonth(), 0, 23, 59, 59, 999);
   const previousMonth = monthKey(+previousDate);
-  if (!ev) items.push(...priceSpotlights(prices, vehicle, now));
+  if (!hasUpcomingPrice) items.push(...pricesForVehicle);
   if (input.historyComplete !== false && date.getDate() <= 7) {
     const rows = ledger.filter(row => row.day.startsWith(previousMonth) && row.financial);
     const fuel = rows.filter(row => row.kind === "fuel"), services = rows.filter(row => row.kind === "service");

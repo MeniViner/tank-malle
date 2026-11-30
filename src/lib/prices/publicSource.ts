@@ -215,7 +215,16 @@ export async function readPublicPrices(now = Date.now(), fetcher: typeof fetch =
       page = await read(url, fetcher, 'public-reader');
       parsed = page && parsePublicNotice(page.body);
     }
-    if (!page || !parsed || now - parsed.effectiveFrom > 100 * DAY || parsed.effectiveFrom - now > 45 * DAY) return { url, checked: !!page || !!direct && !!parsePublicAnnouncement(direct.body), reading: null };
+    if (!page || !parsed) {
+      // A 200 response can be an empty shell. Only an explicit cancellation
+      // can withdraw the previous notice when neither route has a dated price.
+      const cancelled = [direct, page].some(result => result &&
+        /(?:הודעה זו|ההודעה על (?:עדכון|שינוי) מחירי הדלק) בוטלה/.test(plainText(result.body)));
+      return { url, checked: cancelled, reading: null };
+    }
+    if (now - parsed.effectiveFrom > 100 * DAY || parsed.effectiveFrom - now > 45 * DAY) {
+      return { url, checked: true, reading: null };
+    }
     return { url, checked: true, reading: { ...parsed, effectiveDateSource: 'notice' as const, month: israelMonthKey(parsed.effectiveFrom), url, via: page.via, readAt: now } };
   }));
   const notices = readings.map(p => p.reading).filter((p): p is NonNullable<typeof p> => p !== null);

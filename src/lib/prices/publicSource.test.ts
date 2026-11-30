@@ -54,6 +54,14 @@ describe('official dated notices', () => {
     const snapshot = await readPublicPrices(CHECKED_AT, fetcher);
     expect(snapshot.notices.map(p => [p.price, p.via])).toEqual([[7.35, 'public-reader']]);
   });
+  it('does not withdraw a confirmed notice when both routes return an unreadable shell', async () => {
+    const later = CHECKED_AT + 3000;
+    const snapshot = await readPublicPrices(later, async url => new Response(
+      String(url).includes('collectors') ? FIFTH.url : String(url) === NOVEMBER.url ? NOVEMBER_BODY : '<html></html>'
+    ));
+    expect(snapshot.checkedUrls).not.toContain(FIFTH.url);
+    expect(mergePublicSnapshots(SNAPSHOT, snapshot).notices).toContainEqual(FIFTH);
+  });
   it('uses body dates even when the URL disagrees, and never manufactures activation from the URL', async () => {
     const fetcher = vi.fn(async (url: string | URL | Request) => String(url).includes('collectors') ? new Response(FIFTH.url)
       : String(url) === FIFTH.url ? new Response(NOVEMBER_BODY) : new Response('', { status: 404 }));

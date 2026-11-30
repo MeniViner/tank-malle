@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components -- A context provider and its consumer hook share the same private context. */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { collection, onSnapshot, type QuerySnapshot, type DocumentData } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { subscribeResilient } from '../lib/subscribeResilient';
@@ -32,6 +32,9 @@ function useVehicleSources() {
   const notificationLifetime=useMemo(()=>({uid,vehicleId}),[uid,vehicleId]);
   const [extra,setExtra]=useState<ExtraSourceState>(emptyExtraSources);
   const [now,setNow]=useState(()=>Date.now());
+  // A fresh price read can arrive between minute ticks. Compare its retrieval
+  // timestamp with the time of delivery before painting the updated notice.
+  useLayoutEffect(() => { setNow(Date.now()); }, [data.prices]);
   const today=localDay(new Date(now));
   useEffect(()=>{const resume=()=>setNow(Date.now());window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);const timer=setInterval(resume,60000);return()=>{clearInterval(timer);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume);};},[]);
   useEffect(()=>{if(!uid||!vehicleId||data.demo)return;let current=true;const invalid=new Map<string,number>();

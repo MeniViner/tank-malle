@@ -124,6 +124,7 @@ import {
 } from "../lib/types";
 import {
   normalizePriceDocument,
+  withKnownPriceNotices,
   type RegulatedPriceConfig,
 } from "../lib/prices/regulated";
 import {
@@ -1047,7 +1048,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setVehicleSnapshot({ scope: accountScope, records: cachedVehicles, documentImages: new Map(), identities: new Map(), pendingIds: new Set() });
       setFromCache(true);
     }
-    if (cachedPrices) setPrices(cachedPrices);
+    if (cachedPrices) setPrices(withPublicPrices(cachedPrices, cachedPublicPrices()));
     if (cachedSettings || cachedVehicles?.length) setReady(true);
   }, [uid, accountScope]);
 
@@ -1487,18 +1488,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (!uid) return;
     const generation = generationRef.current;
 
+    let known = readCache<RegulatedPriceConfig>(uid, "prices");
     return subscribeResilient<DocumentSnapshot<DocumentData>>(
       (onNext, onError) => onSnapshot(doc(db, "appConfig", "fuelPrices"), onNext, onError),
       (snapshot) => {
         if (!snapshot.exists()) {
-          setPrices(null);
+          if (snapshot.metadata.fromCache) return;
+          known = null;
+          writeCache(uid, "prices", null);
+          setPrices(withPublicPrices(null, cachedPublicPrices()));
           return;
         }
         // The whole document, including the per-fuel-type series. Reading only
         // the legacy top-level fields — which is what this did — meant an
         // admin could set a diesel or 98 price that no client ever saw.
-        const next = normalizePriceDocument(snapshot.data());
-        setPrices(withPublicPrices(next, cachedPublicPrices()));
+        known = withKnownPriceNotices(normalizePriceDocument(snapshot.data()), known);
+        const next = known;
+        const publicPrices = cachedPublicPrices();
+        setPrices(current => withPublicPrices(withKnownPriceNotices(next, current), publicPrices));
         writeCache(uid, "prices", next);
       },
       {

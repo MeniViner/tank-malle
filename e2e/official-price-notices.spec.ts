@@ -38,3 +38,32 @@ test('a confirmed upcoming price shows its source and activates while Home and i
   await expect(alert).not.toContainText('0.08\u202F₪');
   expect(await alert.getAttribute('data-spotlight-id')).not.toBe(upcomingId);
 });
+
+test('a December cut stays ahead of the November rise across late and fresh snapshots', async ({ page }) => {
+  await signedInWithData(page, { vehicle: { make: 'יונדאי', model: 'i20', tankLiters: 45, tankLitersSource: 'user' }, regulatedPrice: 7.85, fillups: [] });
+  const start = Date.parse('2026-11-30T16:00:00Z');
+  const changeAt = Date.parse('2026-11-30T22:00:00Z');
+  const earlier = SNAPSHOT.notices.map(reading => ({ ...reading, readAt: start }));
+  const december = { ...FIFTH, url: 'https://www.gov.il/he/pages/fuel-december-2026', month: '2026-12',
+    price: 7.61, effectiveFrom: changeAt, readAt: start };
+  const config = (includeCut: boolean, time: number) => withPublicPrices(null, {
+    readAt: time, notices: includeCut ? [...earlier, { ...december, readAt: time }] : earlier,
+  }, time)!;
+  await page.clock.setFixedTime(start);
+  await setDocument('appConfig/fuelPrices', config(true, start));
+  await page.goto('/');
+  const priceCard = page.locator('[data-spotlight-type="price"]');
+  await expect(priceCard).toContainText('יוזל');
+  await expect(priceCard).toHaveCount(1);
+  await setDocument('appConfig/fuelPrices', config(false, start));
+  // Wait for the listener to apply a distinct, fresh observation between clock ticks.
+  await page.clock.setFixedTime(start + 3000);
+  const changed = config(true, start + 3000);
+  changed.byFuelType!['95']!.self!.notices![changeAt].pricePerLiter = 7.60;
+  await setDocument('appConfig/fuelPrices', changed);
+  await expect(priceCard).toContainText('7.60');
+  await expect(priceCard).toContainText('יוזל');
+  await expect(priceCard).toBeInViewport({ ratio: .9 });
+  await priceCard.getByRole('button').first().click();
+  await expect(page.getByTestId('upcoming-official-price')).toContainText('7.60');
+});
