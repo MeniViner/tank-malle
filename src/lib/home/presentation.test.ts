@@ -121,8 +121,8 @@ describe("Home spotlight priorities and private dismissals", () => {
       reminders: [{ plan, due: { odometer: 101800, completed: false }, occurrence: "reminder:oil:101800:initial" }],
       mileage: { id: "d", source: "fillups", at: now, day: "2026-11-03", odometer: 101500, ambiguous: false },
     }));
-    expect(candidates.map(item => item.id.split(":")[0])).toEqual(["writes-attention", "reminder", "price", "month", "best"]);
-    expect(visibleSpotlight(candidates, new Set())).toHaveLength(4);
+    expect(candidates.map(item => item.id.split(":")[0])).toEqual(["writes-attention", "reminder", "best", "price", "month"]);
+    expect(visibleSpotlight(candidates, new Set()).map(item => item.id.split(":")[0])).toEqual(["writes-attention", "reminder", "price", "month"]);
     const dismissed = new Set(candidates.filter(item => item.id.startsWith("reminder:") || item.id.startsWith("best:")).map(item => item.id));
     expect(visibleSpotlight(candidates, dismissed).map(item => item.id.split(":")[0])).toEqual(["writes-attention", "price", "month"]);
     expect(candidates[0].title).not.toContain("נדחתה");
