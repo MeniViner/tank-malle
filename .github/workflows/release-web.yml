@@ -1,0 +1,84 @@
+name: Web release
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/release-web.yml'
+  workflow_dispatch:
+  push:
+    branches: [release/web-live]
+permissions:
+  contents: read
+concurrency:
+  group: web-release-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
+  cancel-in-progress: false
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.22.0'
+          cache: npm
+      - run: npm ci
+      - name: Build with the live site's public Firebase client registration
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 'https://tank-malle.web.app/__/firebase/init.json' -o "$RUNNER_TEMP/firebase-web.json"
+          node --input-type=module - "$RUNNER_TEMP/firebase-web.json" <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const data = JSON.parse(readFileSync(process.argv[2]));
+          if (data.projectId !== 'tank-malle') throw new Error('Unexpected Hosting project');
+          const fields = { apiKey:'API_KEY', appId:'APP_ID', authDomain:'AUTH_DOMAIN', projectId:'PROJECT_ID',
+            messagingSenderId:'MESSAGING_SENDER_ID', storageBucket:'STORAGE_BUCKET', measurementId:'MEASUREMENT_ID' };
+          const lines = [];
+          for (const [field, variable] of Object.entries(fields)) {
+            if (field === 'measurementId' && !data[field]) continue;
+            if (typeof data[field] !== 'string' || !/^[\w.:-]+$/.test(data[field])) throw new Error('Invalid public Firebase ' + field);
+            lines.push('VITE_FIREBASE_' + variable + '=' + data[field]);
+          }
+          writeFileSync('.env.production.local', lines.join('\n') + '\n');
+          JS
+          npm run build
+          node -e 'const b=require("./dist/build-info.json"); if(b.commit!==process.env.GITHUB_SHA || b.mode!=="production" || b.dirty) process.exit(1)'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tank-malle-web-${{ github.sha }}
+          path: dist/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Confirm the approved main commit and Hosting identity
+        if: github.event_name != 'pull_request'
+        env:
+          HAS_HOSTING_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TANK_MALLE != '' }}
+        run: |
+          test "$GITHUB_SHA" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$HAS_HOSTING_ACCOUNT" != true ]; then
+            echo '::error::No Firebase Hosting deployment identity configured (FIREBASE_SERVICE_ACCOUNT_TANK_MALLE). The verified web artifact is available.'
+            exit 1
+          fi
+      - name: Deploy only Hosting to tank-malle
+        if: github.event_name != 'pull_request'
+        env:
+          HOSTING_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TANK_MALLE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/hosting-account.json"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          node -e 'const s=JSON.parse(process.env.HOSTING_ACCOUNT); if(s.project_id!=="tank-malle") process.exit(1); require("fs").writeFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, JSON.stringify(s), {mode:0o600})'
+          unset HOSTING_ACCOUNT
+          npx --no-install firebase deploy --only hosting --project tank-malle --non-interactive
+      - name: Verify live build identity
+        if: github.event_name != 'pull_request'
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS "https://tank-malle.web.app/build-info.json?release=$GITHUB_SHA&check=$attempt" | cmp - dist/build-info.json; then exit 0; fi
+            sleep 5
+          done
+          exit 1
