@@ -19,6 +19,7 @@ dependencies {
     implementation project(':capacitor-geolocation')
     implementation project(':capacitor-local-notifications')
     implementation project(':capacitor-share')
+    implementation project(':capawesome-capacitor-live-update')
     implementation project(':capgo-capacitor-printer')
     implementation project(':capgo-capacitor-social-login')
 
