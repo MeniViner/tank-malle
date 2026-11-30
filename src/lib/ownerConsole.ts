@@ -44,5 +44,5 @@ export async function getConsoleTelemetry(): Promise<ConsoleTelemetry | null> {
 export async function getDeliveryReport() {
   const data = (await getDocFromServer(doc(db, 'ownerConsole', 'delivery'))).data();
   if (!data || typeof data.checkedAt !== 'number') return null;
-  return data as { checkedAt: number; devices: number; messages: number; failed: number; removed: number };
+  return data as { checkedAt: number; devices: number; messages: number; failed: number; removed: number; priceDelivery?: { checkedAt: number; messages: number } };
 }

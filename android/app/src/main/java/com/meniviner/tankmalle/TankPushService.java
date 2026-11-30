@@ -46,9 +46,15 @@ public class TankPushService extends FirebaseMessagingService {
         PendingIntent open = PendingIntent.getActivity(this, notificationId, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String body = "יש תזכורת חדשה לרכב שלך";
         if ("test".equals(event)) body = "התראת בדיקה מטנק מלא";
+        String title = "טנק מלא";
+        String priceTitle = data.get("priceTitle"), priceBody = data.get("priceBody");
+        if (priceTitle != null && priceTitle.length() <= 96 && priceBody != null && priceBody.length() <= 192) {
+            title = priceTitle;
+            body = priceBody;
+        }
         manager.notify(TAG, notificationId, new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_push)
-                .setContentTitle("טנק מלא")
+                .setContentTitle(title)
                 .setContentText(body)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setContentIntent(open)

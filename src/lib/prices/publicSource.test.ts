@@ -17,6 +17,14 @@ describe('official dated notices', () => {
     expect(parsePublicNotice(NOVEMBER_FIFTH_BODY.replace('(4.11.2026-5.11.2026)', '(4.11.2026-6.11.2026)'))).toBeNull();
     expect(parsePublicNotice(NOVEMBER_FIFTH_BODY.replace('(4.11.2026-5.11.2026)', '(31.11.2026)'))).toBeNull();
   });
+  it('recognizes a dated consumer-price statement in reader output while rejecting conditional or conflicting dates', () => {
+    const quote = 'בנזין 95 בשירות עצמי לא יעלה על 7.61 ש"ח לליטר.';
+    const dated = 'החל מיום 1 בדצמבר 2026 יירד מחיר הבנזין לצרכן ב-24 אגורות לליטר.';
+    expect(parsePublicNotice(quote + ' ' + dated)).toMatchObject({ price: 7.61, effectiveFrom: Date.parse('2026-11-30T22:00:00Z') });
+    for (const ambiguous of ['אם הצו יאושר, ' + dated, dated.replace('1 בדצמבר', '32 בדצמבר'), dated.replace('מחיר הבנזין לצרכן', 'מס הבלו')])
+      expect(parsePublicNotice(quote + ' ' + ambiguous)).toBeNull();
+    expect(parsePublicNotice(NOVEMBER_FIFTH_BODY + ' ' + dated)).toBeNull();
+  });
   it('handles month/year and DST boundaries at Israel midnight', () => {
     expect(israelMidnight(2026, 3, 27)).toBe(Date.parse('2026-03-26T22:00:00Z'));
     expect(israelMidnight(2026, 10, 25)).toBe(Date.parse('2026-10-24T21:00:00Z'));
@@ -39,6 +47,12 @@ describe('official dated notices', () => {
     expect(result.notices.map(p => [p.price, p.effectiveFrom])).toEqual([[7.35, NOVEMBER_START], [7.85, NOVEMBER_FIFTH]]);
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('fuel-december-2026'))).toBe(true);
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('fuel-october-2026'))).toBe(true);
+  });
+  it('tries the reader when the direct route returns a successful HTML shell', async () => {
+    const fetcher = vi.fn(async (url: string | URL | Request) => new Response(
+      String(url) === 'https://r.jina.ai/' + NOVEMBER.url ? NOVEMBER_BODY : '<html></html>'));
+    const snapshot = await readPublicPrices(CHECKED_AT, fetcher);
+    expect(snapshot.notices.map(p => [p.price, p.via])).toEqual([[7.35, 'public-reader']]);
   });
   it('uses body dates even when the URL disagrees, and never manufactures activation from the URL', async () => {
     const fetcher = vi.fn(async (url: string | URL | Request) => String(url).includes('collectors') ? new Response(FIFTH.url)

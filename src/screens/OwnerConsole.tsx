@@ -357,6 +357,7 @@ function DeliverySummary({ revision }: { revision: number }) {
       <Figure label="מכשירים שנבדקו" value={numeric(report?.devices)} />
       <Figure label="הודעות התקבלו אצל ספק השליחה" value={numeric(report?.messages)} />
       <Figure label="ניסיונות שליחה שנכשלו" value={numeric(report?.failed)} />
+      {report?.priceDelivery && <Figure label={`עדכוני מחיר שהתקבלו אצל ספק השליחה · ${date(report.priceDelivery.checkedAt)}`} value={numeric(report.priceDelivery.messages)} />}
       <Figure label="כתובות לא תקפות שהוסרו" value={numeric(report?.removed)} />
     </div>
   </Panel>;
