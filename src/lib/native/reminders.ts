@@ -1,5 +1,6 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { LocalNotificationSchema } from '@capacitor/local-notifications';
+import { categories } from '../push/payload';
 import type { ReminderCandidate } from './reminderPlan';
 
 const OWNER = 'tm.native.reminders.owner';
@@ -78,7 +79,7 @@ export function reconcileNativeReminders(uid: string, candidates: ReminderCandid
     for (const item of pending) {
       const extra = item.extra;
       if (extra?.uid === uid && typeof extra.key === 'string' && Number.isFinite(extra.at)) {
-        previous.set(extra.key, { id: item.id, key: extra.key, day: extra.day, at: extra.at, route: extra.route });
+        previous.set(extra.key, { id: item.id, category: extra.category, key: extra.key, day: extra.day, at: extra.at, route: extra.route });
       }
     }
     let nextId = Math.max(state.nextId, ...pending.map(item => item.id + 1));
@@ -94,7 +95,7 @@ export function reconcileNativeReminders(uid: string, candidates: ReminderCandid
         continue;
       }
       if (keep.size + schedule.length >= MAX_PENDING) continue;
-      if (waiting && old.day === candidate.day && old.route === candidate.route &&
+      if (waiting && old.category === candidate.category && old.day === candidate.day && old.route === candidate.route &&
           (old.at === candidate.at || old.at <= now || candidate.at - now <= 10_000)) {
         keep.add(old.id);
         records.push(old);
@@ -102,8 +103,9 @@ export function reconcileNativeReminders(uid: string, candidates: ReminderCandid
       }
       const record = { ...candidate, id: nextId++ };
       records.push(record);
+      const { title, body, channel } = categories[record.category];
       schedule.push({
-        id: record.id, title: 'טנק מלא', body: 'יש תזכורת חדשה לרכב שלך',
+        id: record.id, title, body, channelId: channel,
         isExactNotification: false,
         schedule: { at: new Date(Math.max(record.at, Date.now() + 500)) },
         extra: { uid, ...candidate },

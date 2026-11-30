@@ -37,6 +37,18 @@ describe('push-handler.js', () => {
     await w.dispatch('push', { data: { json: () => { throw new Error('not json'); }, text: () => 'plain text' } });
     expect(w.shown[1]).toMatchObject({ title: 'טנק מלא', options: { body: 'plain text' } });
   });
+  it('shows a fuel decrease and a maintenance reminder as separate notifications and uses the category for incomplete messages', async () => {
+    const w = worker();
+    const price = { title: 'בנזין 95 יוזל ב-0.24 ₪ לליטר', body: '7.61 ₪ לליטר', tag: 'p', url: '/open?vehicle=v&to=%2F', categoryTitle: 'מחירי דלק', categoryBody: 'פורסם עדכון למחיר הדלק' };
+    await w.dispatch('push', push(price));
+    await w.dispatch('push', push({ title: 'החלפת שמן', body: 'הגיע מועד הטיפול', tag: 'm' }));
+    await w.dispatch('push', push({ ...price, title: ' ', body: null }));
+    await w.dispatch('push', push(null));
+    expect(w.shown.map(n => [n.title, n.options.body, n.options.tag])).toEqual([
+      [price.title, price.body, 'p'], ['החלפת שמן', 'הגיע מועד הטיפול', 'm'],
+      [price.categoryTitle, price.categoryBody, 'p'], ['טנק מלא', '', undefined],
+    ]);
+  });
   it('a tap focuses an open app window and navigates it; with none open it opens the page', async () => {
     const open = worker([{ url: 'https://tank-malle.web.app/' }]);
     const close = () => undefined;

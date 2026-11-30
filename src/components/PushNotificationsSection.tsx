@@ -9,8 +9,8 @@ import { Button } from './Button';
 import { Sheet } from './Sheet';
 
 const NOTE: Record<PushStatus, string> = {
-  on: 'נשלח התראה לטלפון כשטסט, ביטוח או טיפול מתקרבים, גם כשהאפליקציה סגורה. פעם ביום, בבוקר.',
-  off: 'התראה לטלפון כשטסט, ביטוח או טיפול מתקרבים, גם כשהאפליקציה סגורה.',
+  on: 'התראות על שינוי צפוי במחיר בנזין 95 ועל מועדי טסט, ביטוח וטיפולים יגיעו לפי ההעדפות שבחרת.',
+  off: 'אפשר לקבל התראות על שינוי צפוי במחיר בנזין 95 ועל מועדי טסט, ביטוח וטיפולים, גם כשהאפליקציה סגורה.',
   needsInstall: 'באייפון, התראות מגיעות רק לאפליקציה שהוספה למסך הבית: בספארי הקישו על כפתור השיתוף ואז "הוספה למסך הבית", ופתחו משם.',
   denied: 'ההתראות חסומות. אפשר להפעיל אותן בהגדרות הטלפון או הדפדפן, באתר או באפליקציה "טנק מלא".',
   unsupported: 'התראות למכשיר אינן זמינות כרגע בדפדפן או בגרסה הזו.',
@@ -97,7 +97,7 @@ export function PushNotificationsSection() {
 
 /** Ask once per account and installation. The device prompt opens only after a tap. */
 export function PushNotificationsInvite({ uid }: { uid: string }) {
-  const { status, busy, error, toggle } = usePushControls();
+  const { status, busy, error, toggle, remote } = usePushControls();
   const [dismissed, setDismissed] = useState(false);
   const key = `tm.push.invited.v2.${uid}.${status === 'needsInstall' ? 'install-help' : 'device'}`;
   const seen = (() => { try { return localStorage.getItem(key) === '1'; } catch { return false; } })();
@@ -108,7 +108,7 @@ export function PushNotificationsInvite({ uid }: { uid: string }) {
   };
   return <Sheet open={open} onClose={close} title="לקבל התראות במכשיר?">
     <div className="flex flex-col gap-3">
-      <p>{status === 'needsInstall' ? NOTE.needsInstall : 'טסט, ביטוח וטיפולים מגיעים כהודעה במכשיר גם כשמסך האפליקציה סגור.'}</p>
+      <p>{status === 'needsInstall' ? NOTE.needsInstall : nativeBuild && !remote ? 'טסט, ביטוח וטיפולים מגיעים כהודעה במכשיר גם כשמסך האפליקציה סגור.' : NOTE.off}</p>
       {status === 'off' ? <Button full loading={busy} onClick={() => void toggle(true)}>הפעלת התראות</Button> : null}
       {error ? <p role="alert">{error}</p> : null}
       <Button full variant="secondary" onClick={close}>{status === 'needsInstall' ? 'הבנתי' : 'אולי אחר כך'}</Button>

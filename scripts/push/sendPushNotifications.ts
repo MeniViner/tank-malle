@@ -20,6 +20,7 @@ import { getMessaging } from 'firebase-admin/messaging';
 import webpush from 'web-push';
 import { WEB_PUSH_PUBLIC_KEY } from '../../src/lib/push/config';
 import { normalizePriceDocument, upcomingOfficialPrice } from '../../src/lib/prices/regulated';
+import { nativePushPayload, webPushPayload } from '../../src/lib/push/payload';
 import { runPush, type PushStore, type RawDoc } from '../../src/lib/push/run';
 
 const TIME_ZONE = 'Asia/Jerusalem';
@@ -101,13 +102,13 @@ async function main() {
       if ('transport' in subscription) {
         await getMessaging().send({
           token: subscription.token,
-          data: { uid: subscription.uid, route: message.url, event: message.tag, ...(priceNotice ? { priceTitle: message.title, priceBody: message.body } : {}) },
+          data: nativePushPayload(subscription.uid, message),
           android: { priority: 'high', ttl: Math.min(ttl, 43200) * 1000 },
         });
         return 'sent';
       }
       await webpush.sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
-        JSON.stringify({ title: message.title, body: message.body, url: message.url, tag: message.tag }),
+        JSON.stringify(webPushPayload(message)),
         // The timeout keeps one unanswering address from holding up everyone after it.
         { TTL: Math.min(ttl, 86400), urgency: message.urgent ? 'high' : 'normal', timeout: 10_000 });
       return 'sent';
