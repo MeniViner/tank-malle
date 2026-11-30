@@ -106,12 +106,6 @@ export function deriveSpotlight(input: SpotlightInput): SpotlightItem[] {
   if (input.trip) items.push(plannedTripSpotlight(input.trip));
   // Stage 7 D2: per-litre consumption and price cards are meaningless for an EV recorded in litres.
   const ev = isEv(vehicle);
-  if (!hasUpcomingPrice) items.push(...pricesForVehicle);
-  if (input.historyComplete !== false && Number(today.slice(8)) <= 7) {
-    const recap = monthlyRecap(ledger, previousCalendarMonth(today), ev);
-    if (recap) items.push({ id: recap.id, tone: "info", icon: "chart", title: recap.title, body: recap.body,
-      target: { kind: "route", to: recap.to } });
-  }
   const paid = paidPriceSpotlight({ now, ownerId: input.ownerId ?? null, vehicle,
     fillups: input.fillups ?? stats.fillups, prices, historyComplete: input.historyComplete });
   const sustained = sustainedConsumptionSpotlight({ now, stats, units, historyComplete: input.historyComplete });
@@ -126,11 +120,25 @@ export function deriveSpotlight(input: SpotlightInput): SpotlightItem[] {
       target: { kind: "segment", endId: last.endId },
     });
   }
+  if (!hasUpcomingPrice) items.push(...pricesForVehicle);
+  if (input.historyComplete !== false && Number(today.slice(8)) <= 7) {
+    const recap = monthlyRecap(ledger, previousCalendarMonth(today), ev);
+    if (recap) items.push({ id: recap.id, tone: "info", icon: "chart", title: recap.title, body: recap.body,
+      target: { kind: "route", to: recap.to } });
+  }
   return items;
 }
 
 export function visibleSpotlight(items: readonly SpotlightItem[], dismissed: ReadonlySet<string>) {
-  return items.filter(item => item.sticky || !dismissed.has(item.id)).slice(0, 4);
+  const available = items.filter(item => item.sticky || !dismissed.has(item.id));
+  const visible = available.slice(0, 4);
+  const recap = available.slice(4).find(item => item.id.startsWith("month:"));
+  if (recap) {
+    // Reserve room for the closed month ahead of a driving observation when the carousel is full.
+    const observation = [...visible].reverse().find(item => /^(best|paid|consumption-trend):/.test(item.id));
+    if (observation) return [...visible.filter(item => item !== observation), recap];
+  }
+  return visible;
 }
 
 export function readSpotlightDismissals(raw: string | null): string[] {
