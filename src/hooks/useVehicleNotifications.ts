@@ -2,9 +2,11 @@ import { useVehicleData } from '../context/VehicleDataContext';
 import { useData } from '../context/DataContext';
 import { notificationId, type NotificationState } from '../lib/vehicle/model';
 import { regulatedMaxPrice, priceMonthLabel } from '../lib/prices/regulated';
+import { monthlyRecap, previousCalendarMonth } from '../lib/home/monthlyRecap';
+import { isEv } from '../lib/vehicle/v3Fields';
 import { price } from '../lib/format';
 import { vehicleDocumentOccurrences } from '../lib/vehicle/documentNotifications';
-export interface VehicleNotification { occurrence:string; id:string; title:string; detail:string; to:string; urgent:boolean; state:NotificationState|null; snoozed:boolean; kind:'reminder'|'document'|'issue'|'sync'|'price' }
+export interface VehicleNotification { occurrence:string; id:string; title:string; detail:string; to:string; urgent:boolean; state:NotificationState|null; snoozed:boolean; kind:'reminder'|'document'|'issue'|'sync'|'price'|'recap' }
 export function useVehicleNotifications() {
   const v=useVehicleData(),data=useData();
   const apply=(kind:VehicleNotification['kind'],occurrence:string,title:string,detail:string,to:string,urgent:boolean):VehicleNotification=>{
@@ -25,6 +27,10 @@ export function useVehicleNotifications() {
       const label=fuel==='95'?'בנזין 95':fuel==='98'?'בנזין 98':fuel==='diesel'?'סולר':'דלק';
       rows.push(apply('price',`price:${fuel}:${lookup.effectiveMonth}:${lookup.price}`,`מחיר ${label} · ${priceMonthLabel(lookup.effectiveMonth,v.now)}`,`${price(lookup.price)} לליטר · ${lookup.isManual?'מחיר שהוזן ידנית':'המחיר הרשמי שנשמר'}`,'/settings',false));
     }
+  }
+  if (data.activeVehicle && !v.incomplete && !data.loadingFillups && !data.fillupsError && !data.malformedFillups.length) {
+    const recap = monthlyRecap(v.ledger, previousCalendarMonth(v.today), isEv(data.activeVehicle));
+    if (recap) rows.push(apply('recap', recap.id, recap.title, recap.body, recap.to, false));
   }
   const visible=rows.filter(r=>!r.state?.deleted);
   return {rows:visible,active:visible.filter(r=>!r.state?.archived&&!r.snoozed),unread:visible.filter(r=>!r.state?.archived&&!r.snoozed&&!r.state?.read).length};

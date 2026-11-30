@@ -65,3 +65,10 @@ jobs:
           WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}
           TZ: Asia/Jerusalem
         run: node "$RUNNER_TEMP/tank-push/push.mjs" ${{ inputs.prices && '--prices' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Android monthly recap
+        if: ${{ !cancelled() && !inputs.prices }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TZ: Asia/Jerusalem
+        run: node "$RUNNER_TEMP/tank-push/push.mjs" --monthly ${{ inputs.dry_run && '--dry-run' || '' }}

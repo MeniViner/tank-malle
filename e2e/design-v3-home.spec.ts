@@ -64,6 +64,10 @@ test("v3 Home: order, 64 > 56 > 44 size hierarchy, facts strip, avatar ring, TCO
   expect(ringStyle.stroke).toBe("2.5px");
   await size44(page.getByTestId("open-account"));
 
+  // This history also qualifies for the previous-month invitation during the first week.
+  if (new Date(scope.now).getDate() <= 7) {
+    await page.locator('[data-spotlight-type="month"] .tm-spotlight-dismiss').click();
+  }
   // Status line: no cards → "all fine" (the refuel variant is covered by the trip test).
   await expect(page.getByTestId("home-spotlight")).toHaveCount(0);
   await expect(page.getByTestId("home-status")).toHaveText(/^הכל תקין/);

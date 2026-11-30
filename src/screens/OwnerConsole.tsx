@@ -357,6 +357,8 @@ function DeliverySummary({ revision }: { revision: number }) {
       <Figure label="מכשירים שנבדקו" value={numeric(report?.devices)} />
       <Figure label="הודעות התקבלו אצל ספק השליחה" value={numeric(report?.messages)} />
       <Figure label="ניסיונות שליחה שנכשלו" value={numeric(report?.failed)} />
+      {report?.monthlyDelivery && <Figure label={`סיכומים חודשיים שהתקבלו ב־FCM בריצה האחרונה · ${report.monthlyDelivery.month}`} value={numeric(report.monthlyDelivery.messages)} />}
+      {report?.monthlyDelivery && <Figure label="שליחות סיכום חודשי שנכשלו בריצה האחרונה" value={numeric(report.monthlyDelivery.failed)} />}
       {report?.priceDelivery && <Figure label={`עדכוני מחיר שהתקבלו אצל ספק השליחה · ${date(report.priceDelivery.checkedAt)}`} value={numeric(report.priceDelivery.messages)} />}
       <Figure label="כתובות לא תקפות שהוסרו" value={numeric(report?.removed)} />
     </div>
@@ -418,7 +420,7 @@ function ConsoleView({ tab, revision }: { tab: Tab; revision: number }) {
       <Jobs revision={revision} onlyPush />
       <DeliverySummary revision={revision} />
       <Panel title="ערוצי התראות"><Rows rows={[
-        { label: 'Android · Firebase Cloud Messaging', detail: 'הודעות מערכת למכשירים שנרשמו באפליקציית Android' },
+        { label: 'Android · Firebase Cloud Messaging', detail: 'בקטגוריית סיכום התראות נשלחת הזמנה חודשית לרכב עם הוצאות מתועדות. הסכומים מוצגים רק באפליקציה.' },
         { label: 'Web Push', detail: 'מועדי טסט, ביטוח וטיפולים נשלחים לדפדפנים רשומים דרך משימת השליחה', value: <Link className="oc-link" to="/notifications">להתראות באפליקציה</Link> },
         { label: 'הגדרות במכשיר', detail: 'הסכמה לקבלת התראות והעדפות תזכורות', value: <Link className="oc-link" to="/account">להגדרות חשבון</Link> },
       ]} /></Panel>
