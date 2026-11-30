@@ -13,5 +13,5 @@ it('accepts only newer, signed metadata for the installed Android runtime', asyn
   expect(await verifyOtaManifest(envelope, pem, 'runtime-a', 19)).toEqual(manifest);
   expect(await verifyOtaManifest(envelope, pem, 'runtime-b', 19)).toBeNull();
   expect(await verifyOtaManifest(envelope, pem, 'runtime-a', 20)).toBeNull();
-  expect(await verifyOtaManifest({ ...envelope, payload: payload.replace('runtime-a','runtime-b') }, pem, 'runtime-b', 19)).toBeNull();
+  await expect(verifyOtaManifest({ ...envelope, payload: payload.replace('runtime-a','runtime-b') }, pem, 'runtime-b', 19)).rejects.toThrow('signature');
 });

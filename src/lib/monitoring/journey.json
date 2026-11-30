@@ -12,6 +12,12 @@
     "write_synced": "פעולות שאושרו בשרת",
     "write_synced_after_minute": "מתוכן, אושרו אחרי דקה ומעלה"
   },
+  "ota": {
+    "ota_staged": "עדכונים שהוכנו לפתיחה הבאה",
+    "ota_bundle_open": "פתיחות עם חבילת OTA פעילה",
+    "ota_rolled_back": "חזרות אוטומטיות לגרסה המובנית",
+    "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
+  },
   "traffic": {
     "web_firestore_docs": "מסמכי Firestore במאזיני רכבים ותדלוקים · אומדן",
     "web_firestore_http": "בקשות רשת ל־Firestore שנצפו בדפדפן",

@@ -4,6 +4,7 @@ import type { OutboxMeasurement } from '../outbox';
 import type { FirebasePerformance } from 'firebase/performance';
 
 export type UsageEvent = 'usage_open' | 'fillup_started' | 'fillup_submitted' | 'fillup_queued' | 'fillup_save_failed'
+  | 'ota_staged' | 'ota_bundle_open' | 'ota_rolled_back' | 'ota_failed'
   | 'signin_viewed' | 'signin_started' | 'signin_completed' | 'vehicle_wizard_open'
   | 'vehicle_created' | 'first_action_saved' | 'write_local' | 'write_synced' | 'write_synced_after_minute';
 const key = 'tm.measurement.enabled.v1';

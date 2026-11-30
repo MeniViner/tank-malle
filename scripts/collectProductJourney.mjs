@@ -39,14 +39,14 @@ export async function collectProductJourney(credentials) {
     const token = await auth.getAccessToken();
     if (token) return readJourney(token);
   } catch { /* Report missing credentials independently of the Cloud Monitoring job. */ }
-  return { collectedAt: Date.now(), funnel: { status: 'forbidden' }, operations: { status: 'forbidden' }, recent: { status: 'forbidden' }, opens: { status: 'forbidden' }, traffic: { status: 'forbidden' } };
+  return { collectedAt: Date.now(), funnel: { status: 'forbidden' }, operations: { status: 'forbidden' }, recent: { status: 'forbidden' }, opens: { status: 'forbidden' }, traffic: { status: 'forbidden' }, ota: { status: 'forbidden' } };
 }
 
 export async function readJourney(token) {
-  const writeReport = {
+  const eventReport = keys => ({
     dimensions: [{ name: 'eventName' }], metrics: [{ name: 'eventCount' }],
-    dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: writes } } },
-  };
+    dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: keys } } },
+  });
   const websiteReport = (keys, metrics) => ({
     dimensions: [{ name: 'eventName' }], metrics: metrics.map(name => ({ name })),
     dimensionFilter: { andGroup: { expressions: [
@@ -54,15 +54,17 @@ export async function readJourney(token) {
       { filter: { fieldName: 'eventName', inListFilter: { values: keys } } },
     ] } },
   });
+  const otaEvents = Object.keys(journey.ota);
   const counters = Object.keys(journey.traffic);
-  const [funnel, operations, recent, opens, traffic] = await Promise.all([
+  const [funnel, operations, recent, opens, traffic, ota] = await Promise.all([
     query(token, 'v1alpha', 'runFunnelReport', { funnel: { isOpenFunnel: false,
       steps: steps.map(name => ({ name, filterExpression: { funnelEventFilter: { eventName: name } } })),
     } }, steps, data => data.funnelTable),
-    query(token, 'v1beta', 'runReport', writeReport, writes, data => data),
-    query(token, 'v1beta', 'runRealtimeReport', writeReport, writes, data => data),
+    query(token, 'v1beta', 'runReport', eventReport(writes), writes, data => data),
+    query(token, 'v1beta', 'runRealtimeReport', eventReport(writes), writes, data => data),
     query(token, 'v1beta', 'runReport', websiteReport(['usage_open'], ['eventCount']), ['usage_open'], data => data, true),
     query(token, 'v1beta', 'runReport', websiteReport(counters, ['eventValue', 'eventCount']), counters, data => data, true),
+    query(token, 'v1beta', 'runReport', eventReport(otaEvents), otaEvents, data => data),
   ]);
-  return { collectedAt: Date.now(), funnel, operations, recent, opens, traffic };
+  return { collectedAt: Date.now(), funnel, operations, recent, opens, traffic, ota };
 }
