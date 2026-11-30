@@ -6,6 +6,7 @@ import { vehicleDocumentOccurrences } from '../vehicle/documentNotifications';
 import { notificationId, validVehicleRecord, type NotificationState } from '../vehicle/model';
 import { notificationPreferences } from '../vehicle/notificationPreferences';
 import { pushDigest, pushKey, type PushItem } from './digest';
+import type { PushCategory } from './payload';
 import { notificationLink } from './link';
 
 /** Raw documents as the scheduled sender reads them (Firestore Admin SDK, `id` added). */
@@ -31,7 +32,7 @@ export interface PushStore {
   removeSubscription(uid: string, id: string, transport?: 'fcm'): Promise<void>;
 }
 type PriceNotice = NonNullable<ReturnType<typeof upcomingOfficialPrice>>;
-export interface PushMessage { title: string; body: string; url: string; tag: string; urgent: boolean }
+export interface PushMessage { category: PushCategory; title: string; body: string; url: string; tag: string; urgent: boolean }
 export type SendResult = 'sent' | 'gone' | 'failed';
 export type PushSender = (subscription: RegisteredPushDevice, message: PushMessage) => Promise<SendResult>;
 /** `errors`: accounts whose run stopped on an unexpected error; the others were still served. */
@@ -79,7 +80,7 @@ async function vehicleItems(store: PushStore, uid: string, vehicle: RawDoc, sett
 
 const sentId = (item: PushItem): string => notificationId(pushKey(item));
 
-const single = (item: PushItem) => ({ message: { title: item.title, body: item.body, url: item.url, tag: sentId(item), urgent: item.urgent }, items: [item] });
+const single = (item: PushItem) => ({ message: { category: item.category, title: item.title, body: item.body, url: item.url, tag: sentId(item), urgent: item.urgent }, items: [item] });
 
 /**
  * Each message with the items it stands for: one per item, or, when there are many, one summary
@@ -91,6 +92,7 @@ function messagesFor(items: PushItem[]): { message: PushMessage; items: PushItem
   for (const item of items) byVehicle.set(item.vehicleId, [...byVehicle.get(item.vehicleId) ?? [], item]);
   return [...byVehicle].map(([vehicleId, group]) => group.length === 1 ? single(group[0]) : {
     message: {
+      category: 'summary',
       title: `${group.length} התראות חדשות${group[0].vehicleName ? ` · ${group[0].vehicleName}` : ''}`,
       body: group.slice(0, 3).map(item => item.title).join(' · '),
       url: notificationLink(vehicleId, '/notifications'), tag: `digest:${vehicleId}`, urgent: group.some(item => item.urgent),
@@ -133,7 +135,7 @@ async function runUser(store: PushStore, send: PushSender, uid: string, devices:
     const change = priceNotice.change;
     if (!vehicle || !change || priceNotice.effectiveFrom <= now) return;
     candidates.push({
-      vehicleId: '', vehicleName: '', occurrence: `price:95:${priceNotice.effectiveFrom}:${priceNotice.pricePerLiter}`,
+      category: 'price', vehicleId: '', vehicleName: '', occurrence: `price:95:${priceNotice.effectiveFrom}:${priceNotice.pricePerLiter}`,
       title: `בנזין 95 ${change.delta < 0 ? 'יוזל' : 'יתייקר'} ב-${price(Math.abs(change.delta))} לליטר`,
       body: `${price(priceNotice.pricePerLiter)} לליטר בשירות עצמי, מ-${officialPriceMoment(priceNotice.effectiveFrom)}`,
       url: notificationLink(vehicle.id, '/'), urgent: false,

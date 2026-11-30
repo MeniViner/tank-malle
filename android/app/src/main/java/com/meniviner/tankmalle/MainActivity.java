@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle state) {
         registerPlugin(TankRemotePushPlugin.class);
+        NotificationCategories.createChannels(this);
         super.onCreate(state);
     }
 }

@@ -13,9 +13,17 @@ import { vehicleDay } from '../lib/vehicle/format';
 import { parseCivilDay } from '../lib/civilDate';
 import { snoozePresets } from '../lib/vehicle/snooze';
 import { createNotificationUndo, restoredNotification } from '../lib/vehicle/notificationUndo';
-import { ArchiveIcon, TrashIcon, RestoreIcon, BellIcon, ChevronStart, PumpIcon, WarningIcon, CloudOffIcon } from '../components/icons';
+import { ArchiveIcon, TrashIcon, RestoreIcon, BellIcon, ChevronStart, PumpIcon, WarningIcon, CloudOffIcon, WrenchIcon, DocumentIcon } from '../components/icons';
 import type { NotificationState } from '../lib/vehicle/model';
 import '../notification-design.css';
+
+const notificationKinds = {
+  price: { label: 'מחירי דלק', icon: PumpIcon },
+  document: { label: 'מסמכי רכב', icon: DocumentIcon },
+  reminder: { label: 'טיפולי רכב', icon: WrenchIcon },
+  issue: { label: 'תקלות חשובות', icon: WarningIcon },
+  sync: { label: 'סנכרון', icon: CloudOffIcon },
+} satisfies Record<VehicleNotification['kind'], { label: string; icon: typeof PumpIcon }>;
 
 type ScopedAction = { scope: object };
 type SelectedNote = ScopedAction & { note: VehicleNotification };
@@ -137,7 +145,7 @@ export function Notifications() {
       <div className="notes-group">{rows.map(n => {
         const pending = data.outbox.some(op => op.path === `users/${v.uid}/vehicles/${v.vehicleId}/notificationStates/${n.id}` && op.status === 'pending');
         const ready = v.notificationBase(n).kind !== 'unavailable';
-        const Icon = n.kind === 'price' ? PumpIcon : n.kind === 'sync' ? CloudOffIcon : n.urgent ? WarningIcon : BellIcon;
+        const { label, icon: Icon } = notificationKinds[n.kind];
         const openPrice = () => { setPriceInfo(viewScope); if (ready && !n.state?.read && !pending) void update(n, { read: true }, false); };
         return <article key={n.id} className="notes-row" data-urgent={n.urgent} data-notification-ready={ready}>
           <Icon size={20} className="notes-glyph" /><div className="notes-main">
@@ -145,7 +153,7 @@ export function Notifications() {
               if (n.kind === 'price') { event.preventDefault(); openPrice(); }
               else if (ready && !n.state?.read && !pending) void update(n, { read: true }, false);
             }}><h3>{ready && !n.state?.read ? <span className="notes-unread" aria-hidden="true" /> : null}<NumericText>{n.title}</NumericText></h3>
-              <p><NumericText>{n.detail}</NumericText></p></Link>
+              <p>{label} · <NumericText>{n.detail}</NumericText></p></Link>
             {!ready ? <small role="status">{v.extraErrors.includes('notificationStates') ? 'מצב ההתראה אינו זמין כרגע' : 'ממתינים למצב ההתראה'}</small> : null}
             {n.snoozed ? <small><NumericText>{`תופיע שוב ב־${vehicleDay(n.state!.snoozeUntilDay!)}. מועד התזכורת לא השתנה.`}</NumericText></small> : null}
             {!n.state?.archived && (n.kind === 'reminder' || n.kind === 'document') ? <div className="notes-actions">

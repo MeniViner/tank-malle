@@ -130,7 +130,7 @@ test('every setting uses the same compact accessible switch and quick entry pers
   await page.goto('/settings');await page.getByTestId('account-notification-preferences').click();
   const preferences=page.getByRole('dialog',{name:'העדפות התראות',exact:true});
   await checkSwitches(preferences.getByRole('switch'),3);
-  for(const label of ['תזכורות טיפול','עדכון מחיר דלק','תקלות שסימנתי כחשובות'])await expect(preferences.getByRole('switch',{name:label,exact:true})).toBeVisible();
+  for(const label of ['טסט, ביטוח וטיפולים','עדכון מחיר דלק','תקלות שסימנתי כחשובות','התראות סנכרון'])await expect(preferences.getByRole('switch',{name:label,exact:true})).toBeVisible();
   await expect(preferences.getByRole('switch',{name:/סנכרון/})).toHaveCount(0);
   await preferences.getByRole('button',{name:'סגירה',exact:true}).click();
   await page.goto('/notifications');await expect(page.getByRole('switch')).toHaveCount(0);await expect(page.getByRole('checkbox')).toHaveCount(0);

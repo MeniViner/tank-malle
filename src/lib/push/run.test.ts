@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { nativePushPayload, webPushPayload } from './payload';
 import { notificationId } from '../vehicle/model';
 import { runPush, type PushMessage, type PushStore, type RegisteredPushDevice, type RawDoc, type SendResult } from './run';
 
@@ -42,7 +43,13 @@ describe('runPush', () => {
     await runPush(store, s.send, options);
     await runPush(store, s.send, options);
     expect(s.calls).toHaveLength(1);
-    expect(s.calls[0].message.title).toContain('יוזל');
+    const message = s.calls[0].message;
+    expect(message.category).toBe('price');
+    expect(message.title).toContain('יוזל');
+    expect(webPushPayload(message)).toMatchObject({ title: message.title, body: message.body, categoryTitle: 'מחירי דלק' });
+    expect(nativePushPayload('alice', message)).toMatchObject({
+      category: 'price', title: message.title, body: message.body, priceTitle: message.title, priceBody: message.body,
+    });
     expect(reads).toEqual([]);
     for (const other of [fakeStore({ vehicles, profile: { settings: { priceNotifications: false } } }), fakeStore({ vehicles: [{ id: 'ev', fuelType: 'electric' }] })])
       expect((await runPush(other.store, s.send, options)).messages).toBe(0);
@@ -62,7 +69,7 @@ describe('runPush', () => {
     const { store, sent } = fakeStore({ plans: ['a', 'b', 'c', 'd'].map(id => plan(id, '2026-11-12')) }), s = sender();
     await runPush(store, s.send, at);
     expect(s.calls).toHaveLength(1);
-    expect(s.calls[0].message).toMatchObject({ title: '4 התראות חדשות', url: '/open?vehicle=v1&to=%2Fnotifications', tag: 'digest:v1' });
+    expect(s.calls[0].message).toMatchObject({ category: 'summary', title: '4 התראות חדשות', url: '/open?vehicle=v1&to=%2Fnotifications', tag: 'digest:v1' });
     expect(sent.size).toBe(4);
   });
   it('with two cars, each summary names its car and opens its list; a car with one item gets it on its own', async () => {
@@ -192,6 +199,23 @@ describe('runPush', () => {
     const s = sender();
     await runPush(fakeStore({ plans: [byKm], fillups: [{ id: 'f', date: Date.UTC(2026, 9, 1, 10), odometer: 170_000 }], observations }).store, s.send, at);
     expect(s.calls.map(c => c.message.title)).toEqual(['טיפול km']);
+  });
+  it('preserves the actual category on web and installed Android versions while keeping private FCM data off the lock screen', async () => {
+    const docs = { test: { due: '2026-11-15' }, mandatory: { due: '2026-11-15' }, coverage: { type: 'third', due: '2026-11-15' } };
+    const s = sender();
+    await runPush(fakeStore({ vehicles: [{ id: 'v1', docs }], plans: [] }).store, s.send, at);
+    await runPush(fakeStore({ plans: [plan('private-name', '2026-11-12')] }).store, s.send, at);
+    expect(s.calls.map(c => c.message.category)).toEqual(['inspection', 'mandatory', 'coverage', 'maintenance']);
+    for (const { message } of s.calls) {
+      const web = webPushPayload(message);
+      const native = nativePushPayload('alice', message);
+      expect([web.category, native.category]).toEqual([message.category, message.category]);
+      expect(native.title).toBe(web.categoryTitle);
+      expect(native.priceTitle).toBe(native.title);
+      expect(native.body).toBe(native.priceBody);
+      expect(native.body).not.toContain('יש תזכורת חדשה');
+      expect(native.title).not.toContain('private-name');
+    }
   });
   it('names the car when the account has several', async () => {
     const { store } = fakeStore({ vehicles: [{ id: 'v1', nickname: 'המשפחתית' }, { id: 'v2', nickname: 'השנייה' }] }), s = sender();
