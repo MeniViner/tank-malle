@@ -1793,7 +1793,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
           opType: "update",
           beforeImage: vehicleDocumentsRef.current.get(vehicleId) ?? null,
         },
-        () => { assertMutationScope(stillCurrent); return updateDoc(doc(db, "users", uid, "vehicles", vehicleId), payload); }, undefined, stillCurrent,
+        () => { assertMutationScope(stillCurrent); return updateDoc(doc(db, "users", uid, "vehicles", vehicleId), payload); },
+        (operation, data) => genericPayloadMatches(operation.payload ?? {}, data), stillCurrent,
       );
     },
     [uid, submit, userPath, captureAccountScope],

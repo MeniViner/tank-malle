@@ -58,7 +58,7 @@ test('the chosen Israel date changes the official base and current discount at m
   expect(await listDocuments(scope.collection)).toHaveLength(0);
 });
 
-test('an older date without evidence clears derived amounts but preserves entered measurements and manual prices', async ({ page }) => {
+test('known historical prices survive partial snapshots and reload, while missing dates clear only derived amounts', async ({ page }) => {
   await datedForm(page);
   await page.getByTestId('fillup-liters').fill('40');
   await expect(page.getByTestId('fillup-total')).toHaveValue('306.00');
@@ -66,6 +66,15 @@ test('an older date without evidence clears derived amounts but preserves entere
   // even after the server supplies a legacy November current value.
   await setDocument('appConfig/fuelPrices', { source: 'gov.il',
     current: { pricePerLiter: 7.85, updatedAt: new Date(VIEWED_AT) }, history: { '2026-11': 7.85 } });
+  await chooseMoment(page, '2026-10-15', '12:00');
+  await expect(page.getByTestId('fillup-price')).toHaveValue('7.57');
+  await expect(page.getByTestId('fillup-total')).toHaveValue('302.80');
+  await expect(page.locator('#fillup-price-caption')).toContainText('1 באוקטובר 2026 בשעה 00:00');
+  await page.reload();
+  await expect(page.getByTestId('fillup-price')).toHaveValue('7.57');
+  await expect(page.getByTestId('fillup-total')).toHaveValue('302.80');
+  await expect(page.locator('#fillup-price-caption')).toContainText('1 באוקטובר 2026 בשעה 00:00');
+
   await chooseMoment(page, '2026-09-15', '12:00');
   await expect(page.getByTestId('fillup-price')).toHaveValue('');
   await expect(page.getByTestId('fillup-total')).toHaveValue('');

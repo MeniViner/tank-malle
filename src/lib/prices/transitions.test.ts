@@ -87,6 +87,18 @@ describe('active and upcoming official prices', () => {
     expect(upcomingOfficialPrice(withKnownPriceNotices(withdrawn, fresh), later)).toBeNull();
     expect(upcomingOfficialPrice(withKnownPriceNotices(fresh, withdrawn), later)).toBeNull();
   });
+  it('retains known October evidence after a November-only legacy snapshot and cache round-trip without inventing September', () => {
+    const october = Date.parse('2026-10-15T09:00:00Z'), september = Date.parse('2026-09-15T09:00:00Z');
+    const legacy = normalizePriceDocument({ source: 'gov.il', history: { '2026-11': 7.85 },
+      current: { pricePerLiter: 7.85, updatedAt: new Date(NOVEMBER_FIFTH + 36 * 60 * 60_000) } });
+    expect(officialPriceFor(legacy, '95', october).price).toBeNull();
+    const retained = withKnownPriceNotices(legacy, config());
+    const restored = normalizePriceDocument(JSON.parse(JSON.stringify(retained)));
+    const vehicle = { fuelType: '95' as const, priceAdjustment: 0, priceDiscount: { kind: 'amount' as const, value: .2 } };
+    expect(officialPriceFor(restored, '95', october).price).toBe(7.77);
+    expect(suggestPricePerLiter(october, vehicle, restored)).toMatchObject({ price: 7.57, source: 'personalDiscount' });
+    expect(suggestPricePerLiter(september, vehicle, restored)).toMatchObject({ price: null, source: 'none' });
+  });
   it('keeps legacy positive readings but discards unverified checked-page flags from the old browser cache', () => {
     vi.useFakeTimers(); vi.setSystemTime(CHECKED_AT);
     vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'tm.official-price.v3' ? JSON.stringify(SNAPSHOT) : null });

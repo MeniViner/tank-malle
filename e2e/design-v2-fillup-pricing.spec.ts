@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Timestamp } from "firebase/firestore";
 import { decodeRawDocument } from "../src/lib/rawDocument";
-import { DENY_ALL_RULES, FIRESTORE_HOST, PROJECT_ID, getDocument, installRules, listDocuments, restoreRules, seedVehicle, setDocument } from "./helpers/emulator";
+import { DENY_ALL_RULES, FIRESTORE_HOST, PROJECT_ID, getDocument, installRules, listDocuments, restoreRules, seedRegulatedPrice, seedVehicle, setDocument } from "./helpers/emulator";
 import { chooseNamedStation, fillupFixture, FILLUP_CAR, FILLUP_DAY, newServerFillup, typeFillup, type FillupFixture } from "./helpers/design-v2-fillup";
 import { finishFillupSave } from "./helpers/fillup";
 import { holdJournal, journalOperations, releaseJournal, waitForJournalHold } from "./helpers/journal";
@@ -50,6 +50,7 @@ async function replaceRawFields(path: string, fields: RawFields) {
 
 test("No saves an exact private difference, never a public price, and only that vehicle/station reuses it", async ({ page }) => {
   const scope = await fillupFixture(page, { history: "none", price: 8.77 });
+  await expect(page.getByTestId("home-fuel-price")).toContainText("8.77");
   const pricesBefore = await getDocument("appConfig/fuelPrices");
   const answer = await prepareNo(page, scope);
   const rule = await submitNo(page, scope);
@@ -68,6 +69,13 @@ test("No saves an exact private difference, never a public price, and only that 
   await chooseNamedStation(page, RULE_NAME);
   // applyPersonalRule retains its existing three-decimal suggestion arithmetic;
   // the private stored difference above retains the full typed precision.
+  await expect(page.getByTestId("fillup-price")).toHaveValue("7.128");
+  await expect(page.locator("#fillup-price-caption")).toContainText("הנחה אישית");
+  // A missing official base uses the exact last-paid price; a late base restores the private rule.
+  await setDocument("appConfig/fuelPrices", {});
+  await expect(page.getByTestId("fillup-price")).toHaveValue("7.1234567");
+  await expect(page.locator("#fillup-price-caption")).toHaveText("המחיר ששילמת כאן לאחרונה");
+  await seedRegulatedPrice(8.77);
   await expect(page.getByTestId("fillup-price")).toHaveValue("7.128");
   await expect(page.locator("#fillup-price-caption")).toContainText("הנחה אישית");
   await page.goto("/");

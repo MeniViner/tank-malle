@@ -1,10 +1,53 @@
 import { test, expect } from '@playwright/test';
 import { signedInWithData } from './helpers/app';
 import { getDocument, seedRegulatedPrice, setDocument } from './helpers/emulator';
+import { holdFirestoreDisk, releaseFirestoreDisk, waitForDiskAttempt } from './helpers/disk';
+import { outboxCount } from './helpers/pwa';
 test.use({serviceWorkers:'block'});
 
 const car={make:'מבחן',model:'מיכל',tankLiters:50,tankLitersSource:'user' as const,declaredKmPerLiter:15,manualPricePerLiter:8.1};
 const DAY=86400000;
+
+test('a discount waits for the SDK disk before closing and survives immediate reload without server acknowledgement', async ({ page, context }) => {
+ const { uid, vehicleId } = await signedInWithData(page, { vehicle: car, regulatedPrice: 8 });
+ const path = `users/${uid}/vehicles/${vehicleId}`;
+ await page.goto('/fillup/new');
+ await expect(page.getByTestId('fillup-price')).toHaveValue('8');
+ await page.goto('/settings');
+ await page.getByTestId('account-discount').click();
+ const dialog = page.getByRole('dialog', { name: 'הנחה בתדלוק', exact: true });
+ await dialog.getByRole('radio', { name: 'אחוזים', exact: true }).click();
+ await dialog.getByLabel('שיעור ההנחה', { exact: true }).fill('5');
+ const firestore = new RegExp(`127\\.0\\.0\\.1:${process.env.CARE_FIRESTORE_PORT ?? '8080'}/`);
+ await context.route(firestore, route => route.abort('connectionfailed'));
+ try {
+  await holdFirestoreDisk(page);
+  try {
+   await dialog.getByRole('button', { name: 'שמירה', exact: true }).click();
+   await expect.poll(() => outboxCount(page, uid)).toBe(1);
+   await waitForDiskAttempt(page);
+   // The independent outbox can commit before Firestore has persisted the actual mutation.
+   await expect(dialog).toBeVisible();
+   await expect(dialog.getByRole('button', { name: 'שמירה', exact: true })).toBeDisabled();
+  } finally {
+   await releaseFirestoreDisk(page);
+  }
+  await expect(dialog).toHaveCount(0);
+  expect((await getDocument(path))?.priceDiscount).toBeUndefined();
+  await page.goto('/fillup/new');
+  await expect(page.getByTestId('fillup-price')).toHaveValue('7.6');
+  await page.reload();
+  await expect(page.getByTestId('fillup-price')).toHaveValue('7.6');
+  await expect.poll(() => outboxCount(page, uid)).toBe(1);
+  expect((await getDocument(path))?.priceDiscount).toBeUndefined();
+ } finally {
+  await context.unroute(firestore);
+ }
+ await page.reload();
+ await expect.poll(async () => (await getDocument(path))?.priceDiscount).toEqual({ kind: 'percent', value: 5 });
+ expect((await getDocument(path))?.manualPricePerLiter).toBeNull();
+ await expect.poll(() => outboxCount(page, uid)).toBe(0);
+});
 
 test('official price stays live; amount and percent discounts persist without a fixed override',async({page})=>{
  const {uid,vehicleId}=await signedInWithData(page,{vehicle:car,regulatedPrice:7.77});
