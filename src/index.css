@@ -501,17 +501,18 @@
 /* Automatic camera flow: one action per step, no calibration controls. */
 /* Keep the two capture steps in the same compact sheet, including the live view. */
 .tm-sheet-panel.scan-sheet {
-  --scan-preview-height: clamp(56px, calc(90dvh - 320px - env(safe-area-inset-bottom, 0px)), 320px);
+  max-width: 448px;
+  --scan-preview-height: clamp(56px, calc(90dvh - 298px - env(safe-area-inset-bottom, 0px)), 336px);
   max-height: calc(100dvh - env(safe-area-inset-top, 0px));
 }
 .scan-sheet:has(.scan-disclosure) { --scan-preview-height: clamp(48px, calc(90dvh - 445px - env(safe-area-inset-bottom, 0px)), 270px); }
-.scan-sheet .tm-sheet-header { padding-block: 3px 6px; }
-.scan-sheet .tm-sheet-title > h2 { font: 700 20px/1.2 var(--font-sans); }
+.scan-sheet .tm-sheet-header { padding-block: 4px 7px; }
+.scan-sheet .tm-sheet-title > h2 { font: 700 21px/1.2 var(--font-sans); }
 .scan-sheet .tm-sheet-body { padding: 0 20px 8px; }
 .scan-steps { display: flex; gap: 4px; padding: 3px; border-radius: 14px; background: var(--surface-2); }
 .scan-steps button {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 40px; border-radius: 11px; color: var(--ink-2); font-size: 14px; font-weight: 600;
+  min-height: 44px; border-radius: 11px; color: var(--ink-2); font-size: 15px; font-weight: 600;
 }
 .scan-steps button[aria-current] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / 12%); }
 .scan-reader { display: grid; gap: 8px; margin-block: 14px 4px; }

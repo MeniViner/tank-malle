@@ -1,17 +1,16 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { CloseIcon } from '../icons';
+import { useEffect, useRef, useState } from 'react';
+import { CameraView, type CameraStatus } from './CameraView';
 import { cameraFrameCrop, createCameraZoom } from './cameraZoom';
 import type { CameraZoomState } from './cameraZoom';
-import './LiveCamera.css';
 
 /** The camera samples until two consecutive frames agree. Every effect owns
  * its stream, including late permission results and late zoom/read callbacks. */
 export function LiveCamera({ onFrame,onClose }: { onFrame:(image:ImageData,isActive:()=>boolean)=>Promise<boolean>;onClose:()=>void }) {
   const video=useRef<HTMLVideoElement>(null),frame=useRef(onFrame);
-  const zoomControl=useRef<ReturnType<typeof createCameraZoom>|null>(null),zoomId=useId();
+  const zoomControl=useRef<ReturnType<typeof createCameraZoom>|null>(null);
   const [zoom,setZoom]=useState<CameraZoomState|null>(null),[aspect,setAspect]=useState(4/3);
   useEffect(()=>{frame.current=onFrame;},[onFrame]);
-  const [state,setState]=useState<'opening'|'ready'|'paused'|'error'>('opening');
+  const [state,setState]=useState<CameraStatus>('opening');
   useEffect(()=>{
     let cancelled=false,ownedStream:MediaStream|null=null,timer:ReturnType<typeof setTimeout>|undefined;
     let zoomGeneration=0,settleUntil=0;
@@ -57,22 +56,12 @@ export function LiveCamera({ onFrame,onClose }: { onFrame:(image:ImageData,isAct
     })();
     return()=>{stop();document.removeEventListener('visibilitychange',background);window.removeEventListener('pagehide',pagehide);};
   },[]);
-  const digital=zoom?.mode==='digital'?zoom.value:1;
-  const factor=(value:number)=>Number(value.toFixed(2)).toString();
-  return <div className="scan-camera" data-state={state}>
-    <div className="scan-camera-preview" style={{aspectRatio:aspect,maxWidth:`calc(var(--scan-preview-height) * ${aspect})`}}>
-      <video ref={video} playsInline muted autoPlay aria-label="תצוגת מצלמה" style={{transform:`scale(${digital})`}} onResize={event=>{const input=event.currentTarget;if(input.videoWidth&&input.videoHeight)setAspect(input.videoWidth/input.videoHeight);}}/>
-    </div>
-    {state==='ready'&&zoom?<div className="scan-camera-zoom">
-      <label className="scan-camera-zoom-label" htmlFor={zoomId}>{zoom.mode==='digital'?'זום דיגיטלי':'זום'}</label>
-      <div className="scan-camera-zoom-rail" dir="ltr">
-        <span className="scan-camera-zoom-bound" aria-hidden="true">{factor(zoom.min)}×</span>
-        <input id={zoomId} type="range" dir="ltr" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} aria-valuetext={`פי ${factor(zoom.value)}${zoom.busy?' — מעדכנים זום':''}`} onChange={event=>zoomControl.current?.request(event.currentTarget.valueAsNumber)}/>
-        <span className="scan-camera-zoom-bound" aria-hidden="true">{factor(zoom.max)}×</span>
-      </div>
-      <output htmlFor={zoomId} dir="ltr" aria-live="off">{factor(zoom.value)}×</output>
-    </div>:null}
-    <div className="scan-camera-caption"><span className={state==='ready'?'scan-live-dot':''} aria-hidden="true"/><p role="status">{{opening:'פותחים מצלמה…',ready:'סורק…',paused:'המצלמה נעצרה ברקע.',error:'המצלמה לא זמינה.'}[state]}</p></div>
-    <button type="button" className="scan-camera-close" aria-label="סגירת מצלמה" onClick={onClose}><CloseIcon size={16}/></button>
-  </div>;
+  return <CameraView aspect={aspect} zoom={zoom} state={state} onClose={onClose}
+    onZoom={value => zoomControl.current?.request(value)}>
+    <video ref={video} playsInline muted autoPlay aria-label="תצוגת מצלמה"
+      onResize={event => {
+        const { videoWidth, videoHeight } = event.currentTarget;
+        if (videoWidth && videoHeight) setAspect(videoWidth / videoHeight);
+      }}/>
+  </CameraView>;
 }
