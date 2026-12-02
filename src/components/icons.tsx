@@ -136,6 +136,13 @@ export const PencilIcon = (props: IconProps) => (
   </Svg>
 );
 
+export const PhotoIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1"/>
+    <path d="m4 17 5-5 4 4 3-3 5 5"/>
+  </Svg>
+);
+
 export const UploadIcon = (props: IconProps) => (
   <Svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
     <path d="M12 15V4M7 9l5-5 5 5M4 15v5h16v-5"/>

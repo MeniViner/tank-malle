@@ -1259,7 +1259,7 @@ function FillupEditor({
           <b>הרשומה השתנתה במכשיר אחר</b><span>מה שהקלדתם נשאר כאן. השמירה תיבדק מול הגרסה שפתחתם.</span>
           {onReload ? <button type="button" className="tm-chip" onClick={() => { clearDraft(); onReload(); }}>טעינת הגרסה החדשה</button> : null}
         </div> : null}
-      {scanCompleted ? <p role="status" className="fillup-small-status">הצילום הועבר לטופס. בדקו את הספרות לפני השמירה.</p> : null}
+      {scanCompleted ? <p role="status" className="fillup-small-status">הנתונים מהצילום נוספו לטופס.</p> : null}
       {receiptImport ? <p role="status" className="fillup-small-status">הקבלה הועברה לבדיקה. השלימו קילומטראז׳ ובחרו מצב מיכל.</p> : null}
       <FillupEssentials receipt={receipt} onReceiptChange={(field, value) => { if (field === "pricePerLiter") priceInteracted.current = true; setReceipt(current => typeReceiptField(current, field, value)); }}
         odometer={odometer} odometerValue={odometerValue} onOdometerChange={setOdometer} bounds={bounds}
@@ -1310,6 +1310,10 @@ function FillupEditor({
       }} /></Suspense> : null}
     {scanOpen ? <Suspense fallback={<p role="status">טוענים מצלמה…</p>}><ScanWizard
       initial={{ total: receipt.totalCost, liters: receipt.liters, odometer }} onClose={() => setScanOpen(false)}
+      onManual={kind => requestAnimationFrame(() => {
+        const field = kind === "pump" ? totalInput.current : document.getElementById("fillup-odometer");
+        field?.focus();
+      })}
       context={{ lastOdometer: bounds.min, tankCapacity: capacity.liters, pricePerLiter: resolved.price && resolved.price > 0 ? resolved.price : null }}
       onAttempt={recordScanAttempt}
       onPhotoMetadata={(metadata, kind, live) => { void applyPhotoMetadata(metadata, kind, live); }}

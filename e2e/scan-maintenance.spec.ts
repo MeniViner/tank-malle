@@ -87,7 +87,7 @@ test('synthetic pixel selection advances both steps while preserving manually au
   expect(await page.evaluate(()=>Object.values(localStorage).some(value=>String(value).includes('data:image')))).toBe(false);
 });
 
-test('closing after a pump reading returns accepted values to the form without saving or replacing manual input',async({page})=>{
+test('manual odometer entry after a pump reading keeps accepted and previously typed values without saving',async({page})=>{
   const sharp=(await import('sharp')).default;const {demoPhoto}=await import('../src/lib/scan/fixtures');
   const image=demoPhoto('pump');const buffer=await sharp(Buffer.from(image.data),{raw:{width:image.width,height:image.height,channels:4}}).png().toBuffer();
   const scope=await signedInWithData(page,{fillups:[],regulatedPrice:7.31});
@@ -96,7 +96,7 @@ test('closing after a pump reading returns accepted values to the form without s
   const dialog=page.getByRole('dialog',{name:'תדלוק בשני צילומים',exact:true});
   await dialog.getByLabel('תמונת משאבה',{exact:true}).setInputFiles({name:'pump.png',mimeType:'image/png',buffer});
   await expect(dialog.getByText('המשאבה נקראה',{exact:true})).toBeVisible();
-  await dialog.getByRole('button',{name:'סגירה',exact:true}).click();
+  await dialog.getByRole('button',{name:'מילוי ידני',exact:true}).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('fillup-total')).toHaveValue('280');
   await expect(page.getByLabel('ליטרים',{exact:true})).toHaveValue('40.000');

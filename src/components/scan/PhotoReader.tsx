@@ -2,7 +2,7 @@ import { recordScanTiming } from '../../lib/scan/scanTiming';
 import { LiveCamera } from './LiveCamera';
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { Button } from '../Button';
-import { PumpIcon, GaugeIcon, UploadIcon } from '../icons';
+import { CameraIcon, PhotoIcon } from '../icons';
 import { MAX_PIXELS, type FoundRegion, type Accept, type DisplayKind, type DisplayReading, type DisplayResult, type ScanContext } from '../../lib/scan/engine';
 import type { ScanAttempt } from '../../lib/scan/samples';
 import { nativeBuild } from '../../lib/native/platform';
@@ -143,7 +143,7 @@ export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMet
     setCloudMiss(false);
     const fileStarted = Date.now();
     const sharingAtStart = sharingRevision.current;
-    const token=++generation.current;cancel();endCamera();setCameraOpen(false);setBusy(false);setMessage('');setFound(null);setAspect(null);lastFrame.current='';
+    const token=++generation.current;cancel();endCamera();setCameraOpen(false);setBusy(false);setPreview(null);setMessage('');setFound(null);setAspect(null);lastFrame.current='';
     if(file.size>20_000_000 || !(/^image\/(jpeg|png|webp|heic|heif|avif)$/.test(file.type)||(!file.type&&/\.(jpe?g|png|webp|heic|heif|avif)$/i.test(file.name)))){setMessage('בחרו תמונה בגודל עד 20 MB.');return;}
     if(onPhotoMetadata)void readPhotoMetadata(file).then(metadata=>{if(token===generation.current)onPhotoMetadata(metadata,kind);});
     setBusy(true);const url=URL.createObjectURL(file);setPreview(url);
@@ -180,8 +180,8 @@ export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMet
         onRead(result.values,false);return;
       }
       if (cloudReading && active()) { onRead(cloudReading,false); return; }
-      setMessage('הספרות עדיין לא ברורות מספיק. נסו צילום קרוב יותר בלי סנוור, או סגרו את הצילום והשלימו בטופס.');
-    }catch{if(token===generation.current)setMessage('התמונה לא נפתחה. נסו JPEG, או סגרו את הצילום והשלימו בטופס.');}
+      setMessage('הספרות עדיין לא ברורות מספיק. נסו לצלם מקרוב.');
+    }catch{if(token===generation.current)setMessage('התמונה לא נפתחה. נסו תמונה אחרת.');}
     finally{if(token===generation.current){setBusy(false);setPreview(null);setFound(null);}URL.revokeObjectURL(url);}
   }
   async function takeSystemPhoto() {
@@ -198,29 +198,30 @@ export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMet
       const photo = await captureScanPhoto();
       if (token === generation.current && photo) await load(photo);
     } catch {
-      if (token === generation.current) setMessage('המצלמה לא זמינה. אפשר לבחור תמונה או להמשיך ידנית.');
+      if (token === generation.current) setMessage('המצלמה לא זמינה.');
     } finally {
       if (token === generation.current) setBusy(false);
     }
   }
-  const Icon=kind==='pump'?PumpIcon:GaugeIcon;
-  return <div className="flex flex-col gap-4">
+  return <div className="scan-reader">
     {busy&&preview?<div className="scan-reading" data-testid="scan-reading" data-found={found?'true':undefined} aria-hidden="true">
       <div className="scan-reading-photo" style={aspect?{'--ar':aspect} as CSSProperties:undefined}><img src={preview} alt=""/>
         {found?found.map((region,i)=><span key={i} className="scan-found-box" data-testid="scan-found-box" style={{left:`${region.cx*100}%`,top:`${region.cy*100}%`,width:`${region.width*100}%`,height:`${region.height*100}%`,transform:`translate(-50%,-50%) rotate(${region.angle}deg)`,animationDelay:`${i*.12}s`}}/>):null}
       </div>
       {found?null:<><span className="scan-reading-grid"/><span className="scan-reading-beam"/></>}<span className="scan-reading-corners"/>
       <span className="scan-reading-label">{found?<>נמצא!</>:<><span className="scan-reading-dots"><i/><i/><i/></span>קוראים את הספרות</>}</span></div>:
-     cameraOpen?<LiveCamera onFrame={frame} onClose={closeCamera}/>:
-      <div className="scan-start"><span className="scan-start-icon"><Icon size={38}/></span><h3>{kind==='pump'?'מצלמים את המשאבה':'עוברים למד הקילומטרים'}</h3><p>{kind==='pump'?'הסכום והליטרים ייקראו יחד, אוטומטית.':'כוונו אל מד המרחק המצטבר כשהרכב עומד.'}</p><Button full onClick={()=>{setMessage('');setCameraOpen(true);}}>פתיחת מצלמה</Button></div>}
-    {nativeBuild ? <Button variant="secondary" disabled={busy} onClick={() => void takeSystemPhoto()}>צילום דרך מצלמת המכשיר</Button> : null}
-    <label className="scan-photo-choice"><UploadIcon size={18}/>{busy?'קוראים את התמונה…':'בחירת תמונה מהמכשיר'}<input className="sr-only" type="file" accept="image/*" aria-label={kind==='pump'?'תמונת משאבה':'תמונת קילומטראז׳'} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label>
-    {readingCloud && <p role="status" className="text-sm text-muted">קוראים את חיתוך הצג בעזרת Gemini…</p>}
-    {cameraOpen && cloudEnabled && cloudMiss && <>
-      <p role="status" className="text-sm text-muted">טרם התקבלה קריאה מהצילום. הזיהוי במכשיר ממשיך. אפשר לכוון שוב לספרות ולנסות עם Gemini.</p>
-      <Button variant="secondary" onClick={retryCamera}>ניסיון נוסף עם Gemini</Button>
-    </>}
-    {message?<p role="status" className="text-sm leading-relaxed text-muted">{message}</p>:null}
-    {busy&&!readingCloud?<p role="status" className="sr-only">מזהים את הספרות במכשיר…</p>:null}
+     cameraOpen ? <LiveCamera onFrame={frame} onClose={closeCamera}/> : null}
+    <div className="scan-sources">
+      {!cameraOpen && !preview && <Button disabled={busy} onClick={() => { setMessage(''); setCameraOpen(true); }}>
+        <CameraIcon size={20}/>פתיחת מצלמה
+      </Button>}
+      <label className="scan-photo-choice"><PhotoIcon size={17}/>מהגלריה
+        <input className="sr-only" type="file" accept="image/*" aria-label={kind==='pump'?'תמונת משאבה':'תמונת קילומטראז׳'} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/>
+      </label>
+      {cameraOpen && cloudEnabled && cloudMiss && <Button variant="secondary" size="sm" onClick={retryCamera}>ניסיון נוסף</Button>}
+      {nativeBuild ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => void takeSystemPhoto()}>מצלמת המכשיר</Button> : null}
+    </div>
+    {message ? <p role="status" className="scan-message">{message}</p> : null}
+    {(busy || readingCloud) && <p role="status" className="sr-only">קוראים את הספרות…</p>}
   </div>;
 }
