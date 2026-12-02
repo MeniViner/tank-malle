@@ -171,7 +171,12 @@ Public Hosting uses the local reader for the general audience. When built with t
 aged 16 and above; review audience and regional eligibility before wider rollout.
 
 A local miss with a detected display region can trigger one request for that
-photo, or one per live session after at least three local frames. The worker locates a candidate display and cuts a grayscale region. For a backlit dashboard it can locate tilted illuminated digits against the dark instrument panel. For a pump it prioritizes large digit rows over small instruction text. No region means no upload. Only its re-encoded
+photo, or one per live attempt starting with the first unreadable frame that has a crop.
+Live capture starts with two frames capped at 960 pixels on the long side, then
+two at up to 1920, repeating so small displays still get full detail. Two matching
+local readings confirm the result. Offline frames do not spend the cloud attempt,
+and setup failures back off before retrying. After an inconclusive cloud read,
+the person can start another attempt with the current zoom and a fresh frame. The worker locates a candidate display and cuts a grayscale region. For a backlit dashboard it can locate tilted illuminated digits against the dark instrument panel. For a pump it prioritizes large digit rows over small instruction text. No region means no upload. Only its re-encoded
 JPEG and a fixed transcription prompt go to Firebase AI Logic. The journal
 context stays on-device. Validated suggestions use the ordinary review form.
 A failed request, an unavailable attestation or an exhausted quota leaves manual

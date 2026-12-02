@@ -23,14 +23,15 @@ export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMet
   const journal=(context?.lastOdometer??0)>0,report=useRef(onAttempt),finish=useRef(()=>{});
   const cloudRequest = useRef<AbortController | null>(null);
   const [readingCloud, setReadingCloud] = useState(false);
+  const [cloudMiss, setCloudMiss] = useState(false);
   const sharingRevision = useRef(0);
   useLayoutEffect(() => {
     if (Boolean(report.current) !== Boolean(onAttempt)) sharingRevision.current++;
     report.current = onAttempt;
     finish.current = () => endCamera();
   });
-  // One camera session is one attempt: its frames are counted and the most confident one is kept.
-  const camera=useRef<{start:number;frames:number;best:DisplayResult|null;cloudTried:boolean;cloudReading?:DisplayReading|null;sharingRevision:number}|null>(null);
+  // Each camera attempt ends on a read, an explicit retry, or close. Keep its best sample.
+  const camera=useRef<{start:number;frames:number;best:DisplayResult|null;retryCloudAfter:number;cloudReading?:DisplayReading|null;sharingRevision:number}|null>(null);
   function endCamera(read:DisplayResult|null=null){
     const session=camera.current;camera.current=null;
     if(!session||!session.frames||session.sharingRevision!==sharingRevision.current)return;
@@ -45,8 +46,19 @@ export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMet
     cancel();
     endCamera();
     setCameraOpen(false);
+    setCloudMiss(false);
     lastFrame.current = '';
+    setMessage('');
     return true;
+  }
+  function retryCamera() {
+    // Keep the zoom and stream. Finish the measured attempt and discard any
+    // pending local frame before the next attempt can use a fresh crop.
+    generation.current++;
+    cancel();
+    endCamera();
+    lastFrame.current = '';
+    setCloudMiss(false);
   }
   useImperativeHandle(controlsRef, () => ({ closeCamera }));
   useLayoutEffect(()=>()=>{generation.current++;cancel();finish.current();},[]);
@@ -92,7 +104,7 @@ export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMet
     }
   }
   async function frame(image:ImageData,isActive:()=>boolean) {
-    camera.current??={start:Date.now(),frames:0,best:null,cloudTried:false,sharingRevision:sharingRevision.current};
+    camera.current??={start:Date.now(),frames:0,best:null,retryCloudAfter:0,sharingRevision:sharingRevision.current};
     const sample = Boolean(report.current) && camera.current.sharingRevision === sharingRevision.current;
     const token=generation.current,result=await scan(image,sample);
     if(token!==generation.current||!isActive()){lastFrame.current='';return false;}
@@ -101,23 +113,34 @@ export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMet
     const signature=result.status==='read'?JSON.stringify(result.values):'';
     if(signature && signature===lastFrame.current && result.status==='read'){endCamera(result);onPhotoMetadata?.({takenAt:null,position:null},kind,true);onRead(result.values,true);return true;}
     lastFrame.current=signature;
-    if (session && !session.cloudTried && session.frames >= 3 && result.status === 'unreadable' && result.cloudCrop) {
-      session.cloudTried = true;
+    if (session && cloudEnabled && navigator.onLine && result.status === 'unreadable' && result.cloudCrop &&
+        session.cloudReading === undefined && Date.now() >= session.retryCloudAfter) {
       const active = () => token === generation.current && isActive();
       const reading = await fallback(result, active, () => { session.cloudReading = null; });
-      if (!active()) return false;
-      if (reading) session.cloudReading = reading;
+      if (token !== generation.current) return false;
+      if (!active()) {
+        if (session.cloudReading === null) setCloudMiss(true);
+        return false;
+      }
+      if (session.cloudReading === undefined) {
+        // App Check, auth, or connectivity may be temporarily unavailable.
+        // Only an actual generation uses this session's cloud attempt.
+        session.retryCloudAfter = Date.now() + 15_000;
+      }
       if (reading) {
+        session.cloudReading = reading;
         endCamera(result);
         onPhotoMetadata?.({takenAt:null,position:null},kind,true);
         onRead(reading,true);
         return true;
       }
+      if (session.cloudReading === null) setCloudMiss(true);
     }
     return false;
   }
   async function load(file?:File) {
     if(!file)return;
+    setCloudMiss(false);
     const fileStarted = Date.now();
     const sharingAtStart = sharingRevision.current;
     const token=++generation.current;cancel();endCamera();setCameraOpen(false);setBusy(false);setMessage('');setFound(null);setAspect(null);lastFrame.current='';
@@ -165,6 +188,7 @@ export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMet
     const token = ++generation.current;
     cancel();
     endCamera();
+    setCloudMiss(false);
     setCameraOpen(false);
     setBusy(true);
     setMessage('');
@@ -192,6 +216,10 @@ export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMet
     {nativeBuild ? <Button variant="secondary" disabled={busy} onClick={() => void takeSystemPhoto()}>צילום דרך מצלמת המכשיר</Button> : null}
     <label className="scan-photo-choice"><UploadIcon size={18}/>{busy?'קוראים את התמונה…':'בחירת תמונה מהמכשיר'}<input className="sr-only" type="file" accept="image/*" aria-label={kind==='pump'?'תמונת משאבה':'תמונת קילומטראז׳'} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label>
     {readingCloud && <p role="status" className="text-sm text-muted">קוראים את חיתוך הצג בעזרת Gemini…</p>}
+    {cameraOpen && cloudEnabled && cloudMiss && <>
+      <p role="status" className="text-sm text-muted">טרם התקבלה קריאה מהצילום. הזיהוי במכשיר ממשיך. אפשר לכוון שוב לספרות ולנסות עם Gemini.</p>
+      <Button variant="secondary" onClick={retryCamera}>ניסיון נוסף עם Gemini</Button>
+    </>}
     {message?<p role="status" className="text-sm leading-relaxed text-muted">{message}</p>:null}
     {busy&&!readingCloud?<p role="status" className="sr-only">מזהים את הספרות במכשיר…</p>:null}
   </div>;

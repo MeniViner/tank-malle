@@ -17,7 +17,8 @@ function illuminatedStrip(image: RGBA): LineProposal | undefined {
       for (let dy = -1; dy <= 1; dy++) mask.fill(1, (y + dy) * width + x - 1, (y + dy) * width + x + 2);
     }
   }
-  const candidates = blobs(mask, width, height, 30, width * height * .025).filter(b => {
+  // At digital zoom the whole backlit LCD can be one connected component.
+  const candidates = blobs(mask, width, height, 30, width * height * .09).filter(b => {
     const aspect = b.major / b.minor;
     return aspect >= 2.7 && aspect <= 9 && b.minor >= 4 && b.major <= width * .55 &&
       b.x0 > 1 && b.x1 < width - 2 && b.y0 > 1 && b.y1 < height - 2;
@@ -58,7 +59,10 @@ export function displayCloudCrop(image: RGBA, result: EngineResult, firstRow?: W
   const line = illuminated ?? anchor?.line ?? result.candidateLine;
   if (!line) return;
   const pump = result.kind === 'pump';
-  const band = pump ? 4.2 : 2.4, padding = pump ? 2.3 : 1.5;
+  // An illuminated component already spans the panel, including its labels. A
+  // decoded row needs extra margin for neighbouring digits or the second pump row.
+  const band = illuminated ? 1.45 : pump ? 4.2 : 2.4;
+  const padding = illuminated ? .45 : pump ? 2.3 : 1.5;
   const h = line.height * band, w = line.length + 2 * padding * line.height;
   if (w * h >= image.width * image.height * .7 || w / h > 12 || h < 12) return;
   return rectify(result.levels, line, Math.min(300, Math.max(1, Math.floor(960 * h / w))),
