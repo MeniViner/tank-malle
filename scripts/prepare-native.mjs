@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 
+import { otaBuildSettings } from './android-ota.mjs';
+
 const [profile, platform] = process.argv.slice(2);
 if (!['qa', 'personal'].includes(profile) || !['android', 'ios'].includes(platform)) {
   throw new Error('Usage: npm run native:prepare -- <qa|personal> <android|ios>');
@@ -31,9 +33,14 @@ const env = {
   ...process.env,
   ...Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith('VITE_'))),
   VITE_NATIVE_GOOGLE_IOS_CLIENT_ID: platform === 'ios' ? iosClient : '',
+  VITE_NATIVE_METRICS: (platform === 'android' ? process.env.TANK_MALLE_ANDROID_GOOGLE_SERVICES : process.env.TANK_MALLE_IOS_GOOGLE_SERVICES) ? '1' : '0',
   TANK_MALLE_NATIVE_PROFILE: profile,
   TANK_MALLE_NATIVE_PLATFORM: platform,
 };
+if (platform === 'android' && process.env.TANK_MALLE_SIGNING_DIR) {
+  Object.assign(env, otaBuildSettings(process.env.TANK_MALLE_SIGNING_DIR, profile,
+    JSON.stringify([settings, env.TANK_MALLE_ANDROID_GOOGLE_SERVICES ? readFileSync(env.TANK_MALLE_ANDROID_GOOGLE_SERVICES, 'utf8') : null])));
+}
 const scanPilot = env.VITE_SCAN_AI_PILOT === '1';
 if (scanPilot && !(platform === 'android' ? env.TANK_MALLE_ANDROID_GOOGLE_SERVICES : env.TANK_MALLE_IOS_GOOGLE_SERVICES)) {
   throw new Error('Supply the matching native Firebase configuration for the attested scan pilot.');

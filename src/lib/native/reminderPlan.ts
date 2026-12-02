@@ -1,10 +1,12 @@
 import { localDay } from '../maintenance/model';
+import type { ReminderCategory } from '../push/payload';
 import { pushDigest, pushKey, type PushDigestInput } from '../push/digest';
 import { reminderRows, mileageEvidence } from '../vehicle/derived';
 import { readVehicleDocument, VEHICLE_DOC_KEYS } from '../vehicle/documents';
 import { notificationPreferences } from '../vehicle/notificationPreferences';
 
 export interface ReminderCandidate {
+  category: ReminderCategory;
   key: string;
   day: string;
   at: number;
@@ -44,7 +46,7 @@ export function planReminders(input: PushDigestInput, now: Date): ReminderCandid
     const at = Math.max(morning, now.getTime() + 10_000);
     for (const item of pushDigest({ ...input, today: day })) {
       const key = pushKey(item);
-      if (!first.has(key)) first.set(key, { key, day: localDay(new Date(at)), at, route: item.url });
+      if (!first.has(key)) first.set(key, { key, category: item.category, day: localDay(new Date(at)), at, route: item.url });
     }
   }
   return [...first.values()];

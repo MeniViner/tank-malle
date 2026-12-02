@@ -1,9 +1,8 @@
 import { recordScanTiming } from '../../lib/scan/scanTiming';
-import { cloudPilot } from '../../lib/scan/cloudPilot';
 import { LiveCamera } from './LiveCamera';
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { Button } from '../Button';
-import { PumpIcon, GaugeIcon, UploadIcon } from '../icons';
+import { CameraIcon, PhotoIcon } from '../icons';
 import { MAX_PIXELS, type FoundRegion, type Accept, type DisplayKind, type DisplayReading, type DisplayResult, type ScanContext } from '../../lib/scan/engine';
 import type { ScanAttempt } from '../../lib/scan/samples';
 import { nativeBuild } from '../../lib/native/platform';
@@ -16,7 +15,7 @@ import { readPhotoMetadata, type PhotoMetadata } from '../../lib/scan/photoMetad
  */
 export type PhotoReaderControls = { closeCamera: () => boolean };
 
-export function PhotoReader({ kind,autoOpen=false,onRead,onPhotoMetadata,context,onAttempt,accept,controlsRef }: { kind:DisplayKind;autoOpen?:boolean;onRead:(values:DisplayReading,live:boolean)=>void;
+export function PhotoReader({ cloudEnabled,kind,autoOpen=false,onRead,onPhotoMetadata,context,onAttempt,accept,controlsRef }: { cloudEnabled:boolean;kind:DisplayKind;autoOpen?:boolean;onRead:(values:DisplayReading,live:boolean)=>void;
   /** Where and when a chosen photo was taken (EXIF), read on the device; not called for camera frames. */
   onPhotoMetadata?:(metadata:PhotoMetadata,kind:DisplayKind,live?:boolean)=>void;context?:ScanContext;onAttempt?:(attempt:ScanAttempt)=>void;accept?:Partial<Accept>|null;controlsRef?:Ref<PhotoReaderControls> }) {
   const [cameraOpen,setCameraOpen]=useState(autoOpen),[busy,setBusy]=useState(false),[preview,setPreview]=useState<string|null>(null),[aspect,setAspect]=useState<number|null>(null),[found,setFound]=useState<FoundRegion[]|null>(null),[message,setMessage]=useState('');
@@ -24,14 +23,15 @@ export function PhotoReader({ kind,autoOpen=false,onRead,onPhotoMetadata,context
   const journal=(context?.lastOdometer??0)>0,report=useRef(onAttempt),finish=useRef(()=>{});
   const cloudRequest = useRef<AbortController | null>(null);
   const [readingCloud, setReadingCloud] = useState(false);
+  const [cloudMiss, setCloudMiss] = useState(false);
   const sharingRevision = useRef(0);
   useLayoutEffect(() => {
     if (Boolean(report.current) !== Boolean(onAttempt)) sharingRevision.current++;
     report.current = onAttempt;
     finish.current = () => endCamera();
   });
-  // One camera session is one attempt: its frames are counted and the most confident one is kept.
-  const camera=useRef<{start:number;frames:number;best:DisplayResult|null;cloudTried:boolean;cloudReading?:DisplayReading|null;sharingRevision:number}|null>(null);
+  // Each camera attempt ends on a read, an explicit retry, or close. Keep its best sample.
+  const camera=useRef<{start:number;frames:number;best:DisplayResult|null;retryCloudAfter:number;cloudReading?:DisplayReading|null;sharingRevision:number}|null>(null);
   function endCamera(read:DisplayResult|null=null){
     const session=camera.current;camera.current=null;
     if(!session||!session.frames||session.sharingRevision!==sharingRevision.current)return;
@@ -46,8 +46,19 @@ export function PhotoReader({ kind,autoOpen=false,onRead,onPhotoMetadata,context
     cancel();
     endCamera();
     setCameraOpen(false);
+    setCloudMiss(false);
     lastFrame.current = '';
+    setMessage('');
     return true;
+  }
+  function retryCamera() {
+    // Keep the zoom and stream. Finish the measured attempt and discard any
+    // pending local frame before the next attempt can use a fresh crop.
+    generation.current++;
+    cancel();
+    endCamera();
+    lastFrame.current = '';
+    setCloudMiss(false);
   }
   useImperativeHandle(controlsRef, () => ({ closeCamera }));
   useLayoutEffect(()=>()=>{generation.current++;cancel();finish.current();},[]);
@@ -58,12 +69,12 @@ export function PhotoReader({ kind,autoOpen=false,onRead,onPhotoMetadata,context
       pending.current=result=>{clearTimeout(timeout);resolve(result);};
       worker.current.onmessage=(event:MessageEvent<DisplayResult>)=>{pending.current?.(event.data);pending.current=null;};
       worker.current.onerror=()=>cancel();
-      worker.current.postMessage({width:image.width,height:image.height,data:image.data,kind,context,options:{sample,accept,cloudCrop:cloudPilot}},[image.data.buffer]);
+      worker.current.postMessage({width:image.width,height:image.height,data:image.data,kind,context,options:{sample,accept,cloudCrop:cloudEnabled}},[image.data.buffer]);
     });
   }
   async function fallback(result: DisplayResult, active: () => boolean, onGenerate: () => void) {
     const crop = result.cloudCrop;
-    if (!cloudPilot || !crop || !navigator.onLine || !active()) return undefined;
+    if (!cloudEnabled || !crop || !navigator.onLine || !active()) return undefined;
     const controller = new AbortController();
     cloudRequest.current = controller;
     setReadingCloud(true);
@@ -93,7 +104,7 @@ export function PhotoReader({ kind,autoOpen=false,onRead,onPhotoMetadata,context
     }
   }
   async function frame(image:ImageData,isActive:()=>boolean) {
-    camera.current??={start:Date.now(),frames:0,best:null,cloudTried:false,sharingRevision:sharingRevision.current};
+    camera.current??={start:Date.now(),frames:0,best:null,retryCloudAfter:0,sharingRevision:sharingRevision.current};
     const sample = Boolean(report.current) && camera.current.sharingRevision === sharingRevision.current;
     const token=generation.current,result=await scan(image,sample);
     if(token!==generation.current||!isActive()){lastFrame.current='';return false;}
@@ -102,26 +113,37 @@ export function PhotoReader({ kind,autoOpen=false,onRead,onPhotoMetadata,context
     const signature=result.status==='read'?JSON.stringify(result.values):'';
     if(signature && signature===lastFrame.current && result.status==='read'){endCamera(result);onPhotoMetadata?.({takenAt:null,position:null},kind,true);onRead(result.values,true);return true;}
     lastFrame.current=signature;
-    if (session && !session.cloudTried && session.frames >= 3 && result.status === 'unreadable' && result.cloudCrop) {
-      session.cloudTried = true;
+    if (session && cloudEnabled && navigator.onLine && result.status === 'unreadable' && result.cloudCrop &&
+        session.cloudReading === undefined && Date.now() >= session.retryCloudAfter) {
       const active = () => token === generation.current && isActive();
       const reading = await fallback(result, active, () => { session.cloudReading = null; });
-      if (!active()) return false;
-      if (reading) session.cloudReading = reading;
+      if (token !== generation.current) return false;
+      if (!active()) {
+        if (session.cloudReading === null) setCloudMiss(true);
+        return false;
+      }
+      if (session.cloudReading === undefined) {
+        // App Check, auth, or connectivity may be temporarily unavailable.
+        // Only an actual generation uses this session's cloud attempt.
+        session.retryCloudAfter = Date.now() + 15_000;
+      }
       if (reading) {
+        session.cloudReading = reading;
         endCamera(result);
         onPhotoMetadata?.({takenAt:null,position:null},kind,true);
         onRead(reading,true);
         return true;
       }
+      if (session.cloudReading === null) setCloudMiss(true);
     }
     return false;
   }
   async function load(file?:File) {
     if(!file)return;
+    setCloudMiss(false);
     const fileStarted = Date.now();
     const sharingAtStart = sharingRevision.current;
-    const token=++generation.current;cancel();endCamera();setCameraOpen(false);setBusy(false);setMessage('');setFound(null);setAspect(null);lastFrame.current='';
+    const token=++generation.current;cancel();endCamera();setCameraOpen(false);setBusy(false);setPreview(null);setMessage('');setFound(null);setAspect(null);lastFrame.current='';
     if(file.size>20_000_000 || !(/^image\/(jpeg|png|webp|heic|heif|avif)$/.test(file.type)||(!file.type&&/\.(jpe?g|png|webp|heic|heif|avif)$/i.test(file.name)))){setMessage('בחרו תמונה בגודל עד 20 MB.');return;}
     if(onPhotoMetadata)void readPhotoMetadata(file).then(metadata=>{if(token===generation.current)onPhotoMetadata(metadata,kind);});
     setBusy(true);const url=URL.createObjectURL(file);setPreview(url);
@@ -158,14 +180,15 @@ export function PhotoReader({ kind,autoOpen=false,onRead,onPhotoMetadata,context
         onRead(result.values,false);return;
       }
       if (cloudReading && active()) { onRead(cloudReading,false); return; }
-      setMessage('הספרות עדיין לא ברורות מספיק. נסו צילום קרוב יותר בלי סנוור, או סגרו את הצילום והשלימו בטופס.');
-    }catch{if(token===generation.current)setMessage('התמונה לא נפתחה. נסו JPEG, או סגרו את הצילום והשלימו בטופס.');}
+      setMessage('הספרות עדיין לא ברורות מספיק. נסו לצלם מקרוב.');
+    }catch{if(token===generation.current)setMessage('התמונה לא נפתחה. נסו תמונה אחרת.');}
     finally{if(token===generation.current){setBusy(false);setPreview(null);setFound(null);}URL.revokeObjectURL(url);}
   }
   async function takeSystemPhoto() {
     const token = ++generation.current;
     cancel();
     endCamera();
+    setCloudMiss(false);
     setCameraOpen(false);
     setBusy(true);
     setMessage('');
@@ -175,25 +198,30 @@ export function PhotoReader({ kind,autoOpen=false,onRead,onPhotoMetadata,context
       const photo = await captureScanPhoto();
       if (token === generation.current && photo) await load(photo);
     } catch {
-      if (token === generation.current) setMessage('המצלמה לא זמינה. אפשר לבחור תמונה או להמשיך ידנית.');
+      if (token === generation.current) setMessage('המצלמה לא זמינה.');
     } finally {
       if (token === generation.current) setBusy(false);
     }
   }
-  const Icon=kind==='pump'?PumpIcon:GaugeIcon;
-  return <div className="flex flex-col gap-4">
+  return <div className="scan-reader">
     {busy&&preview?<div className="scan-reading" data-testid="scan-reading" data-found={found?'true':undefined} aria-hidden="true">
       <div className="scan-reading-photo" style={aspect?{'--ar':aspect} as CSSProperties:undefined}><img src={preview} alt=""/>
         {found?found.map((region,i)=><span key={i} className="scan-found-box" data-testid="scan-found-box" style={{left:`${region.cx*100}%`,top:`${region.cy*100}%`,width:`${region.width*100}%`,height:`${region.height*100}%`,transform:`translate(-50%,-50%) rotate(${region.angle}deg)`,animationDelay:`${i*.12}s`}}/>):null}
       </div>
       {found?null:<><span className="scan-reading-grid"/><span className="scan-reading-beam"/></>}<span className="scan-reading-corners"/>
       <span className="scan-reading-label">{found?<>נמצא!</>:<><span className="scan-reading-dots"><i/><i/><i/></span>קוראים את הספרות</>}</span></div>:
-     cameraOpen?<LiveCamera onFrame={frame} onClose={closeCamera}/>:
-      <div className="scan-start"><span className="scan-start-icon"><Icon size={38}/></span><h3>{kind==='pump'?'מצלמים את המשאבה':'עוברים למד הקילומטרים'}</h3><p>{kind==='pump'?'הסכום והליטרים ייקראו יחד, אוטומטית.':'כוונו אל מד המרחק המצטבר כשהרכב עומד.'}</p><Button full onClick={()=>{setMessage('');setCameraOpen(true);}}>פתיחת מצלמה</Button></div>}
-    {nativeBuild ? <Button variant="secondary" disabled={busy} onClick={() => void takeSystemPhoto()}>צילום דרך מצלמת המכשיר</Button> : null}
-    <label className="scan-photo-choice"><UploadIcon size={18}/>{busy?'קוראים את התמונה…':'בחירת תמונה מהמכשיר'}<input className="sr-only" type="file" accept="image/*" aria-label={kind==='pump'?'תמונת משאבה':'תמונת קילומטראז׳'} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label>
-    {readingCloud && <p role="status" className="text-sm text-muted">קוראים את חיתוך הצג בעזרת Gemini…</p>}
-    {message?<p role="status" className="text-sm leading-relaxed text-muted">{message}</p>:null}
-    {busy&&!readingCloud?<p role="status" className="sr-only">מזהים את הספרות במכשיר…</p>:null}
+     cameraOpen ? <LiveCamera onFrame={frame} onClose={closeCamera}/> : null}
+    <div className="scan-sources">
+      {!cameraOpen && !preview && <Button disabled={busy} onClick={() => { setMessage(''); setCameraOpen(true); }}>
+        <CameraIcon size={20}/>פתיחת מצלמה
+      </Button>}
+      <label className="scan-photo-choice"><PhotoIcon size={17}/>מהגלריה
+        <input className="sr-only" type="file" accept="image/*" aria-label={kind==='pump'?'תמונת משאבה':'תמונת קילומטראז׳'} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/>
+      </label>
+      {cameraOpen && cloudEnabled && cloudMiss && <Button variant="secondary" size="sm" onClick={retryCamera}>ניסיון נוסף</Button>}
+      {nativeBuild ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => void takeSystemPhoto()}>מצלמת המכשיר</Button> : null}
+    </div>
+    {message ? <p role="status" className="scan-message">{message}</p> : null}
+    {(busy || readingCloud) && <p role="status" className="sr-only">קוראים את הספרות…</p>}
   </div>;
 }

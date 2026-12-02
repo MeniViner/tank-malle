@@ -11,6 +11,7 @@ import { loadReminderInputs } from '../lib/native/reminderSource';
 import { planReminders } from '../lib/native/reminderPlan';
 import { clearNativeReminders, reconcileNativeReminders, reminderCleanupPending, reminderOwner, REMINDERS_CHANGED } from '../lib/native/reminders';
 import { TankRemotePush, remotePushConfigured, refreshRemotePush, releaseRemotePush, type RemoteTap } from '../lib/native/remotePush';
+import { startAndroidUpdates } from '../lib/native/androidUpdates';
 import { parseNotificationLink } from '../lib/push/link';
 
 export default function NativeShell() {
@@ -19,6 +20,7 @@ export default function NativeShell() {
   const vehicle = useVehicleData();
   const navigate = useNavigate();
   const uid = user?.uid;
+  useEffect(() => { void startAndroidUpdates(); }, []);
   const [revision, setRevision] = useState(0);
   const pendingTap = useRef<{ uid: string; route: string; remote?: boolean } | null>(null);
 

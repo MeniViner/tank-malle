@@ -9,11 +9,21 @@ export default {
   webDir: 'dist-native',
   server: { hostname: 'localhost', androidScheme: 'https', iosScheme: 'capacitor' },
   ios: { contentInset: 'never' },
-  experimental: { ios: { spm: { packageOptions: {
+  experimental: { ios: { spm: { swiftToolsVersion: '6.1',
+    packageTraits: { '@capacitor-firebase/analytics': ['AnalyticsWithoutAdIdSupport'] },
+    packageOptions: {
+    '@capacitor-firebase/analytics': { symlink: true },
+    '@capacitor-firebase/performance': { symlink: true },
     '@capacitor-firebase/app-check': { symlink: true },
     '@capacitor-firebase/crashlytics': { symlink: true },
   } } } },
   plugins: {
+    LiveUpdate: {
+      autoUpdateStrategy: 'none',
+      autoBlockRolledBackBundles: true,
+      readyTimeout: process.env.VITE_OTA_PUBLIC_KEY ? 20000 : 0,
+      publicKey: process.env.VITE_OTA_PUBLIC_KEY || 'OTA_DISABLED',
+    },
     App: { disableBackButtonHandler: false },
     SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover' },
     SocialLogin: {

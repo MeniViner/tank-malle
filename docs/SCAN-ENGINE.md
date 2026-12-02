@@ -164,14 +164,19 @@ what v2 may have stored on a device.
 
 ## Automatic cloud fallback in the internal pilot
 
-The personal pilot build enables `VITE_SCAN_AI_PILOT=1`. A web pilot also needs
-`VITE_SCAN_RECAPTCHA_SITE_KEY` (the registered public Enterprise site key).
+The personal pilot build enables `VITE_SCAN_AI_PILOT=1`. The web build uses the registered public Enterprise site identifier, overridable through
+`VITE_SCAN_RECAPTCHA_SITE_KEY`.
 Distribute this build only to adult testers in a free-tier eligible region.
-Public builds keep the local reader. The public app currently admits drivers
+Public Hosting uses the local reader for the general audience. When built with the registered web App Check site key, the verified, enrolled Google owner also has automatic fallback through the owner Worker. The public build never sends a non-owner request to Gemini. The public app currently admits drivers
 aged 16 and above; review audience and regional eligibility before wider rollout.
 
 A local miss with a detected display region can trigger one request for that
-photo, or one per live session after at least three local frames. The worker locates a candidate display and cuts a grayscale region. For a backlit dashboard it can locate tilted illuminated digits against the dark instrument panel. For a pump it prioritizes large digit rows over small instruction text. No region means no upload. Only its re-encoded
+photo, or one per live attempt starting with the first unreadable frame that has a crop.
+Live capture starts with two frames capped at 960 pixels on the long side, then
+two at up to 1920, repeating so small displays still get full detail. Two matching
+local readings confirm the result. Offline frames do not spend the cloud attempt,
+and setup failures back off before retrying. After an inconclusive cloud read,
+the person can start another attempt with the current zoom and a fresh frame. The worker locates a candidate display and cuts a grayscale region. For a backlit dashboard it can locate tilted illuminated digits against the dark instrument panel. For a pump it prioritizes large digit rows over small instruction text. No region means no upload. Only its re-encoded
 JPEG and a fixed transcription prompt go to Firebase AI Logic. The journal
 context stays on-device. Validated suggestions use the ordinary review form.
 A failed request, an unavailable attestation or an exhausted quota leaves manual
@@ -179,6 +184,13 @@ entry available. Cloud suggestions have no local confidence score and never
 feed the local threshold tuner. In Admin → סריקה, the fallback breakdown compares
 suggestions with what users saved. The pilot also records a Firebase Performance
 trace per processed photo/camera session with timing and categorical attributes.
+
+In the owner pilot, the verified Google account designated by `ownerConsole/access`
+uses a Cloudflare Workers Free endpoint for automatic fallback. It checks the
+Firebase ID and App Check signatures before forwarding only the re-encoded JPEG
+to the same project's Gemini Developer API. The Worker keeps no image or request
+logs. All other users continue through Firebase AI Logic at four requests per
+minute. Both paths share Google's project quotas. Local reads use neither path.
 
 The provider is the Gemini Developer API on Spark, using `gemini-3.5-flash-lite`.
 On 2026-11-25 the project's free quotas were 15 requests/min and 500/day for

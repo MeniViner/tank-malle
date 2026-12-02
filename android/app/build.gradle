@@ -2,6 +2,7 @@ apply plugin: 'com.android.application'
 if (file('google-services.json').exists()) {
     apply plugin: 'com.google.gms.google-services'
     apply plugin: 'com.google.firebase.crashlytics'
+    apply plugin: 'com.google.firebase.firebase-perf'
 }
 
 def signingDir = System.getenv('TANK_MALLE_SIGNING_DIR')
@@ -16,7 +17,7 @@ android {
         applicationId "com.meniviner.tankmalle"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode = Integer.parseInt(System.getenv('TANK_MALLE_BUILD_NUMBER') ?: '19')
+        versionCode = Integer.parseInt(System.getenv('TANK_MALLE_BUILD_NUMBER') ?: '20')
         versionName = buildInfo.version ?: "1.10.0"
         testInstrumentationRunner project.hasProperty('playReleaseTest')
             ? "com.meniviner.tankmalle.ReleaseSmokeInstrumentation"

@@ -92,7 +92,7 @@ function InsightsSession() {
         {section === "cons" ? <ConsumptionInsights stats={stats} summary={consumption} vehicle={data.activeVehicle} units={units}
           range={selected.range} historyReady={historyReady} onSelect={selectSegment} /> : null}
         {section === "price" ? <PriceInsights summary={prices} vehicle={data.activeVehicle} range={selected.range} historyReady={historyReady} /> : null}
-        {section === "spend" ? <SpendingInsights stats={stats} consumption={consumption} range={selected.range} from={selected.fromDay} to={selected.toDay} historyReady={historyReady} /> : null}
+        {section === "spend" ? <SpendingInsights month={selected.month} stats={stats} consumption={consumption} range={selected.range} from={selected.fromDay} to={selected.toDay} historyReady={historyReady} /> : null}
         {section === "community" ? <CommunityInsights comparison={comparison} loading={loadingComparison} units={units}
           sharing={data.settings.shareBenchmarks !== false} hasOwnFigure={stats.segments.length >= 2 && stats.avgKmPerLiter !== null} ownPriceKnown={ownPriceKnown}
           historyReady={historyReady} historyLoading={data.loadingFillups} historyLabel={historyLabel} /> : null}

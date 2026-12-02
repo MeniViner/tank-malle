@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PriceJournal } from "../components/admin/PriceJournal";
+import { priceChange, type ChangeSource } from "../lib/prices/priceChange";
 import { ScanAccuracy } from "../components/admin/ScanAccuracy";
 import { AdminPanel as Panel } from "../components/admin/AdminPanel";
-import { AdminApi, AdminGithub, AdminSystem } from "../components/admin/AdminOperations";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { AdminJourney, AdminApi, AdminGithub, AdminSystem } from "../components/admin/AdminOperations";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   collection,
   getCountFromServer,
@@ -109,6 +111,8 @@ const ADMIN_TABS = [
   { value: "users", label: "משתמשים" },
   { value: "data", label: "נתונים" },
   { value: "scan", label: "סריקה" },
+  { value: "gemini", label: "תוצאות Gemini" },
+  { value: "journey", label: "הצטרפות וסנכרון" },
   { value: "feedback", label: "משוב" },
   { value: "system", label: "שרתים" },
   { value: "api", label: "קריאות API" },
@@ -136,7 +140,7 @@ function AdminSession({ section }: { section?: AdminSection }) {
   const [params, setParams] = useSearchParams();
   const tab = section ?? ADMIN_TABS.find(entry => entry.value === params.get('tab'))?.value ?? 'overview';
   const [operationsRevision, setOperationsRevision] = useState(0);
-  const operations = tab === 'system' || tab === 'api' || tab === 'github';
+  const operations = tab === 'system' || tab === 'api' || tab === 'github' || tab === 'journey' || tab === 'gemini';
   const [profileCounts, setProfileCounts] = useState<{ all: number | null; recent: number | null }>();
   const [profileRevision, setProfileRevision] = useState(0);
   const [pageCursor, setPageCursor] = useState<QueryDocumentSnapshot | null>(null);
@@ -334,9 +338,12 @@ function AdminSession({ section }: { section?: AdminSection }) {
       </nav>
       </>}
       <div className="admin-page">
+        {tab === 'journey' ? <AdminJourney revision={operationsRevision} dedicated /> : null}
+        {tab === 'gemini' ? <ScanAccuracy key={operationsRevision} gemini /> : null}
         {tab === 'system' ? <AdminSystem revision={operationsRevision} /> : null}
         {tab === 'api' ? <AdminApi revision={operationsRevision} /> : null}
         {tab === 'github' ? <AdminGithub revision={operationsRevision} /> : null}
+        {tab === 'overview' && !section ? <AdminJourney revision={profileRevision} /> : null}
         {!operations && error ? <div role="alert" className="admin-alert"><WarningIcon size={18} /><span>{error}</span><button type="button" onClick={() => void load(null)} className="admin-link">ניסיון נוסף</button></div> : null}
         {operations ? null : !users ? <><Skeleton className="h-[170px] rounded-card" /><Skeleton className="h-[210px] rounded-card" /></> : <>
           {tab === 'overview' ? <>
@@ -407,6 +414,41 @@ const SENTIMENT = {
   bug: { label: "תקלה", Icon: WarningIcon, tone: "danger" as const },
 };
 
+async function loadFeedbackPage(maximum: number) {
+  const feedback = collection(db, 'feedback');
+  try { return await getDocs(query(feedback, orderBy('createdAt', 'desc'), limit(maximum))); }
+  catch { return getDocs(query(feedback, limit(maximum))); }
+}
+
+export function OwnerFeedbackSummary() {
+  const { user } = useAuth();
+  const uid = user?.uid;
+  const [counts, setCounts] = useState<Record<string, number> | null>();
+  useEffect(() => {
+    let active = true;
+    if (!uid) return;
+    void loadFeedbackPage(25).then(page => {
+      let handled = new Set<string>();
+      try { handled = readHandledFeedback(localStorage.getItem(adminFeedbackStorageKey(uid))); } catch { /* Storage can be disabled. */ }
+      const totals = { good: 0, idea: 0, bug: 0, other: 0 };
+      for (const entry of page.docs) {
+        if (handled.has(entry.id)) continue;
+        const kind = entry.get('sentiment');
+        totals[kind === 'good' || kind === 'idea' || kind === 'bug' ? kind as keyof typeof totals : 'other']++;
+      }
+      if (active) setCounts(totals);
+    }).catch(() => { if (active) setCounts(null); });
+    return () => { active = false; };
+  }, [uid]);
+  return <section className="oc-panel"><header><h2>משוב שטרם טופל במכשיר הזה</h2></header>
+    {counts ? <><p className="oc-note">מתוך עד 25 פניות שנטענו</p><dl className="oc-rows">
+      {Object.entries({ bug: 'תקלות', idea: 'רעיונות', good: 'מחמאות', other: 'ללא סיווג' }).map(([key, label]) =>
+        <div key={key}><dt>{label}</dt><dd><Num>{num(counts[key], 0)}</Num></dd></div>)}</dl></>
+      : <p className="oc-note">{counts === null ? 'המשוב אינו זמין כרגע.' : 'טוענים משוב…'}</p>}
+    <Link className="oc-link" to="/admin?tab=feedback">לתיבת המשוב</Link>
+  </section>;
+}
+
 /** Everything users sent through Settings → משוב, newest first. */
 function FeedbackInbox({ uid }: { uid: string }) {
   const { showToast } = useToast();
@@ -423,14 +465,7 @@ function FeedbackInbox({ uid }: { uid: string }) {
 
   useEffect(() => {
     let active = true;
-    const load = async () => {
-      try {
-        return await getDocs(query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(200)));
-      } catch {
-        return getDocs(query(collection(db, "feedback"), limit(200)));
-      }
-    };
-    void load().then(snapshot => {
+    void loadFeedbackPage(200).then(snapshot => {
       if (!active) return;
       const rows = snapshot.docs.map(entry => {
         const data = entry.data();
@@ -512,6 +547,11 @@ function daysAgoText(at: number, now: number): string {
   return `רץ לפני ${days} ימים`;
 }
 
+function journal(config: RegulatedPriceConfig | null, fuel: FuelType, after: number, source: ChangeSource) {
+    const change = priceChange(fuel, config?.byFuelType?.[fuel]?.self, after, source, Date.now());
+    return change ? { lastPriceChange: { ...change, id: crypto.randomUUID() } } : {};
+  }
+
 function FuelPriceEditor() {
   const { showToast } = useToast();
   const { user, isAdmin, claimsLoaded } = useAuth();
@@ -573,6 +613,7 @@ function FuelPriceEditor() {
     const old = config?.byFuelType?.['95']?.self;
     if ((old?.current?.effectiveFrom ?? 0) > read.effectiveFrom) throw new Error('נמצא פרסום ישן יותר. המחיר הקיים נשמר.');
     await updateAdminPrices({
+      ...journal(config, '95', read.price, 'scheduled'),
       [`${prefix}.current`]: { pricePerLiter: read.price, effectiveFrom: read.effectiveFrom, updatedAt: read.readAt },
       [`${prefix}.history.${read.month}`]: read.price,
       [`${prefix}.scheduledHistory.${read.month}`]: read.price,
@@ -600,6 +641,7 @@ function FuelPriceEditor() {
     const month = monthKey(now.getTime());
     const prefix = `byFuelType.${fuelType}.${REGULATED_SERVICE_MODE}`;
     await updateAdminPrices({
+      ...journal(config, fuelType, value, "manual"),
       [`${prefix}.current.pricePerLiter`]: value,
       [`${prefix}.current.effectiveFrom`]: new Date(now.getFullYear(), now.getMonth(), 1).getTime(),
       [`${prefix}.current.updatedAt`]: SERVER_TIMESTAMP,
@@ -615,6 +657,7 @@ function FuelPriceEditor() {
     await updateAdminPrices({
       [`${prefix}.manualOverride`]: null,
       [`${prefix}.history.${month}`]: scheduled,
+      ...journal(config, fuelType, scheduled, "scheduled"),
       [`${prefix}.current.pricePerLiter`]: scheduled,
       [`${prefix}.current.effectiveFrom`]: new Date(year, monthNumber - 1, 1).getTime(),
       [`${prefix}.current.updatedAt`]: SERVER_TIMESTAMP,
@@ -677,6 +720,7 @@ function FuelPriceEditor() {
       {reading ? <p className="helper">נקרא פרסום משרד האנרגיה לחודש {priceMonthLabel(reading.month, now)}. {latest95Op ? 'אישור השמירה מוצג ליד המחיר.' : readSource === 'server' ? 'המחיר מאושר בשרת.' : 'ממתינים לאישור השרת.'}</p> : null}
       {config?.byFuelType?.['95']?.self?.sourceUrl ? <a href={config.byFuelType['95'].self.sourceUrl} target="_blank" rel="noopener noreferrer" className="admin-link self-start">מקור: משרד האנרגיה</a> : null}
     </Panel>
+    <PriceJournal config={config} />
     <Panel title="הרשאות ועדכונים">
       <DiagnosticRow title="הרשאת כתיבה למחירים" ok={isAdmin} value={!claimsLoaded ? 'בודקים…' : isAdmin ? 'מותרת' : 'חסרה'} detail={isAdmin ? 'אפשר לשמור מחירים. אישור השרת מוצג ליד הערך שנשמר.' : 'שמירה זמינה למנהלי מערכת בלבד.'} />
       <DiagnosticRow title="עדכון אוטומטי (95)" ok={automatic.ok} value={automatic.value} detail={automatic.detail} />

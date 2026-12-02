@@ -1,13 +1,23 @@
 /* Web Push for טנק מלא. Imported into the generated service worker (vite.config.ts → workbox.importScripts).
- * The sender (scripts/push/sendPushNotifications.ts) posts JSON: { title, body, url, tag }. */
+ * The sender includes category-specific fallback copy for an incomplete notification. */
+const notificationText = value => typeof value === 'string' && value.trim() ? value : '';
+function notificationPath(value) {
+  if (typeof value !== 'string' || !value.startsWith('/')) return '/notifications';
+  try {
+    const url = new URL(value, self.location.origin);
+    if (url.origin === self.location.origin) return url.pathname + url.search + url.hash;
+  } catch { /* Use the notifications list. */ }
+  return '/notifications';
+}
 self.addEventListener('push', (event) => {
   let message = {};
   try { message = event.data ? event.data.json() : {}; } catch { message = { body: event.data ? event.data.text() : '' }; }
-  const title = typeof message.title === 'string' && message.title ? message.title : 'טנק מלא';
+  if (!message || typeof message !== 'object') message = {};
+  const title = notificationText(message.title) || notificationText(message.categoryTitle) || 'טנק מלא';
   event.waitUntil(self.registration.showNotification(title, {
-    body: typeof message.body === 'string' ? message.body : '',
+    body: notificationText(message.body) || notificationText(message.categoryBody),
     tag: typeof message.tag === 'string' ? message.tag : undefined,
-    data: { url: typeof message.url === 'string' && message.url.startsWith('/') ? message.url : '/notifications' },
+    data: { url: notificationPath(message.url) },
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     lang: 'he',
@@ -17,7 +27,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data && event.notification.data.url || '/notifications', self.location.origin).href;
+  const url = new URL(notificationPath(event.notification.data?.url), self.location.origin).href;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windows) {

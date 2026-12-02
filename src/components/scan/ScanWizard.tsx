@@ -1,8 +1,9 @@
 import { useRef, useState, useEffect, useId, useLayoutEffect } from 'react';
-import { cloudPilot } from '../../lib/scan/cloudPilot';
+import { useAuth } from '../../context/AuthContext';
+import { getConsoleAccess } from '../../lib/ownerConsole';
+import { cloudPilot, ownerCloudBuild } from '../../lib/scan/cloudPilot';
 import { Sheet } from '../Sheet';
-import { Button } from '../Button';
-import { CheckIcon, InfoIcon } from '../icons';
+import { CheckIcon, GaugeIcon, InfoIcon, PencilIcon, PumpIcon } from '../icons';
 import { PhotoReader, type PhotoReaderControls } from './PhotoReader';
 import { acceptScanReading, type AcceptedScanDraft, type ScanDraft, type ScanField } from '../../lib/scan/draft';
 import type { Accept, DisplayKind, DisplayReading, ScanContext } from '../../lib/scan/engine';
@@ -13,6 +14,7 @@ import type { PhotoMetadata } from '../../lib/scan/photoMetadata';
 type ScanWizardProps = {
   initial:ScanDraft;protectedFields:readonly ScanField[];onClose:()=>void;
   onApply:(draft:ScanDraft,acceptedFields:readonly ScanField[])=>void;
+  onManual:(kind:DisplayKind)=>void;
   /** Last odometer and tank capacity: what the reader may use to choose between rows. */
   context?:ScanContext;
   /**
@@ -26,7 +28,18 @@ type ScanWizardProps = {
 
 const FIELDS:Record<ScanAttempt['kind'],readonly ScanField[]>={pump:['total','liters'],odometer:['odometer']};
 
-export function ScanWizard({ initial,protectedFields,onClose,onApply,context,onAttempt,onPhotoMetadata }: ScanWizardProps) {
+export function ScanWizard({ initial,protectedFields,onClose,onApply,onManual,context,onAttempt,onPhotoMetadata }: ScanWizardProps) {
+  const { user, isAdmin } = useAuth();
+  const [ownerUid, setOwnerUid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ownerCloudBuild || !user?.emailVerified || !isAdmin) return;
+    let live = true;
+    void user.getIdTokenResult().then(async token => {
+      if (token.signInProvider === 'google.com' && await getConsoleAccess(user.uid) && live) setOwnerUid(user.uid);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [user, isAdmin]);
+  const cloudEnabled = cloudPilot || Boolean(ownerCloudBuild && user && isAdmin && user.uid === ownerUid);
   const [accept,setAccept]=useState<Partial<Accept>|null>(null);
   // Scanning always shares samples (terms §3, privacy §6): there is no switch. Someone who does not
   // want that types the numbers in the form instead. The explanation sits behind a small icon.
@@ -36,14 +49,14 @@ export function ScanWizard({ initial,protectedFields,onClose,onApply,context,onA
   function attempt(entry:ScanAttempt) {
     onAttempt?.(entry,!FIELDS[entry.kind].some(field=>protectedFields.includes(field)));
   }
-  const heading=useRef<HTMLParagraphElement>(null);
+  const currentStep=useRef<HTMLButtonElement>(null);
   const reader=useRef<PhotoReaderControls>(null);
   const session=useRef<AcceptedScanDraft>({draft:{...initial},acceptedFields:[]});
   const closed=useRef(false);
   const [step,setStep]=useState(0),[live,setLive]=useState(false);
   const [pump,setPump]=useState<{total:string;liters:string}|null>(null);
   useLayoutEffect(()=>{closed.current=false;return()=>{closed.current=true;};},[]);
-  useEffect(()=>{heading.current?.focus();},[step]);
+  useEffect(()=>{currentStep.current?.focus({preventScroll:true});},[step]);
   function close() {
     if(closed.current)return;
     closed.current=true;
@@ -63,22 +76,33 @@ export function ScanWizard({ initial,protectedFields,onClose,onApply,context,onA
     if (step === 1) backToPump();
     else close();
   }
-  return <Sheet open onClose={close} onBack={back} title={<h2 className="text-lg font-bold">תדלוק בשני צילומים</h2>}>
-    <div className="flex flex-col gap-5">
-      <ol className="scan-steps" aria-label="שלבי הוספת תדלוק">{['משאבה','קילומטראז׳'].map((name,i)=><li key={name} aria-current={step===i?'step':undefined}><span>{i<step?<CheckIcon size={16}/>:i+1}</span>{name}</li>)}</ol>
-      {pump?<div className="scan-success" role="status"><CheckIcon size={20}/><span><b>המשאבה נקראה</b><span><Money value={Number(pump.total)}/> · <span className="tm-number-with-unit"><NumRun>{pump.liters}</NumRun><span className="unit">ליטר</span></span></span></span></div>:null}
-      <p ref={heading} tabIndex={-1} className="text-sm leading-relaxed text-muted outline-none">{step===0?'פותחים מצלמה, מכוונים לצג — ואנחנו קוראים את הספרות. פעלו לפי הנחיות התחנה לשימוש בטלפון.':'עוד צילום אחד, והנתונים יעברו לטופס לבדיקה. אפשר גם לסגור ולהשלים בטופס; מה שכבר נקרא יישאר.'}</p>
-      {cloudPilot && <p className="text-xs text-muted">אם הזיהוי המקומי נכשל, חיתוך הצג נשלח אוטומטית ל־Google Gemini. צלמו רק את הספרות. אפשר גם להזין ידנית.</p>}
-      <PhotoReader key={step} kind={step===0?'pump':'odometer'} autoOpen={live} onRead={read} onPhotoMetadata={onPhotoMetadata} context={context} onAttempt={onAttempt ? attempt : undefined} accept={accept} controlsRef={reader}/>
-      {step===0?<Button variant="ghost" onClick={()=>setStep(1)}>דילוג לקילומטראז׳</Button>:<Button variant="ghost" onClick={backToPump}>צילום המשאבה מחדש</Button>}
-      <div className="flex items-start justify-center gap-1">
-        <p className="text-center text-xs leading-relaxed text-muted">לפני השמירה בדקו את הסכום ששולם ואת קריאת ODO בק״מ.</p>
-        {onAttempt ? <button type="button" aria-label="על שיתוף דוגמאות לשיפור הזיהוי" aria-expanded={infoOpen} aria-controls={sampleDisclosure}
-          className="-my-2.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted" onClick={() => setInfoOpen(open => !open)}><InfoIcon size={16} /></button> : null}
-      </div>
-      {onAttempt && infoOpen ? <p id={sampleDisclosure} role="note" className="text-xs leading-relaxed text-muted">
-        בשימוש בסריקה, חיתוכי ספרות (או תמונה מוקטנת כשהזיהוי נכשל), תוצאות הזיהוי והמספרים ששמרתם נשלחים ל־Firebase של Google, מקושרים לחשבון ומשמשים לשיפור הזיהוי. התמונה המלאה לא נשמרת. לא מעוניינים? אפשר לסגור ולהזין את המספרים ידנית.
-      </p> : null}
+  return <Sheet open onClose={close} onBack={back} title="תדלוק בשני צילומים" className="scan-sheet">
+    <nav className="scan-steps" aria-label="שלבי הוספת תדלוק">
+      {['משאבה','קילומטראז׳'].map((name, i) => {
+        const active = step === i;
+        const Icon = i === 0 ? PumpIcon : GaugeIcon;
+        return <button key={name} type="button" ref={active ? currentStep : undefined}
+          aria-current={active ? 'step' : undefined}
+          aria-label={active ? name : i === 0 ? 'חזרה למשאבה' : 'דילוג לקילומטראז׳'}
+          onClick={() => { if (!active) { setLive(false); setStep(i); } }}>
+          <Icon size={17}/>{name}
+        </button>;
+      })}
+    </nav>
+    {pump && step === 1 ? <div className="scan-success" role="status"><CheckIcon size={15}/>
+      <span>המשאבה נקראה</span><Money value={Number(pump.total)}/> · <span className="tm-number-with-unit"><NumRun>{pump.liters}</NumRun><span className="unit">ליטר</span></span>
+    </div> : null}
+    <PhotoReader cloudEnabled={cloudEnabled} key={step} kind={step===0?'pump':'odometer'} autoOpen={live} onRead={read} onPhotoMetadata={onPhotoMetadata} context={context} onAttempt={onAttempt ? attempt : undefined} accept={accept} controlsRef={reader}/>
+    <div className="scan-footer">
+      <button type="button" onClick={() => { close(); onManual(step === 0 ? 'pump' : 'odometer'); }}>
+        <PencilIcon size={15}/>מילוי ידני
+      </button>
+      {onAttempt || cloudEnabled ? <button type="button" aria-label="על שיתוף דוגמאות לשיפור הזיהוי" aria-expanded={infoOpen} aria-controls={sampleDisclosure}
+        onClick={() => setInfoOpen(open => !open)}><InfoIcon size={16}/></button> : null}
     </div>
+    {infoOpen ? <div id={sampleDisclosure} role="note" className="scan-disclosure">
+      {onAttempt && <p>דוגמאות מהצילום, תוצאות הזיהוי והמספרים ששמרתם נשלחים ל־Firebase של Google ומשויכים לחשבון לשיפור הזיהוי. הדוגמאות כוללות חיתוכי ספרות או תמונה מוקטנת.</p>}
+      {cloudEnabled && <p>לקריאת ספרות, חיתוך הצג עשוי להישלח ל־Google Gemini.</p>}
+    </div> : null}
   </Sheet>;
 }

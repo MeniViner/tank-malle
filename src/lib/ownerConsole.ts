@@ -2,7 +2,8 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import { db } from './firebase';
 import { nativeBuild } from './native/platform';
 
-const DESKTOP_CONSOLE = '(min-width: 1024px) and (display-mode: browser)';
+// Fullscreen Chrome is still a desktop browser. Keep the installed standalone app on its own layout.
+const DESKTOP_CONSOLE = '(min-width: 1024px) and (display-mode: browser), (min-width: 1024px) and (display-mode: fullscreen)';
 
 export function isDesktopConsole() {
   return !nativeBuild && window.matchMedia(DESKTOP_CONSOLE).matches;
@@ -42,6 +43,6 @@ export async function getConsoleTelemetry(): Promise<ConsoleTelemetry | null> {
 
 export async function getDeliveryReport() {
   const data = (await getDocFromServer(doc(db, 'ownerConsole', 'delivery'))).data();
-  if (!data || typeof data.checkedAt !== 'number') return null;
-  return data as { checkedAt: number; devices: number; messages: number; failed: number; removed: number };
+  if (!data || !(typeof data.checkedAt === 'number' || typeof data.monthlyDelivery?.checkedAt === 'number' || typeof data.priceDelivery?.checkedAt === 'number')) return null;
+  return data as { checkedAt?: number; devices?: number; messages?: number; failed?: number; removed?: number; monthlyDelivery?: { month: string; checkedAt: number; messages: number; failed: number }; priceDelivery?: { checkedAt: number; messages: number } };
 }

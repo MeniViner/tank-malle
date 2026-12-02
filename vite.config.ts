@@ -39,7 +39,7 @@ export default defineConfig(({ mode, command }) => {
   server: ['care','unified-preview'].includes(mode) ? { watch: developmentWatch, headers: { 'Content-Security-Policy': "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*" } } : { watch: developmentWatch },
   preview: ['care','unified-preview'].includes(mode) ? { headers: { 'Content-Security-Policy': "connect-src 'self' http://127.0.0.1:* http://localhost:*" } } : undefined,
   plugins: [
-    { name:"build-identity",generateBundle(){this.emitFile({type:"asset",fileName:"build-info.json",source:JSON.stringify({version,commit,dirty,mode})});} },
+    { name:"build-identity",generateBundle(){this.emitFile({type:"asset",fileName:"build-info.json",source:JSON.stringify({version,commit,dirty,mode,...(native && env.VITE_OTA_RUNTIME ? {otaRuntime: env.VITE_OTA_RUNTIME} : {})})});} },
     react(),
     tailwindcss(),
     VitePWA({

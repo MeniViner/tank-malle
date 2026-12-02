@@ -15,6 +15,16 @@ on:
   schedule:
     # 06:00 UTC = 08:00 or 09:00 in Israel.
     - cron: "0 6 * * *"
+  workflow_call:
+    inputs:
+      prices:
+        type: boolean
+        default: false
+    secrets:
+      FIREBASE_SERVICE_ACCOUNT:
+        required: true
+      WEB_PUSH_PRIVATE_KEY:
+        required: true
   workflow_dispatch:
     inputs:
       dry_run:
@@ -23,7 +33,7 @@ on:
         default: false
 
 concurrency:
-  group: push-notifications
+  group: push-notifications-${{ inputs.prices && 'prices' || 'reminders' }}
   cancel-in-progress: false
 
 jobs:
@@ -54,4 +64,11 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}
           TZ: Asia/Jerusalem
-        run: node "$RUNNER_TEMP/tank-push/push.mjs" ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: node "$RUNNER_TEMP/tank-push/push.mjs" ${{ inputs.prices && '--prices' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Android monthly recap
+        if: ${{ !cancelled() && !inputs.prices }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TZ: Asia/Jerusalem
+        run: node "$RUNNER_TEMP/tank-push/push.mjs" --monthly ${{ inputs.dry_run && '--dry-run' || '' }}

@@ -43,11 +43,16 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks();
 
 it('schedules once, replaces an edited deadline and cancels on logout', async () => {
   await enableNativeReminders('alice', () => true);
-  const item = { key: 'test', day: '2026-11-13', at: new Date('2026-11-13T09:00:00').getTime(), route };
+  const item = { key: 'test', category: 'inspection' as const, day: '2026-11-13', at: new Date('2026-11-13T09:00:00').getTime(), route };
   await reconcileNativeReminders('alice', [item], () => true);
   await reconcileNativeReminders('alice', [item], () => true);
   expect(LocalNotifications.schedule).toHaveBeenCalledTimes(1);
-  expect(pending[0].isExactNotification).toBe(false);
+  expect(pending[0]).toMatchObject({ isExactNotification: false, channelId: 'tank-malle-inspections', title: 'טסט שנתי' });
+  // A pending entry from the old scheduler must be replaced even when the due date is unchanged.
+  delete pending[0].extra.category;
+  await reconcileNativeReminders('alice', [item], () => true);
+  expect(pending).toHaveLength(1);
+  expect(pending[0].extra.category).toBe('inspection');
   const revised = { ...item, day: '2026-11-14', at: item.at + 86_400_000 };
   await reconcileNativeReminders('alice', [revised], () => true);
   expect(pending).toHaveLength(1);
@@ -60,7 +65,7 @@ it('schedules once, replaces an edited deadline and cancels on logout', async ()
 
 it('retries an interrupted cleanup before a new account enables notifications', async () => {
   await enableNativeReminders('alice', () => true);
-  await reconcileNativeReminders('alice', [{ key: 'test', day: '2026-11-12', at: Date.now() + 10_000, route }], () => true);
+  await reconcileNativeReminders('alice', [{ key: 'test', category: 'inspection' as const, day: '2026-11-12', at: Date.now() + 10_000, route }], () => true);
   vi.mocked(LocalNotifications.cancel).mockRejectedValueOnce(new Error('interrupted'));
   await expect(clearNativeReminders()).rejects.toThrow('interrupted');
   expect(reminderCleanupPending()).toBe(true);
