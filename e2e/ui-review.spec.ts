@@ -60,7 +60,7 @@ test('authored pump figures stay fixed and optional tank controls never choose a
   await page.getByTestId('fillup-odometer').fill('100000');
   const full=page.getByRole('radio',{name:'מילאתי עד הסוף',exact:true});await expect(full).toBeVisible();await expect(full).toHaveAttribute('aria-checked','false');
   await openFillupMore(page);
-  await expect(page.getByRole('slider',{name:'כמה דלק נשאר לפני התדלוק'})).toHaveAttribute('aria-valuetext','עדיין לא סומן');
+  await expect(page.getByRole('slider',{name:'כמה דלק נשאר לפני התדלוק'})).toHaveCount(0);
   await expect(full).toHaveAttribute('aria-checked','false');
   await full.click();await expect(page.getByTestId('fillup-live-preview')).toContainText('טנק מלא ראשון');
   await page.getByTestId('fillup-more-toggle').click();
@@ -129,9 +129,11 @@ test('every setting uses the same compact accessible switch and quick entry pers
   await page.goto('/vehicle?tab=prefs');await checkSwitches(page.getByRole('switch'),1);await expect(page.getByRole('switch',{name:'התאמה אישית אוטומטית',exact:true})).toBeVisible();
   await page.goto('/settings');await page.getByTestId('account-notification-preferences').click();
   const preferences=page.getByRole('dialog',{name:'העדפות התראות',exact:true});
-  await checkSwitches(preferences.getByRole('switch'),3);
-  for(const label of ['תזכורות טיפול','עדכון מחיר דלק','תקלות שסימנתי כחשובות'])await expect(preferences.getByRole('switch',{name:label,exact:true})).toBeVisible();
-  await expect(preferences.getByRole('switch',{name:/סנכרון/})).toHaveCount(0);
+  await checkSwitches(preferences.getByRole('switch'),4);
+  for(const label of ['טסט, ביטוח וטיפולים','עדכון מחיר דלק','תקלות שסימנתי כחשובות','התראות סנכרון'])await expect(preferences.getByRole('switch',{name:label,exact:true})).toBeVisible();
+  const sync=preferences.getByRole('switch',{name:'התראות סנכרון',exact:true});
+  await expect(sync).toBeChecked();await sync.click();await expect(sync).not.toBeChecked();
+  await expect(async()=>expect((await getDocument(`users/${uid}`))?.settings).toMatchObject({syncNotifications:false})).toPass();
   await preferences.getByRole('button',{name:'סגירה',exact:true}).click();
   await page.goto('/notifications');await expect(page.getByRole('switch')).toHaveCount(0);await expect(page.getByRole('checkbox')).toHaveCount(0);
 });

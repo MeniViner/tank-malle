@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test';
+import { signedInWithData } from './helpers/app';
+import { seedVehicle, setDocument } from './helpers/emulator';
+import { notificationLink } from '../src/lib/push/link';
+
+test('home, inbox and Android link open the costs of the selected car and closed month', async ({ page }) => {
+  const { uid, vehicleId } = await signedInWithData(page, { fillups: [] });
+  await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'));
+  const expense = { schemaVersion: 1, version: 1, day: '2026-11-19', title: 'חניה', category: 'other', costAgorot: 4600, notes: '' };
+  const expenses = (car: string) => `users/${uid}/vehicles/${car}/vehicleExpenses`;
+  await setDocument(expenses(vehicleId) + '/parking', expense);
+  await setDocument(expenses(vehicleId) + '/december', { ...expense, day: '2026-12-01', costAgorot: 9900 });
+  await seedVehicle(uid, 'other-car', { make: 'רכב', model: 'שני' });
+  await setDocument(expenses('other-car') + '/parking', { ...expense, costAgorot: 7300 });
+  await page.goto('/');
+  const title = 'כמה עלה לך הרכב בנובמבר?';
+  const card = page.locator('[data-spotlight-id="month:2026-11"]');
+  await expect(card).toContainText(title);
+  await expect(card).toContainText('46 ₪');
+  await card.locator('.tm-spotlight-open').click();
+  await expect(page).toHaveURL(/tab=spend&month=2026-11$/);
+  await expect(page.getByText('סיכום נובמבר 2026', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('running-total')).toHaveText('46 ₪');
+  await expect(page.getByTestId('monthly-recap-insight')).toContainText('הוצאות אחרות');
+  await page.goto('/notifications');
+  await page.getByRole('link', { name: new RegExp(title.slice(0, -1)) }).click();
+  await expect(page.getByTestId('running-total')).toHaveText('46 ₪');
+  await page.goto(notificationLink('other-car', '/stats?tab=spend&month=2026-11'));
+  await expect(page.getByTestId('running-total')).toHaveText('73 ₪');
+});

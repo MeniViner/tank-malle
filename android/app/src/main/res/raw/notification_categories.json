@@ -1,0 +1,10 @@
+{
+  "price": { "channel": "tank-malle-prices", "title": "מחירי דלק", "body": "פורסם עדכון למחיר הדלק" },
+  "inspection": { "channel": "tank-malle-inspections", "title": "טסט שנתי", "body": "יש עדכון לגבי תוקף הטסט השנתי" },
+  "mandatory": { "channel": "tank-malle-mandatory-insurance", "title": "ביטוח חובה", "body": "יש עדכון לגבי תוקף ביטוח החובה" },
+  "coverage": { "channel": "tank-malle-vehicle-insurance", "title": "ביטוח רכב", "body": "יש עדכון לגבי תוקף ביטוח הרכב" },
+  "maintenance": { "channel": "tank-malle-reminders", "title": "טיפולי רכב", "body": "יש עדכון לגבי מועד הטיפול" },
+  "summary": { "channel": "tank-malle-summary", "title": "סיכום התראות", "body": "יש כמה התראות חדשות לרכב" },
+  "test": { "channel": "tank-malle-test", "title": "בדיקת התראות", "body": "התראת בדיקה מטנק מלא" },
+  "general": { "channel": "tank-malle-general", "title": "טנק מלא", "body": "התקבלה התראה חדשה" }
+}

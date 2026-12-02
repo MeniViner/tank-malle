@@ -125,6 +125,17 @@ export function parsePublicNotice(raw: string) {
       if (first && second && second.calendar - first.calendar === DAY) effective.push(second.at);
     }
   }
+  // Some reader pages omit the introductory midnight clause but keep the
+  // Ministry's dated statement about the consumer petrol price after the quote.
+  const monthsHe = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  for (const [sentence] of text.matchAll(/[\s\S]+?(?:[.!?](?=\s)|$)/g)) {
+    if (CONDITIONAL.test(sentence) || sentence.includes('אילת')) continue;
+    for (const dated of sentence.matchAll(/החל מיום (\d{1,2}) ב([א-ת]+) (\d{4})[, ]+(?:יי?רד|יעלה|יוזל|יתייקר) מחיר הבנזין לצרכן/g)) {
+      const at = israelMidnight(Number(dated[3]), monthsHe.indexOf(dated[2]) + 1, Number(dated[1]));
+      if (at === null) return null;
+      effective.push(at);
+    }
+  }
   const distinct = [...new Set(effective)];
   if (distinct.length !== 1) return null;
   const published = text.match(/תאריך פרסום\s*:?\s*(\d{1,2}[./]\d{1,2}[./]\d{4})/);
@@ -180,29 +191,40 @@ export function mergePublicSnapshots(previous: PublicPriceSnapshot | null, next:
   return { notices: [...notices.values()].sort((a, b) => a.effectiveFrom - b.effectiveFrom).slice(-120), readAt: next.readAt, checkedUrls: next.checkedUrls ?? [] };
 }
 
-async function read(url: string, fetcher: typeof fetch) {
-  for (const via of ['direct', 'public-reader'] as const) {
-    try {
+async function read(url: string, fetcher: typeof fetch, via: 'direct' | 'public-reader' = 'direct') {
+  try {
       const response = await fetcher(via === 'direct' ? url : `https://r.jina.ai/${url}`, {
         credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) continue;
+      if (!response.ok) return null;
       const body = await response.text();
-      if (/Target URL returned error|Just a moment|Attention Required/i.test(body)) continue;
+      if (/Target URL returned error|Just a moment|Attention Required/i.test(body)) return null;
       return { body, via };
-    } catch { /* Retry through the public reader. No personal data is sent. */ }
-  }
-  return null;
+  } catch { return null; }
 }
 
 export async function readPublicPrices(now = Date.now(), fetcher: typeof fetch = fetch): Promise<PublicPriceSnapshot> {
-  const index = await read(PRICE_NEWS_URL, fetcher);
+  const index = await read(PRICE_NEWS_URL, fetcher) ?? await read(PRICE_NEWS_URL, fetcher, 'public-reader');
   const [year, month] = israelMonthKey(now).split('-').map(Number);
   const fallback = [-1, 0, 1].map(offset => announcementTarget(Date.UTC(year, month - 1 + offset, 15)).url);
   const targets = [...new Set([...(index ? publicationLinks(index.body, now).slice(0, 5) : []), ...fallback])];
   const readings = await Promise.all(targets.map(async url => {
-    const page = await read(url, fetcher), parsed = page && parsePublicNotice(page.body);
-    if (!page || !parsed || now - parsed.effectiveFrom > 100 * DAY || parsed.effectiveFrom - now > 45 * DAY) return { url, checked: !!page, reading: null };
+    const direct = await read(url, fetcher);
+    let page = direct, parsed = direct && parsePublicNotice(direct.body);
+    if (!parsed) {
+      page = await read(url, fetcher, 'public-reader');
+      parsed = page && parsePublicNotice(page.body);
+    }
+    if (!page || !parsed) {
+      // A 200 response can be an empty shell. Only an explicit cancellation
+      // can withdraw the previous notice when neither route has a dated price.
+      const cancelled = [direct, page].some(result => result &&
+        /(?:הודעה זו|ההודעה על (?:עדכון|שינוי) מחירי הדלק) בוטלה/.test(plainText(result.body)));
+      return { url, checked: cancelled, reading: null };
+    }
+    if (now - parsed.effectiveFrom > 100 * DAY || parsed.effectiveFrom - now > 45 * DAY) {
+      return { url, checked: true, reading: null };
+    }
     return { url, checked: true, reading: { ...parsed, effectiveDateSource: 'notice' as const, month: israelMonthKey(parsed.effectiveFrom), url, via: page.via, readAt: now } };
   }));
   const notices = readings.map(p => p.reading).filter((p): p is NonNullable<typeof p> => p !== null);

@@ -5,7 +5,8 @@ import { useVehicleData } from "../../context/VehicleDataContext";
 import { useTankEstimate } from "../../hooks/useTankEstimate";
 import { useTco } from "../../hooks/useTco";
 import { TcoBlock } from "../TcoBlock";
-import { int, num } from "../../lib/format";
+import { monthlyRecap } from "../../lib/home/monthlyRecap";
+import { int, num, monthYear } from "../../lib/format";
 import { EXCLUDED_LABEL } from "../../lib/vehicle/ownership";
 import { bucketSpend, GROUPING_LABELS, inRange, summariseSpend, type DateRange } from "../../lib/periods";
 import type { Stats } from "../../lib/stats";
@@ -28,12 +29,13 @@ const ledgerText = (agorot: number | null) => agorot === null ? null : vehicleMo
 // Stage 7 D2: the energy series is "חשמל" for an EV; every other label is the same for both.
 const spendLabels = (energy: string) => ({ fuel: energy, service: "טיפולים", other: "הוצאות אחרות", refunds: "החזרים" });
 
-export function SpendingInsights({ stats, consumption, range, from, to, historyReady }: {
-  stats: Stats; consumption: ConsumptionSummary; range: DateRange; from: string; to: string; historyReady: boolean;
+export function SpendingInsights({ month, stats, consumption, range, from, to, historyReady }: {
+  month: string | null; stats: Stats; consumption: ConsumptionSummary; range: DateRange; from: string; to: string; historyReady: boolean;
 }) {
   const vehicle = useVehicleData();
   const ev = isEv(useData().activeVehicle);
   const copy = energyCopy(ev);
+  const recap = month ? monthlyRecap(vehicle.ledger, month, ev) : null;
   const tank = useTankEstimate();
   const tco = useTco(tank.estimate.mobility.kmPerDay);
   const summary = useMemo(() => spendingSummary(vehicle.ledger, from, to), [vehicle.ledger, from, to]);
@@ -55,9 +57,10 @@ export function SpendingInsights({ stats, consumption, range, from, to, historyR
     { kind: "expense" as const, label: "הוצאות אחרות", amount: summary.expenseAmount, count: summary.expenseCount },
   ];
   return <div className="insights-stack" data-testid="insights-panel-spend">
-    <TcoBlock tco={tco} compact />
-    <InsightCard label={<>הוצאות הרכב · <NumericText>{range.compactLabel}</NumericText></>}
+    {!month && <TcoBlock tco={tco} compact />}
+    <InsightCard label={month ? <NumericText>{`סיכום ${monthYear(month)}`}</NumericText> : <>הוצאות הרכב · <NumericText>{range.compactLabel}</NumericText></>}
       title={<>תועדו ברכב <span className="insights-total" data-testid="running-total"><LedgerAmount value={amount} /></span> נטו</>}>
+      {recap?.insight && historyReady && !vehicle.incomplete && <p className="insights-note" data-testid="monthly-recap-insight"><NumericText>{recap.insight}</NumericText></p>}
       <p className="insights-note" data-testid="insights-spend-coverage" role="status">
         {amount === null ? "סכום ההוצאות עדיין אינו ידוע. " : summary.totals.unknown ? "סכומים ידועים בלבד. " : ""}
         {summary.totals.unknown > 0 ? <><NumRun>{int(summary.totals.unknown)}</NumRun> {summary.totals.unknown === 1 ? "רשומה ללא עלות מלאה" : "רשומות ללא עלות מלאה"}. </> : null}

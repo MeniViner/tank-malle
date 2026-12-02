@@ -400,39 +400,25 @@ test("spotlight priority and item-scoped dismissal survive reload while a new oc
   await expect(page.getByTestId("home-spotlight")).toHaveCount(0);
 });
 
-test("spotlight auto-advances at seven seconds, then touch stops it; reduced motion never advances", async ({ page }) => {
+test("spotlights stay selected and their buttons navigate in RTL", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await threeSpotlights(page);
-  // Reset any interaction from dismissing the optional month card. Keep the
-  // real clock: moving Date behind a live emulator also affects its snapshots.
-  await page.reload();
-  await expect(cards(page)).toHaveCount(3);
-  const dots = page.getByTestId("spotlight-dots");
-  const active = () => dots.locator("i").evaluateAll(elements => elements.findIndex(element => element.getAttribute("data-active") === "true"));
-  const first = await active();
-  await expect.poll(active, { timeout: 12000, intervals: [100] }).not.toBe(first);
-  // Measure a complete interval between two rendered transitions, after all
-  // asynchronous fixture listeners have settled, including smooth scrolling.
-  const next = await active();
-  const transitionAt = Date.now();
-  await expect.poll(active, { timeout: 12000, intervals: [100] }).not.toBe(next);
-  expect(Date.now() - transitionAt).toBeGreaterThanOrEqual(6000);
-  expect(Date.now() - transitionAt).toBeLessThan(9500);
+  const dots = page.getByTestId("spotlight-dots").getByRole("button");
   const track = page.getByTestId("spotlight-track");
-  const bounds = (await track.boundingBox())!;
-  // Tap the track's padding, outside the card action, on a touch-enabled context.
-  await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + 1);
-  const stopped = await active();
-  // Each negative check spans more than the real seven-second interval.
-  await page.waitForTimeout(8000);
-  expect(await active()).toBe(stopped);
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(dots).toHaveCount(3);
   await page.reload();
-  await expect(cards(page)).toHaveCount(3);
-  const reduced = await active();
+  await expect(dots.nth(0)).toHaveAttribute("aria-current", "true");
   await page.waitForTimeout(8000);
-  expect(await active()).toBe(reduced);
-  expect(await track.evaluate(element => getComputedStyle(element).scrollBehavior)).toBe("auto");
+  await expect(dots.nth(0)).toHaveAttribute("aria-current", "true");
+  await dots.nth(2).click();
+  await expect(dots.nth(2)).toHaveAttribute("aria-current", "true");
+  await expect(cardOf(page, "price")).toBeInViewport({ ratio: .9 });
+  await page.waitForTimeout(8000);
+  await expect(dots.nth(2)).toHaveAttribute("aria-current", "true");
+  await dots.nth(0).focus();
+  await page.keyboard.press("Enter");
+  await expect(dots.nth(0)).toHaveAttribute("aria-current", "true");
+  await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBe(0);
 });
 
 test("a server-rejected write has the first sticky spotlight and retries without losing the operation", async ({ page }) => {

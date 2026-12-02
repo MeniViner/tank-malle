@@ -5,6 +5,7 @@ import { mileageEvidence, reminderRows } from '../vehicle/derived';
 import { vehicleDocumentOccurrences } from '../vehicle/documentNotifications';
 import { notificationId, type NotificationState } from '../vehicle/model';
 import { notificationPreferences } from '../vehicle/notificationPreferences';
+import type { PushCategory, ReminderCategory } from './payload';
 import { notificationLink } from './link';
 
 /**
@@ -12,7 +13,8 @@ import { notificationLink } from './link';
  * across an account the identity is the vehicle and the occurrence together (`pushKey`).
  * `url` selects that vehicle before opening the screen.
  */
-export interface PushItem {
+export interface PushItem<Category extends PushCategory = PushCategory> {
+  category: Category;
   occurrence: string; vehicleId: string; title: string; body: string; url: string; urgent: boolean;
   /** The car's name when the account has more than one, else ''. */
   vehicleName: string;
@@ -48,20 +50,20 @@ export interface PushDigestInput {
  * in-app notifications list, honours the user's preferences, and skips anything the user
  * already read, archived, snoozed or deleted there.
  */
-export function pushDigest(input: PushDigestInput): PushItem[] {
+export function pushDigest(input: PushDigestInput): PushItem<ReminderCategory>[] {
   const prefs = notificationPreferences(input.settings);
   if (!prefs.reminders) return [];
   const { vehicle, today } = input;
   const name = (vehicle.nickname || `${vehicle.make ?? ''} ${vehicle.model ?? ''}`).trim();
   const vehicleName = input.nameVehicle ? name : '';
   const prefix = vehicleName ? `${vehicleName} · ` : '';
-  const items: PushItem[] = [];
+  const items: PushItem<ReminderCategory>[] = [];
   for (const doc of vehicleDocumentOccurrences(vehicle, today))
-    items.push({ occurrence: doc.occurrence, vehicleId: vehicle.id, vehicleName, title: doc.title, body: prefix + doc.detail, url: notificationLink(vehicle.id, doc.to), urgent: doc.urgent });
+    items.push({ category: doc.key === 'test' ? 'inspection' : doc.key, occurrence: doc.occurrence, vehicleId: vehicle.id, vehicleName, title: doc.title, body: prefix + doc.detail, url: notificationLink(vehicle.id, doc.to), urgent: doc.urgent });
   const evidence = mileageEvidence(input.fillups as Fillup[], input.observations as TankObservation[], input.care);
   for (const row of reminderRows(input.care, evidence, today, { days: prefs.leadDays, km: prefs.leadKm })) {
     if (!row.plan.active || (row.status !== 'due' && row.status !== 'soon')) continue;
-    items.push({ occurrence: row.occurrence, vehicleId: vehicle.id, vehicleName, stage: row.status, title: row.plan.title,
+    items.push({ category: 'maintenance', occurrence: row.occurrence, vehicleId: vehicle.id, vehicleName, stage: row.status, title: row.plan.title,
       body: prefix + (row.status === 'due' ? 'הגיע מועד הטיפול' : 'הטיפול מתקרב'),
       url: notificationLink(vehicle.id, `/vehicle/reminders/${encodeURIComponent(row.plan.id)}`), urgent: row.status === 'due' });
   }

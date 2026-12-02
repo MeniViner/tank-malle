@@ -628,12 +628,24 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'platform', 'createdAt'])
           && isString(request.resource.data.endpoint, 1000)
           // Only the browsers' push services: the daily sender posts to this address.
-          && request.resource.data.endpoint.matches('https://(fcm[.]googleapis[.]com|android[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|web[.]push[.]apple[.]com|[a-z0-9-]+[.]notify[.]windows[.]com)/.+')
+          && request.resource.data.endpoint.matches('https://(fcm[.]googleapis[.]com|android[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|[a-z0-9-]+[.]push[.]apple[.]com|[a-z0-9-]+[.]notify[.]windows[.]com)/.+')
           && isString(request.resource.data.p256dh, 200)
           && request.resource.data.p256dh.matches('[A-Za-z0-9_-]{60,120}=*')
           && isString(request.resource.data.auth, 100)
           && request.resource.data.auth.matches('[A-Za-z0-9_-]{16,40}=*')
           && request.resource.data.platform in ['ios', 'android', 'desktop']
+          && optionalEpochMillis(request.resource.data, 'createdAt');
+      }
+
+      // FCM tokens are device addresses scoped to the account that opted in.
+      match /nativePushDevices/{deviceId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && accountWritable(uid)
+          && deviceId.matches('[a-f0-9-]{36}')
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'createdAt'])
+          && request.resource.data.token is string
+          && request.resource.data.token.matches('[A-Za-z0-9_:-]{40,512}')
+          && request.resource.data.platform == 'android'
           && optionalEpochMillis(request.resource.data, 'createdAt');
       }
 
@@ -928,13 +940,14 @@ service cloud.firestore {
     // measure the reader; scripts/scan-learn (Admin SDK) re-tunes its thresholds from them.
     function scanKey(value) { return value == null || (value is string && value.size() <= 40 && value.matches('^[0-9.|]+$')); }
     function validScanSample(d) {
-      return d.keys().hasOnly(['uid','createdAt','day','appVersion','engine','kind','source','session','attempt','outcome','guess',
+      return d.keys().hasOnly(['uid','createdAt','day','appVersion','engine','kind','source','session','attempt','outcome','guess','fallback',
                                'confidence','ms','frames','seconds','width','height','journal','platform','final','result','labeledAt'])
         && d.uid == request.auth.uid
         && d.createdAt is number && d.createdAt > 1700000000000 && d.createdAt < 4102444800000
         && careDay(d.day) && isString(d.appVersion, 20) && careInt(d.engine, 100000)
         && d.kind in ['pump','odometer'] && d.source in ['camera','file']
         && isString(d.session, 64) && d.session.size() > 0 && d.attempt is int && d.attempt >= 1 && d.attempt <= 99
+        && (!('fallback' in d) || d.fallback == 'miss' || (d.fallback == 'read' && d.outcome == 'read' && d.confidence == null))
         && d.outcome in ['read','unreadable'] && scanKey(d.guess)
         && (d.confidence == null || (isNonNaNNumber(d.confidence) && d.confidence >= 0 && d.confidence <= 1))
         && careInt(d.ms, 600000) && careInt(d.frames, 100000)
@@ -978,9 +991,53 @@ service cloud.firestore {
 
     // Global config: readable by any signed-in user; written by the scheduled
     // function, the admin seed script (both bypass rules), or a signed-in admin.
+    match /priceChanges/{id} {
+      allow read: if isAdmin();
+      // Checking both sides of the atomic write prevents a stale offline edit
+      // from recording another device's price as its own previous value.
+      function validChange() {
+        let path = /databases/$(database)/documents/appConfig/fuelPrices;
+        let d = request.resource.data;
+        let prior = get(path).data;
+        let old = prior.get('byFuelType', {}).get(d.fuel, {}).get('self', {});
+        let legacy = d.fuel == '95' && prior.get('current', null) != null;
+        let current = old.get('current', null);
+        let before = current != null ? current.pricePerLiter : legacy ? prior.current.pricePerLiter : null;
+        let source = old.get('source', legacy ? (prior.get('source', '') == 'gov.il' ? 'scheduled' : 'manual') : null);
+        let next = getAfter(path).data;
+        return d.fuel in ['95','98','diesel','other'] && d.newSource in ['manual','scheduled'] && isEpochMillis(d.at)
+          && d.id == id && d.recordedAt == request.time && d.before == before && d.oldSource == source
+          && d.after == next.byFuelType[d.fuel].self.current.pricePerLiter
+          && d.newSource == next.byFuelType[d.fuel].self.source && next.lastPriceChange.id == id;
+      }
+      allow create: if isAdmin() && validChange();
+    }
+
     match /appConfig/{document=**} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
+    }
+
+    // The desktop console uses the single provisioned Firebase UID, via verified Google sign-in.
+    // Existing mobile admin permissions are independent of this desktop gate.
+    function verifiedGoogleAdmin() {
+      return isAdmin() && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    match /ownerConsole/access {
+      allow get: if verifiedGoogleAdmin() && request.auth.uid == resource.data.uid;
+    }
+
+    match /ownerConsole/{snapshot} {
+      allow get: if snapshot in ['telemetry', 'delivery'] && verifiedGoogleAdmin()
+        && request.auth.uid == get(/databases/$(database)/documents/ownerConsole/access).data.uid;
+    }
+
+    // A single aggregate snapshot published by the scheduled Admin SDK job.
+    match /adminOperations/{report} {
+      allow get: if report in ['latest', 'journey'] && isAdmin();
+      allow list, write: if false;
     }
 
     match /{document=**} {

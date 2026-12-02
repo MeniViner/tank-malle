@@ -4,15 +4,17 @@ export type BrowserPriceReading = PublicPriceReading;
 export function parseBrowserAnnouncement(raw: string): number | null { return parsePublicAnnouncement(raw)?.price ?? null; }
 export const fetchBrowserPrice = readPublicPrice;
 export const fetchBrowserPrices = readPublicPrices;
-const KEY = 'tm.official-price.v3';
+const KEY = 'tm.official-price.v4';
+const LEGACY_KEY = 'tm.official-price.v3';
 let inFlight: Promise<PublicPriceSnapshot> | null = null;
 
 export function cachedPublicPrices(): PublicPriceSnapshot | null {
   try {
-    const value = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const current = localStorage.getItem(KEY);
+    const value = JSON.parse(current ?? localStorage.getItem(LEGACY_KEY) ?? 'null');
     if (!value || !Number.isFinite(value.readAt) || value.readAt > Date.now() || !Array.isArray(value.notices)) return null;
     const notices = value.notices.filter((p: PublicPriceReading) => p && noticeFromReading(p) && p.readAt <= Date.now());
-    return { readAt: value.readAt, notices, checkedUrls: Array.isArray(value.checkedUrls) ? value.checkedUrls.filter((url: unknown) => typeof url === 'string') : [] };
+    return { readAt: value.readAt, notices, checkedUrls: current && Array.isArray(value.checkedUrls) ? value.checkedUrls.filter((url: unknown) => typeof url === 'string') : [] };
   } catch { return null; }
 }
 

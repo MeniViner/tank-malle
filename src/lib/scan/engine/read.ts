@@ -22,9 +22,10 @@ export type ScanKind = 'odometer' | 'pump';
 export type ScanContext = { lastOdometer?: number | null; pricePerLiter?: number | null; tankCapacity?: number | null };
 export type OdometerRead = { text: string; value: number; confidence: number; word: Word };
 export type PumpRead = { total: string; liters: string; price: string | null; confidence: number; words: { total: Word; liters: Word; price: Word | null } };
-export type EngineResult = { kind: ScanKind; odometer: OdometerRead[]; pump: PumpRead[]; words: Word[]; ms: number; levels: Gray[] };
+export type EngineResult = { candidateLine?: LineProposal; kind: ScanKind; odometer: OdometerRead[]; pump: PumpRead[]; words: Word[]; ms: number; levels: Gray[] };
 
-const MIN_FIT = .55, PRICE_MIN = 4.5, PRICE_MAX = 14;
+const MIN_FIT = .55;
+export const PRICE_MIN = 4.5, PRICE_MAX = 14;
 
 /** Splits a row into runs of well-read digits on one regular pitch. */
 export function wordsOf(cells: Cell[], dots: number[], line: LineProposal, flipped: boolean): Word[] {
@@ -90,7 +91,7 @@ export function stackedRows(levels: Gray[], words: Word[]): Word[] {
   return out;
 }
 
-export function readWords(levels: Gray[], options: ProposalOptions = {}): { words: Word[]; lines: number } {
+export function readWords(levels: Gray[], options: ProposalOptions = {}): { words: Word[]; lines: number; candidateLine?: LineProposal } {
   const lines = proposeLines(levels, options), first: { word: Word; refined: LineProposal }[] = [], words: Word[] = [];
   for (const line of lines) {
     // A steep row may be upside down; a gently sloped one is read left to right only.
@@ -125,7 +126,7 @@ export function readWords(levels: Gray[], options: ProposalOptions = {}): { word
     if (read) for (const word of wordsOf(read.cells, read.dots, seed.refined, false)) words.push({ ...word, refined: true });
   }
   for (const f of first) words.push(f.word);
-  return { words, lines: lines.length };
+  return { words, lines: lines.length, candidateLine: lines[0] };
 }
 
 /** The upright strip a word was read from, as the decoder saw it (at most `maxWidth` wide, around the word). */
@@ -180,7 +181,14 @@ export function chooseOdometer(words: Word[], context: ScanContext = {}): Odomet
   return list.sort((a, b) => b.confidence - a.confidence).slice(0, 5);
 }
 
-type Decimal = { word: Word; text: string; value: number; quality: number };
+type Decimal = { word: Word; text: string; value: number; quality: number;
+  /** The point was not seen and is assumed. */
+  bare?: boolean;
+  /** The whole row is the number: no cell left out at either end. */
+  whole?: boolean;
+  places?: number };
+/** What an assumed decimal point costs a row, and what it costs once the sale itself places the point (see `choosePump`). */
+const BARE = .55, BARE_TIED = .9;
 /**
  * Readings of a row as a number with `places` decimals and at most `maxInt`
  * whole digits. The row may carry extra cells at either end (a frame, a label),
@@ -194,11 +202,11 @@ function decimals(word: Word, places: number[], maxInt: number, minInt = 1): Dec
     const text = `${whole}.${word.digits.slice(end - d, end)}`, fit = Math.exp(part.reduce((sum, c) => sum + Math.log(c.fit), 0) / part.length);
     // Leaving out a cell that read well as a digit is suspicious; leaving out a poor one (a frame, a letter) is not.
     let dropped = 1; word.cells.forEach((c, i) => { if (i < start || i >= end) dropped *= 1 - .7 * c.fit * c.fit; });
-    out.push({ word, text, value: Number(text), quality: fit * cost * dropped * (word.refined ? 1 : .85) * (/^0\d/.test(word.digits.slice(start, end - d)) ? .5 : 1) });
+    out.push({ word, text, value: Number(text), bare: cost < 1, whole: start === 0 && end === n, places: d, quality: fit * cost * dropped * (word.refined ? 1 : .85) * (/^0\d/.test(word.digits.slice(start, end - d)) ? .5 : 1) });
   };
   for (const d of places) {
     if (word.dot != null) { const end = word.dot + 1 + d; if (end <= n) for (let i = minInt; i <= maxInt && word.dot + 1 - i >= 0; i++) add(word.dot + 1 - i, end, d, 1); }
-    else for (let end = d + minInt; end <= n; end++) for (let i = minInt; i <= maxInt && end - d - i >= 0; i++) add(end - d - i, end, d, .55);
+    else for (let end = d + minInt; end <= n; end++) for (let i = minInt; i <= maxInt && end - d - i >= 0; i++) add(end - d - i, end, d, BARE);
   }
   return out;
 }
@@ -223,6 +231,15 @@ export function choosePump(words: Word[], context: ScanContext = {}): PumpRead[]
     // Evidence that the two numbers belong together, strongest first: the price row itself agrees;
     // the known price agrees; some whole-agora price makes the sum exact (true of every real sale).
     const round = Math.abs(l.value * Math.round(implied * 100) / 100 - t.value) <= tolerance;
+    // On a small or distant display the points are a pixel or two and are not seen. When both rows
+    // are read end to end and the sum is exact, only one placing of the points gives a fuel price,
+    // so the missing points say little and most of their cost is given back, in proportion to how
+    // unlikely the exact sum is by chance: with few litres almost any two numbers fit some price.
+    // Litres to the millilitre only: a row cut short by a digit also fits, to two decimals.
+    if (round && t.whole && l.whole && l.places === 3 && t.word.digits !== l.word.digits) {
+      const proof = Math.max(0, 1 - 2 * tolerance / (.01 * l.value)), tied = (BARE + (BARE_TIED - BARE) * proof) / BARE;
+      confidence *= (t.bare ? tied : 1) * (l.bare ? tied : 1);
+    }
     if (price) confidence *= .6 + .4 * price.quality;
     else if (context.pricePerLiter && Math.abs(implied - context.pricePerLiter) < .6) confidence *= round ? .7 : .4;
     else confidence *= round ? .4 : .08;
@@ -285,10 +302,10 @@ const FAINT: ProposalOptions = { offset: 6 };
 export function scanPhoto(image: RGBA, kind: ScanKind, context: ScanContext = {}): EngineResult {
   const started = Date.now(), levels = pyramid(luma(image));
   const choose = (words: Word[]) => ({ odometer: kind === 'odometer' ? chooseOdometer(words, context) : [], pump: kind === 'pump' ? choosePump(words, context) : [] });
-  let { words } = readWords(levels), chosen = choose(words);
+  let { words, candidateLine } = readWords(levels), chosen = choose(words);
   const sure = kind === 'odometer' ? (chosen.odometer[0]?.confidence ?? 0) >= .6 : !!chosen.pump[0]?.price && chosen.pump[0].confidence >= .5;
   const sureNow = () => kind === 'odometer' ? (chosen.odometer[0]?.confidence ?? 0) >= .6 : !!chosen.pump[0]?.price && chosen.pump[0].confidence >= .5;
   if (!sure && kind === 'pump') { words = [...words, ...stackedRows(levels, words)]; chosen = choose(words); }
-  if (!sureNow()) { words = [...words, ...readWords(levels, FAINT).words]; if (kind === 'pump') words = [...words, ...stackedRows(levels, words)]; chosen = choose(words); }
-  return { kind, words, ...chosen, ms: Date.now() - started, levels };
+  if (!sureNow()) { const faint = readWords(levels, FAINT); candidateLine ??= faint.candidateLine; words = [...words, ...faint.words]; if (kind === 'pump') words = [...words, ...stackedRows(levels, words)]; chosen = choose(words); }
+  return { kind, words, candidateLine, ...chosen, ms: Date.now() - started, levels };
 }

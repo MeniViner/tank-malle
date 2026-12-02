@@ -1,3 +1,5 @@
+import { documentCounter } from "../lib/monitoring/webCounters";
+import { countWeb, publicWebMeasurement, outboxMeasurement } from "../lib/monitoring/usage";
 import { backupPath, type BackupEntry } from "../lib/vehicle/backup";
 import { writeWithLocalAcceptance } from "../lib/localWriteAcceptance";
 import { receiptDocumentId } from "../lib/import/receiptText";
@@ -36,7 +38,6 @@ import {
 import { withPublicPrices } from "../lib/prices/regulated";
 import type { TankImportRecord } from "../lib/import/tankUpdates";
 import {
-  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -69,7 +70,8 @@ import {
   type DocumentSnapshot,
   type QuerySnapshot,
 } from "firebase/firestore";
-import { reauthenticateWithPopup } from "firebase/auth";
+import { EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup } from "firebase/auth";
+import { nativeBuild } from "../lib/native/platform";
 import { db, googleProvider } from "../lib/firebase";
 import { accountDataDeletionSteps, clearAccountLocalData, clearVehicleLocalDrafts, finishAccountDeletion, isAccountDeleting, markAccountDeleting, runAccountDeletion, type DeletionResult } from "../lib/accountDeletion";
 import { withdrawBenchmark } from "../lib/benchmarks";
@@ -110,6 +112,8 @@ import { conditionalFillupWrite, fillupBaseMatches, FillupConflictError } from "
 import { APP_VERSION } from "../lib/version";
 import { missingProfileFields, type LoginProfile } from "../lib/profileBootstrap";
 import { useAuth } from "./AuthContext";
+import { DataContext } from "./dataContextInstance";
+import { DemoDataLayer } from "./DemoDataLayer";
 import { useTheme } from "./ThemeContext";
 import {
   DEFAULT_SETTINGS,
@@ -120,6 +124,7 @@ import {
 } from "../lib/types";
 import {
   normalizePriceDocument,
+  withKnownPriceNotices,
   type RegulatedPriceConfig,
 } from "../lib/prices/regulated";
 import {
@@ -169,7 +174,11 @@ function immutableFillup(fillup: Fillup): Readonly<Fillup> {
   return Object.freeze({ ...fillup, ...(fillup.station ? { station: Object.freeze({ ...fillup.station }) } : {}) });
 }
 
-interface DataContextValue {
+export interface DataContextValue {
+  /** True while the sample data (demo mode) stands in for the account's vehicles. */
+  demo?: boolean;
+  /** Demo mode only: the sample's care and vehicle records for the active vehicle, by collection. */
+  demoCare?: Record<string, unknown[]>;
   /** A render-bound lifetime check that survives route changes, but never account changes. */
   captureAccountAction: () => () => boolean;
   /** As above, also invalidated by switching away from the active vehicle. */
@@ -189,6 +198,7 @@ interface DataContextValue {
   activeVehicleVerified: boolean;
   fillups: Fillup[];
   prices: RegulatedPriceConfig | null;
+  priceSnapshotAt?: number;
   updateAdminPrices: (payload: OutboxPayload) => Promise<void>;
   /** True while the initial fill-up snapshot is still loading. */
   loadingFillups: boolean;
@@ -323,7 +333,7 @@ interface DataContextValue {
   updateTankPreferences: (patch: Partial<TankPreferences>) => Promise<void>;
 
   /** Reports exactly what was and was not deleted. Never claims a clean sweep. */
-  deleteAccount: () => Promise<DeletionResult>;
+  deleteAccount: (password?: string) => Promise<DeletionResult>;
 }
 
 /** Read a stored preferences map defensively; any gap falls back to a default. */
@@ -412,8 +422,6 @@ export interface ImportRollbackResult {
   reason?: string;
 }
 
-const DataContext = createContext<DataContextValue | null>(null);
-
 /**
  * A date that cannot be read is reported, not replaced with "now". For the
  * documents where a missing timestamp is merely cosmetic (a vehicle's
@@ -437,6 +445,17 @@ function toFirestoreData(payload: OutboxPayload): Record<string, unknown> {
     else out[key] = value;
   }
   return out;
+}
+
+/** Both records use the SDK's offline queue, so price and journal settle together. */
+function writeAdminPrice(path: string, payload: OutboxPayload) {
+  const ref = doc(db, path);
+  const entry = payload.lastPriceChange as { id: string } | undefined;
+  if (!entry) return updateDoc(ref, toFirestoreData(payload));
+  const batch = writeBatch(db);
+  batch.update(ref, toFirestoreData(payload));
+  batch.set(doc(db, 'priceChanges', entry.id), { ...entry, recordedAt: serverTimestamp() });
+  return batch.commit();
 }
 
 /**
@@ -657,7 +676,7 @@ function settleOrphans(outbox: Outbox, stillCurrent: () => boolean): () => void 
             applyVerdicts(outbox, newest.kind.startsWith('priceRule.') ? encodePrivateConflicts(verdicts) : verdicts);
             // The inputs this one replaced are settled with it.
             for (const older of superseded) {
-              if (verdict.verdict === "synced") void outbox.acknowledge(older.opId, older.version);
+              if (verdict.verdict === "synced") void outbox.acknowledge(older.opId, older.version, false);
               else {
                 void outbox.fail(older.opId, older.version, {
                   code: "superseded",
@@ -782,6 +801,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const vehicleDocumentsRef = useRef(new Map<string, OutboxPayload>());
   const [fillups, setFillups] = useState<Fillup[]>([]);
   const [fillupPriceSnapshot, setFillupPriceSnapshot] = useState<{ scope: TankInputScope; values: ReadonlyMap<string, boolean> } | null>(null);
+  const [priceSnapshotAt, setPriceSnapshotAt] = useState(0);
   const [prices, setPrices] = useState<RegulatedPriceConfig | null>(null);
   const [ready, setReady] = useState(false);
   const [loadingFillups, setLoadingFillups] = useState(true);
@@ -976,7 +996,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     let stopOrphans: (() => void) | null = null;
     const generation = generationRef.current;
     outboxPromiseRef.current = uid
-      ? Outbox.open(uid, APP_VERSION)
+      ? Outbox.open(uid, APP_VERSION, { measurement: outboxMeasurement })
           .then((outbox) => {
             if (generation !== generationRef.current) {
               outbox.close();
@@ -1030,7 +1050,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setVehicleSnapshot({ scope: accountScope, records: cachedVehicles, documentImages: new Map(), identities: new Map(), pendingIds: new Set() });
       setFromCache(true);
     }
-    if (cachedPrices) setPrices(cachedPrices);
+    if (cachedPrices) setPrices(withPublicPrices(cachedPrices, cachedPublicPrices()));
     if (cachedSettings || cachedVehicles?.length) setReady(true);
   }, [uid, accountScope]);
 
@@ -1135,6 +1155,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (!uid) return;
     const generation = generationRef.current;
 
+    const countDocuments = documentCounter(countWeb);
     return subscribeResilient<QuerySnapshot<DocumentData>>(
       (onNext, onError) =>
         onSnapshot(
@@ -1144,6 +1165,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           onError,
         ),
       (snapshot) => {
+        if (publicWebMeasurement()) countDocuments(snapshot);
         const documentImages = new Map<string, VehicleDocumentImages>();
         const identities = new Map<string, OutboxPayload>();
         const pendingIds = new Set<string>();
@@ -1281,6 +1303,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
     const path = collection(db, "users", uid, "vehicles", vehicleId, "fillups");
 
+    const countDocuments = documentCounter(countWeb);
     return subscribeResilient<QuerySnapshot<DocumentData>>(
       (onNext, onError) =>
         onSnapshot(path, { includeMetadataChanges: true }, onNext, onError),
@@ -1288,6 +1311,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         // A late snapshot for a vehicle the user already left.
         if (fillupVehicleRef.current !== vehicleId) return;
 
+        if (publicWebMeasurement()) countDocuments(snapshot);
         const list: Fillup[] = [];
         const malformed: { id: string; reason: string; raw: Record<string, unknown> }[] = [];
         const pending = new Set<string>();
@@ -1466,18 +1490,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (!uid) return;
     const generation = generationRef.current;
 
+    let known = readCache<RegulatedPriceConfig>(uid, "prices");
     return subscribeResilient<DocumentSnapshot<DocumentData>>(
       (onNext, onError) => onSnapshot(doc(db, "appConfig", "fuelPrices"), onNext, onError),
       (snapshot) => {
         if (!snapshot.exists()) {
-          setPrices(null);
+          if (snapshot.metadata.fromCache) return;
+          known = null;
+          writeCache(uid, "prices", null);
+          setPrices(withPublicPrices(null, cachedPublicPrices()));
           return;
         }
         // The whole document, including the per-fuel-type series. Reading only
         // the legacy top-level fields — which is what this did — meant an
         // admin could set a diesel or 98 price that no client ever saw.
-        const next = normalizePriceDocument(snapshot.data());
-        setPrices(withPublicPrices(next, cachedPublicPrices()));
+        known = withKnownPriceNotices(normalizePriceDocument(snapshot.data()), known);
+        const next = known;
+        const publicPrices = cachedPublicPrices();
+        setPriceSnapshotAt(Date.now());
+        setPrices(current => withPublicPrices(withKnownPriceNotices(next, current), publicPrices));
         writeCache(uid, "prices", next);
       },
       {
@@ -1496,7 +1527,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden' || Date.now() - lastAttempt < 15 * 60_000) return;
       lastAttempt = Date.now();
       void refreshPublicPrices().then(reading => {
-        if (active) setPrices(current => withPublicPrices(current, reading));
+        if (!active) return;
+        setPriceSnapshotAt(Date.now());
+        setPrices(current => withPublicPrices(current, reading));
       }).catch(() => { /* Cached/server prices remain visible. */ });
     };
     refresh();
@@ -1590,9 +1623,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     assertMutationScope(stillCurrent);
     const path = "appConfig/fuelPrices";
     await submit({ kind: "adminPrice.update", path, vehicleId: null, payload, opType: "update" },
-      () => { assertMutationScope(stillCurrent); return updateDoc(refFor(path), toFirestoreData(payload)); },
+      () => { assertMutationScope(stillCurrent); return writeAdminPrice(path, payload); },
       (operation, data) => genericPayloadMatches(operation.payload ?? {}, data), stillCurrent);
-  }, [user, isAdmin, captureAccountScope, submit, refFor]);
+  }, [user, isAdmin, captureAccountScope, submit]);
 
   const updateSettings = useCallback(
     async (patch: Partial<UserSettings>) => {
@@ -2226,7 +2259,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (claimed.kind === "adminPrice.update") {
         const payload = claimed.payload ?? {};
         if (server && same(payload, server)) await outbox.acknowledge(opId, version);
-        else await settle(updateDoc(refFor(claimed.path), outgoing(payload)));
+        else {
+          const entry = payload.lastPriceChange as { id: string } | undefined;
+          if (entry && (await getDocFromServer(doc(db, 'priceChanges', entry.id))).exists()) {
+            await outbox.acknowledge(opId, version);
+          } else if (stillCurrent()) await settle(writeAdminPrice(claimed.path, payload));
+        }
         return;
       }
 
@@ -2861,10 +2899,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * The result is reported honestly: if a collection fails to clear, the
    * caller is told which one rather than being shown a success message.
    */
-  const deleteAccount = useCallback(async (): Promise<DeletionResult> => {
+  const deleteAccount = useCallback(async (password?: string): Promise<DeletionResult> => {
     if (!user || !uid) return { ok: false, deleted: [], failed: ["no-session"] };
     const result = await runAccountDeletion({
-      reauthenticate: async () => { await reauthenticateWithPopup(user, googleProvider); return true; },
+      reauthenticate: async () => {
+        if (user.providerData.some(provider => provider.providerId === "password")) {
+          if (!user.email || !password) return false;
+          await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+        } else if (nativeBuild) {
+          const { nativeGoogleCredential } = await import("../lib/native/google");
+          await reauthenticateWithCredential(user, await nativeGoogleCredential());
+        } else await reauthenticateWithPopup(user, googleProvider);
+        return true;
+      },
       preflight: async () => {
         if (await unacknowledgedState() !== "none" || writes.pending.length > 0) throw new Error("pending-writes");
         markAccountDeleting(uid);
@@ -2880,6 +2927,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       local: async () => {
         // Recheck immediately before clearing the device's shared SDK cache.
         if (await unacknowledgedState() !== "none") throw new Error("pending-writes");
+        if (nativeBuild) {
+          const { clearNativeReminders } = await import("../lib/native/reminders");
+          await clearNativeReminders();
+          const { clearNativeExports } = await import("../lib/native/files");
+          await clearNativeExports();
+        }
         generationRef.current += 1;
         outboxRef.current?.close();
         await terminate(db);
@@ -2890,6 +2943,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     });
     if (result.ok) {
       finishAccountDeletion(uid);
+      if (nativeBuild) {
+        const { clearNativeGoogle } = await import("../lib/native/google");
+        await clearNativeGoogle().catch(() => {});
+      }
       // The shared SDK was terminated for verified erasure. Start a fresh
       // instance before the next person tries to sign in on this device.
       setTimeout(() => window.location.replace("/"), 0);
@@ -2936,6 +2993,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       activeVehicleVerified,
       fillups: scopedFillups,
       prices,
+      priceSnapshotAt,
       updateAdminPrices,
       loadingFillups: scopedLoadingFillups,
       fillupsFromCache,
@@ -3010,6 +3068,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       activeVehicleVerified,
       scopedFillups,
       prices,
+      priceSnapshotAt,
       updateAdminPrices,
       scopedLoadingFillups,
       fillupsFromCache,
@@ -3069,7 +3128,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+  return <DataContext.Provider value={value}><DemoDataLayer>{children}</DemoDataLayer></DataContext.Provider>;
 }
 
 export function useData(): DataContextValue {

@@ -1,4 +1,6 @@
 import "../fillup-design.css";
+import { beginFillupSave, trackUsage } from '../lib/monitoring/usage';
+import { isDemoVehicleId } from '../lib/demo/demo';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -11,13 +13,15 @@ import { useStats } from "../hooks/useStats";
 import { fillupDraftKey, readFillupDraft, writeFillupDraft, removeFillupDraft } from "../lib/fillupDraft";
 import { RECEIPT_SOURCE, type ReceiptImport as ImportIdentity } from "../lib/import/receiptText";
 import { evaluateDraft, hardBlock, odometerBounds, softWarnings, type Fillup } from "../lib/stats";
-import { capacityNote, resolveCapacity } from "../lib/tank/capacity";
+import { resolveCapacity } from "../lib/tank/capacity";
 import { relativeDate, time, vehicleShort } from "../lib/format";
 import { parseNumberInput } from "../lib/numeric";
 import { clearReceiptPriceSuggestion, receiptConflict, receiptNumbers, suggestReceiptPrice, typeReceiptField, type ReceiptState } from "../lib/receipt";
 import { fillupFromPayload, serializeFillupPatch, toEpochMillis, validateFillupInput, type FieldError, type FillupWrite } from "../lib/fillupSerializer";
 import { OutboxStorageError, type OutboxOperation } from "../lib/outbox";
-import { distanceMeters, locateStations, stationKey, toStation, type GeoResult } from "../lib/stations";
+import { distanceMeters, findNearby, loadStationCatalog, locateStations, stationKey, toStation, type GeoResult, type NearbyStation } from "../lib/stations";
+import { photoJustTaken, photoTimeUsable, type PhotoMetadata } from "../lib/scan/photoMetadata";
+import type { DisplayKind } from "../lib/scan/engine";
 import type { FuelType, Station } from "../lib/types";
 import { adaptLegacyConfig } from "../lib/prices/regulated";
 import { resolveStationPrice } from "../lib/prices/resolver";
@@ -308,8 +312,17 @@ function FillupEditor({
   const captureUi = useAccountScope(`${user?.uid ?? "none"}:${activeVehicle?.id ?? "none"}`);
   const draftKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", operation?.opId ?? initial?.id ?? "new");
   const [restoredDraft] = useState(() => readFillupDraft(draftKey));
+  const measureNewFillup = mode === 'new' && !operation && !!activeVehicle && !isDemoVehicleId(activeVehicle.id);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (measureNewFillup && !opened.current) {
+      opened.current = true;
+      trackUsage('fillup_started');
+    }
+  }, [measureNewFillup]);
   const draftCleared = useRef(false);
-  const [scanOpen, setScanOpen] = useState(() => mode === "new" && !operation && !initial && settings.quickEntry === true);
+  const [scanParams] = useSearchParams();
+  const [scanOpen, setScanOpen] = useState(() => mode === "new" && !operation && !initial && (settings.quickEntry === true || scanParams.get("scan") === "1"));
   const [scanCompleted,setScanCompleted] = useState(false);
   const [importOpen,setImportOpen] = useState(false);
   const [receiptImport,setReceiptImport] = useState<ImportIdentity|null>(restoredDraft?.receiptImport ?? null);
@@ -602,6 +615,22 @@ function FillupEditor({
   const geoRequest = useRef(0);
   const stationSelection = useRef(0);
 
+  /** A station the driver used before within 300 m wins over the catalog's nearest. */
+  const nearestStation = useCallback((here: { lat: number; lng: number }, nearby: readonly NearbyStation[]): Station | null => {
+    let bestPast: Station | null = null;
+    let bestPastDistance = Number.POSITIVE_INFINITY;
+    // The list as it is now: fill-ups often arrive while the position is still being found.
+    for (const candidate of pastStationsRef.current) {
+      if (candidate.lat === undefined || candidate.lng === undefined) continue;
+      const distance = distanceMeters({ lat: candidate.lat, lng: candidate.lng }, here);
+      if (distance < bestPastDistance) {
+        bestPastDistance = distance;
+        bestPast = candidate;
+      }
+    }
+    return bestPast && bestPastDistance <= 300 ? bestPast : nearby[0] ? toStation(nearby[0]) : null;
+  }, []);
+
   const detectStation = useCallback(
     async (manual = false) => {
       if (!manual && geoRequested.current) return;
@@ -625,27 +654,52 @@ function FillupEditor({
       if (selection !== stationSelection.current) return;
       if (result.status !== "ok" || result.position === null) return;
 
-      const here = result.position;
-      let bestPast: Station | null = null;
-      let bestPastDistance = Number.POSITIVE_INFINITY;
-      // The list as it is now: fill-ups often arrive while the position is still being found.
-      for (const candidate of pastStationsRef.current) {
-        if (candidate.lat === undefined || candidate.lng === undefined) continue;
-        const distance = distanceMeters({ lat: candidate.lat, lng: candidate.lng }, here);
-        if (distance < bestPastDistance) {
-          bestPastDistance = distance;
-          bestPast = candidate;
-        }
-      }
-
-      const chosen =
-        bestPast && bestPastDistance <= 300 ? bestPast : toStation(result.nearby[0]);
+      const chosen = nearestStation(result.position, result.nearby);
       if (!chosen) return;
       setStation(chosen);
       setStationAuto(true);
     },
-    [captureUi],
+    [captureUi, nearestStation],
   );
+
+  // A photo chosen from the device says where and when it was taken: the station nearest to
+  // that spot and that time fill the form, unless the driver already chose them by hand.
+  const stationRef = useRef(station), stationAutoRef = useRef(stationAuto);
+  useLayoutEffect(() => { stationRef.current = station; stationAutoRef.current = stationAuto; }, [station, stationAuto]);
+  const dateTouched = useRef(Boolean(restoredDraft) || isEdit || operation !== null);
+  const [dateFromPhoto, setDateFromPhoto] = useState(false);
+  const dateFromPhotoRef = useRef(false);
+  const stationFromPhoto = useRef(false);
+  const applyPhotoMetadata = useCallback(async (metadata: PhotoMetadata, kind: DisplayKind, live = false) => {
+    if (isEdit || operation) return;
+    if (metadata.takenAt !== null && !dateTouched.current && photoTimeUsable(metadata.takenAt, Date.now())) {
+      // The pump photo is the fill-up; an odometer photo only fills a time the pump photo did not.
+      if (kind === "pump" || !dateFromPhotoRef.current) { setDate(metadata.takenAt); setDateConfirmed(true); setDateFromPhoto(true); dateFromPhotoRef.current = true; }
+    }
+    // The odometer is often photographed later, at home: it never moves a station the pump photo chose.
+    if (kind === "odometer" && stationFromPhoto.current) return;
+    if (stationRef.current && !stationAutoRef.current) return;   // a station chosen by hand stays
+    if (!metadata.position) {
+      // No position in the file (phone pickers strip it), or read live from the camera: a photo
+      // taken just now was taken here, so the device's current location stands in.
+      if (!(live || photoJustTaken(metadata.takenAt, Date.now())) || stationRef.current) return;
+      const permission = await navigator.permissions?.query({ name: "geolocation" }).then(state => state.state).catch(() => "prompt");
+      if (permission !== "denied") void detectStation(true);
+      return;
+    }
+    const stillMounted = captureUi();
+    const selection = stationSelection.current;
+    const request = geoRequest.current + 1;
+    geoRequest.current = request; geoRequested.current = true;
+    const catalog = await loadStationCatalog().catch(() => null);
+    if (!stillMounted() || selection !== stationSelection.current) return;
+    const nearby = findNearby(catalog, metadata.position, 400);
+    if (request === geoRequest.current) setGeo({ status: nearby.length > 0 ? "ok" : "none", position: metadata.position, nearby });
+    const chosen = nearestStation(metadata.position, nearby);
+    if (!chosen) return;
+    if (stationRef.current && !stationAutoRef.current) return;   // a station chosen by hand stays
+    setStation(chosen); setStationAuto(true); stationFromPhoto.current = true;
+  }, [isEdit, operation, captureUi, nearestStation, detectStation]);
 
   // Explicit proximity sorting refreshes location without choosing a station.
   // Invalidate an earlier automatic suggestion before requesting a fresh fix.
@@ -708,7 +762,6 @@ function FillupEditor({
       }),
     [tankOriginal, tankDraft, litersValue, capacity],
   );
-  const tankOutcome = tankState.outcome;
   const endChoice = effectiveEndChoice(tankDraft);
   const isFullTank = tankState.isFullTank;
   const effectiveFillEndState = tankState.endState;
@@ -951,7 +1004,11 @@ function FillupEditor({
     const vehicle = { ...activeVehicle };
     const history = others.map(fill => ({ ...fill, station: fill.station ? { ...fill.station } : null }));
     const submitted: { current: FillupSubmission | null; at: number } = { current: null, at: 0 };
-    const onSubmitted = (entry: FillupSubmission) => { submitted.current = entry; submitted.at = Date.now(); };
+    const finishMeasurement = measureNewFillup ? beginFillupSave() : () => {};
+    const onSubmitted = (entry: FillupSubmission) => {
+      submitted.current = entry;
+      submitted.at = Date.now();
+    };
     // Labelled once the undo window has passed; an undone save labels nothing.
     const labelScans = () => {
       const entries = scanBookRef.current.samples;
@@ -999,8 +1056,9 @@ function FillupEditor({
         });
         navigate(operation ? "/settings/unsynced" : "/", { replace: true });
       } else {
-        await addFillup(nextRecord, { replaceOpId: operation?.opId ?? null, replaceVersion: openedOperationVersion,
+        const queuedId = await addFillup(nextRecord, { replaceOpId: operation?.opId ?? null, replaceVersion: openedOperationVersion,
           vehicleId: operation?.vehicleId ?? vehicle.id, onSubmitted });
+        finishMeasurement(!!queuedId);
         const labels = labelScans();
         const submission = submitted.current;
         clearDraft();
@@ -1023,6 +1081,7 @@ function FillupEditor({
         }
       }
     } catch (error) {
+      finishMeasurement(false);
       if (!stillMounted()) return;
       showToast({ tone: "error", title: error instanceof Error ? error.message : "השמירה נכשלה",
         detail: error instanceof OutboxStorageError ? "הפרטים נשארו בטופס. פנו מקום ונסו שוב." : "הפרטים נשארו בטופס", duration: 8000 });
@@ -1175,7 +1234,7 @@ function FillupEditor({
         <button type="button" className="tm-chip" data-testid="fillup-date" onClick={openDate}
           aria-invalid={submitAttempted && !dateConfirmed ? true : undefined}
           aria-describedby={submitAttempted && !dateConfirmed ? "fillup-date-error" : undefined}>
-          <ClockIcon size={16} />{dateConfirmed ? <><NumericText>{relativeDate(date)}</NumericText>, <NumRun>{time(date)}</NumRun></> : "בחירת תאריך"}
+          <ClockIcon size={16} />{dateConfirmed ? <><NumericText>{relativeDate(date)}</NumericText>, <NumRun>{time(date)}</NumRun>{dateFromPhoto ? <small> · לפי התמונה</small> : null}</> : "בחירת תאריך"}
         </button>
         <button type="button" className="tm-chip" data-testid="fillup-station" onClick={() => setStationSheetOpen(true)}
           aria-invalid={visibleErrors.station ? true : undefined}
@@ -1200,23 +1259,22 @@ function FillupEditor({
           <b>הרשומה השתנתה במכשיר אחר</b><span>מה שהקלדתם נשאר כאן. השמירה תיבדק מול הגרסה שפתחתם.</span>
           {onReload ? <button type="button" className="tm-chip" onClick={() => { clearDraft(); onReload(); }}>טעינת הגרסה החדשה</button> : null}
         </div> : null}
-      {scanCompleted ? <p role="status" className="fillup-small-status">הצילום הועבר לטופס. בדקו את הספרות לפני השמירה.</p> : null}
+      {scanCompleted ? <p role="status" className="fillup-small-status">הנתונים מהצילום נוספו לטופס.</p> : null}
       {receiptImport ? <p role="status" className="fillup-small-status">הקבלה הועברה לבדיקה. השלימו קילומטראז׳ ובחרו מצב מיכל.</p> : null}
       <FillupEssentials receipt={receipt} onReceiptChange={(field, value) => { if (field === "pricePerLiter") priceInteracted.current = true; setReceipt(current => typeReceiptField(current, field, value)); }}
         odometer={odometer} odometerValue={odometerValue} onOdometerChange={setOdometer} bounds={bounds}
         errors={visibleErrors} odometerError={blockMessage} priceCaption={<NumericText>{resolved.label}</NumericText>} priceValue={priceValue}
         conflict={conflict} receiptBlocked={fieldErrors.some(error => ["totalCost", "pricePerLiter", "liters"].includes(error.field))} warnings={warnings} evaluation={draftEvaluation} units={settings.units} endChoice={endChoice}
         onEndChoice={choice => setTankDraft(current => withEndChoice(current, choice))}
-        shaking={shaking} totalRef={totalInput} autoFocus={!scanOpen && !isEdit} historyComplete={historyComplete} tankFields={!electric} />
+        shaking={shaking} totalRef={totalInput} autoFocus={!scanOpen && !isEdit} historyComplete={historyComplete} tankFields={!electric}
+        continuityBreak={continuityBreak} onContinuityChange={setContinuityBreak}
+        onReviewCapacity={() => { if (canLeaveDraft()) navigate("/vehicle?tab=details"); }} />
       {(odometerParsed.ambiguous && odometerParsed.interpretation) || (litersParsed.ambiguous && litersParsed.interpretation) || (priceParsed.ambiguous && priceParsed.interpretation)
         ? <p className="fillup-small-status"><NumericText>{[odometerParsed.interpretation, litersParsed.interpretation, priceParsed.interpretation].filter(Boolean).join(" · ")}</NumericText></p> : null}
-      <FillupMore open={moreOpen} onOpenChange={setMoreOpen}
-        tankDraft={tankDraft} onTankChange={setTankDraft} outcome={tankOutcome} capacity={capacity}
-        capacityNote={capacityNote(capacity) ?? null} onReviewCapacity={() => { if (canLeaveDraft()) navigate("/vehicle?tab=details"); }}
-        continuityBreak={continuityBreak} onContinuityChange={setContinuityBreak} notes={notes} onNotesChange={setNotes}
-        notesError={visibleErrors.notes} legacyEndState={tankOriginal !== null && tankState.preserved}
+      <FillupMore open={moreOpen} onOpenChange={setMoreOpen} notes={notes} onNotesChange={setNotes}
+        notesError={visibleErrors.notes}
         storedPostedPrice={openedRecord?.postedPricePerLiter ?? null} clearStoredPosted={clearStoredPosted}
-        onClearStoredPosted={setClearStoredPosted} postedPriceError={visibleErrors.postedPricePerLiter} tankFields={!electric} />
+        onClearStoredPosted={setClearStoredPosted} postedPriceError={visibleErrors.postedPricePerLiter} />
       {isEdit && !dateWasInvalid ? <Button full variant="danger" size="sm" onClick={() => setConfirmDelete(true)} disabled={saving} data-testid="fillup-delete">
         <TrashIcon size={18} />מחיקת התדלוק
       </Button> : null}
@@ -1239,20 +1297,26 @@ function FillupEditor({
       open={stationSheetOpen} onClose={() => setStationSheetOpen(false)} stations={pastStations} lastPaid={lastPaidByStation}
       nearby={geo.nearby} geoStatus={geo.status} onLocate={locateForOrdering} current={station} onPick={chooseStation} />
     <DateSheet open={dateSheetOpen} onClose={() => setDateSheetOpen(false)} value={date} maxDate={dateSheetNow} bounds={bounds}
-      onChange={next => { setDate(next); setDateConfirmed(true); }} />
+      onChange={next => { dateTouched.current = true; setDateFromPhoto(false); setDate(next); setDateConfirmed(true); }} />
     <ConfirmDialog open={confirmDelete} title="למחוק את התדלוק?" body="אחרי שהמחיקה תאושר, אפשר יהיה לשחזר מיד."
       confirmLabel="מחיקה" onConfirm={() => void remove()} onCancel={() => setConfirmDelete(false)} />
     {importOpen ? <Suspense fallback={<p role="status">טוענים ייבוא קבלה…</p>}><ReceiptImport fillups={fillups}
       hasAuthored={receipt.authored.length > 0 || date !== initialDraft.current.date} onClose={() => setImportOpen(false)}
       onApply={(candidate, identity) => {
         setReceipt(previous => typeReceiptField(typeReceiptField(previous, "totalCost", candidate.total), "liters", candidate.liters));
+        dateTouched.current = true; setDateFromPhoto(false);
         setDate(new Date(`${candidate.day}T${candidate.time}:00`).getTime()); setDateConfirmed(true);
         setReceiptImport(identity); setImportOpen(false);
       }} /></Suspense> : null}
     {scanOpen ? <Suspense fallback={<p role="status">טוענים מצלמה…</p>}><ScanWizard
       initial={{ total: receipt.totalCost, liters: receipt.liters, odometer }} onClose={() => setScanOpen(false)}
-      context={{ lastOdometer: bounds.min, tankCapacity: capacity.liters }}
+      onManual={kind => requestAnimationFrame(() => {
+        const field = kind === "pump" ? totalInput.current : document.getElementById("fillup-odometer");
+        field?.focus();
+      })}
+      context={{ lastOdometer: bounds.min, tankCapacity: capacity.liters, pricePerLiter: resolved.price && resolved.price > 0 ? resolved.price : null }}
       onAttempt={recordScanAttempt}
+      onPhotoMetadata={(metadata, kind, live) => { void applyPhotoMetadata(metadata, kind, live); }}
       protectedFields={[
         ...(receipt.authored.includes("totalCost") ? ["total" as const] : []),
         ...(receipt.authored.includes("liters") ? ["liters" as const] : []),
