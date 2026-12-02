@@ -27,7 +27,9 @@ async function fixture(page: Page) {
   });
   const firstPath = `users/${scope.uid}/vehicles/${scope.vehicleId}`;
   await setDocument(firstPath, { ...await getDocument(firstPath), nickname: "המשפחתית", plateNumber: "7248078" });
-  await seedVehicle(scope.uid, "second", { make: "טויוטה", model: "יאריס", year: 2022 });
+  await seedVehicle(scope.uid, "second", {
+    make: "טויוטה", model: "יאריס", year: 2022, tankLiters: 42, tankLitersSource: "user", declaredKmPerLiter: 18,
+  });
   const secondPath = `users/${scope.uid}/vehicles/second`;
   await setDocument(secondPath, { ...await getDocument(secondPath), nickname: "לעבודה", plateNumber: "12345678" });
   await seedVehicle(scope.uid, "archived", { make: "סוזוקי", model: "סוויפט", year: 2014 });
