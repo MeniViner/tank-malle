@@ -1,0 +1,29 @@
+{
+  "steps": {
+    "signin_viewed": "מסך כניסה",
+    "signin_started": "התחלת כניסה",
+    "signin_completed": "כניסה הושלמה",
+    "vehicle_wizard_open": "פתיחת אשף רכב",
+    "vehicle_created": "רכב ראשון שנמדד",
+    "first_action_saved": "פעולה ראשונה נשמרה"
+  },
+  "writes": {
+    "write_local": "פעולות שנשמרו במכשיר",
+    "write_synced": "פעולות שאושרו בשרת",
+    "write_synced_after_minute": "מתוכן, אושרו אחרי דקה ומעלה"
+  },
+  "ota": {
+    "ota_staged": "עדכונים שהוכנו לפתיחה הבאה",
+    "ota_bundle_open": "פתיחות עם חבילת OTA פעילה",
+    "ota_rolled_back": "חזרות אוטומטיות לגרסה המובנית",
+    "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
+  },
+  "traffic": {
+    "web_firestore_docs": "מסמכי Firestore במאזיני רכבים ותדלוקים · אומדן",
+    "web_firestore_http": "בקשות רשת ל־Firestore שנצפו בדפדפן",
+    "web_firebase_http": "בקשות לשירותי אימות, התקנה ו־App Check",
+    "web_scan_http": "בקשות לנקודות הקצה של Gemini ושירות הסריקה",
+    "web_lookup_http": "בקשות למקורות מידע ציבוריים ולמתווך הקריאה",
+    "web_hosting_bytes": "נפח שהתקבל מהאתר · אומדן"
+  }
+}

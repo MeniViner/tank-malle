@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PriceJournal } from "../components/admin/PriceJournal";
+import { priceChange, type ChangeSource } from "../lib/prices/priceChange";
 import { ScanAccuracy } from "../components/admin/ScanAccuracy";
-import { useNavigate } from "react-router-dom";
+import { AdminPanel as Panel } from "../components/admin/AdminPanel";
+import { AdminJourney, AdminApi, AdminGithub, AdminSystem } from "../components/admin/AdminOperations";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   collection,
   getCountFromServer,
@@ -16,6 +20,7 @@ import {
   query,
 
   startAfter,
+  where,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { useData } from "../context/DataContext";
@@ -101,31 +106,28 @@ type SortKey = "activity" | "spend" | "joined";
 const PAGE_SIZE = 25;
 
 
-/**
- * The console is four screens, not one scroll.
- *
- * Everything used to be stacked on a single page — totals, every user, the
- * feedback inbox, the price editor, the station diagnostics and the benchmark
- * pool — so nothing could be found and each block invented its own header.
- * They are tabs now, and every block is a Panel with the same chrome.
- */
-type AdminTab = "overview" | "users" | "data" | "scan" | "feedback";
-
-const ADMIN_TABS: { value: AdminTab; label: string }[] = [
+const ADMIN_TABS = [
   { value: "overview", label: "סקירה" },
   { value: "users", label: "משתמשים" },
   { value: "data", label: "נתונים" },
   { value: "scan", label: "סריקה" },
+  { value: "gemini", label: "תוצאות Gemini" },
+  { value: "journey", label: "הצטרפות וסנכרון" },
   { value: "feedback", label: "משוב" },
-];
+  { value: "system", label: "שרתים" },
+  { value: "api", label: "קריאות API" },
+  { value: "github", label: "GitHub" },
+] as const;
 
-export function Admin() {
+export type AdminSection = typeof ADMIN_TABS[number]['value'] | 'costs';
+
+export function Admin({ section }: { section?: AdminSection }) {
   const { user, isAdmin, claimsLoaded } = useAuth();
   // Account/claim changes retire all selected profiles, drafts and local markers.
-  return <AdminSession key={`${user?.uid ?? 'signed-out'}:${claimsLoaded && isAdmin ? 'admin' : 'limited'}`} />;
+  return <AdminSession key={`${user?.uid ?? 'signed-out'}:${claimsLoaded && isAdmin ? 'admin' : 'limited'}`} section={section} />;
 }
 
-function AdminSession() {
+function AdminSession({ section }: { section?: AdminSection }) {
   const navigate = useNavigate();
   const { user, isAdmin, claimsLoaded } = useAuth();
   const captureScope = useAccountScope(user?.uid);
@@ -135,7 +137,12 @@ function AdminSession() {
   const [sort, setSort] = useState<SortKey>("activity");
   const [search, setSearch] = useState('');
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
-  const [tab, setTab] = useState<AdminTab>("overview");
+  const [params, setParams] = useSearchParams();
+  const tab = section ?? ADMIN_TABS.find(entry => entry.value === params.get('tab'))?.value ?? 'overview';
+  const [operationsRevision, setOperationsRevision] = useState(0);
+  const operations = tab === 'system' || tab === 'api' || tab === 'github' || tab === 'journey' || tab === 'gemini';
+  const [profileCounts, setProfileCounts] = useState<{ all: number | null; recent: number | null }>();
+  const [profileRevision, setProfileRevision] = useState(0);
   const [pageCursor, setPageCursor] = useState<QueryDocumentSnapshot | null>(null);
   const [exhausted, setExhausted] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -221,8 +228,21 @@ function AdminSession() {
   );
 
   useEffect(() => {
-    if (claimsLoaded && isAdmin) void load(null);
-  }, [claimsLoaded, isAdmin, load]);
+    if (claimsLoaded && isAdmin && !operations && users === null && !loadingMore) void load(null);
+  }, [claimsLoaded, isAdmin, load, operations, users, loadingMore]);
+
+  useEffect(() => {
+    if (!claimsLoaded || !isAdmin || tab !== 'overview') return;
+    const current = captureScope();
+    let mounted = true;
+    const profiles = collection(db, 'users');
+    const recentlySignedIn = query(profiles, where('lastProcessedAuthTime', '>=', Date.now() - 7 * 86_400_000));
+    const count = (target: typeof recentlySignedIn) => getCountFromServer(target).then(result => result.data().count).catch(() => null);
+    void Promise.all([count(profiles), count(recentlySignedIn)]).then(([all, recent]) => {
+      if (mounted && current()) setProfileCounts({ all, recent });
+    });
+    return () => { mounted = false; };
+  }, [tab, claimsLoaded, isAdmin, captureScope, profileRevision]);
 
   const sorted = useMemo(() => {
     if (!users) return [];
@@ -281,29 +301,70 @@ function AdminSession() {
     );
   }
 
+  const Container = section ? 'div' : 'main';
   return (
-    <main className="tm-admin flex min-w-0 flex-1 flex-col pb-safe pt-safe">
-      <header className="admin-header"><button type="button" aria-label="חזרה להגדרות" onClick={() => navigate('/settings')}><ChevronStart size={22} className="rotate-180" /></button><div><span className="admin-eyebrow">טנק מלא · ניהול</span><h1>לוח בקרה</h1></div><button type="button" aria-label="רענון נתוני ניהול" disabled={loadingMore} onClick={() => void load(null)}><RefreshIcon size={20} /></button></header>
+    <Container className="tm-admin flex min-w-0 flex-1 flex-col pb-safe pt-safe">
+      {section ? null : <>
+      <header className="admin-header">
+        <button type="button" aria-label="חזרה להגדרות" onClick={() => navigate('/settings')}>
+          <ChevronStart size={22} className="rotate-180" />
+        </button>
+        <div><span className="admin-eyebrow">טנק מלא · ניהול</span><h1>לוח בקרה</h1></div>
+        <button type="button" aria-label="רענון נתוני ניהול" disabled={!operations && loadingMore} onClick={() => {
+          if (operations) {
+            setOperationsRevision(n => n + 1);
+            return;
+          }
+          if (tab === 'overview') setProfileRevision(n => n + 1);
+          void load(null);
+        }}>
+          <RefreshIcon size={20} />
+        </button>
+      </header>
       <nav aria-label="מדורי ניהול" className="admin-tabs">
-        {ADMIN_TABS.map(entry => <button key={entry.value} type="button" aria-current={tab === entry.value ? 'page' : undefined} aria-pressed={tab === entry.value} onClick={() => { setTab(entry.value); setSelectedUser(null); }}>{entry.label}</button>)}
+        {ADMIN_TABS.map(entry => (
+          <button key={entry.value} type="button" aria-current={tab === entry.value ? 'page' : undefined} aria-pressed={tab === entry.value} onClick={() => {
+            setParams(previous => {
+              const next = new URLSearchParams(previous);
+              if (entry.value === 'overview') next.delete('tab');
+              else next.set('tab', entry.value);
+              return next;
+            });
+            setSelectedUser(null);
+          }}>
+            {entry.label}
+          </button>
+        ))}
       </nav>
+      </>}
       <div className="admin-page">
-        {error ? <div role="alert" className="admin-alert"><WarningIcon size={18} /><span>{error}</span><button type="button" onClick={() => void load(null)} className="admin-link">ניסיון נוסף</button></div> : null}
-        {!users ? <><Skeleton className="h-[170px] rounded-card" /><Skeleton className="h-[210px] rounded-card" /></> : <>
+        {tab === 'journey' ? <AdminJourney revision={operationsRevision} dedicated /> : null}
+        {tab === 'gemini' ? <ScanAccuracy key={operationsRevision} gemini /> : null}
+        {tab === 'system' ? <AdminSystem revision={operationsRevision} /> : null}
+        {tab === 'api' ? <AdminApi revision={operationsRevision} /> : null}
+        {tab === 'github' ? <AdminGithub revision={operationsRevision} /> : null}
+        {tab === 'overview' && !section ? <AdminJourney revision={profileRevision} /> : null}
+        {!operations && error ? <div role="alert" className="admin-alert"><WarningIcon size={18} /><span>{error}</span><button type="button" onClick={() => void load(null)} className="admin-link">ניסיון נוסף</button></div> : null}
+        {operations ? null : !users ? <><Skeleton className="h-[170px] rounded-card" /><Skeleton className="h-[210px] rounded-card" /></> : <>
           {tab === 'overview' ? <>
             <section aria-label="סיכום המערכת">
-              <div className="admin-group-head"><h2>תמונת מצב</h2><InfoTip label="על נתוני הניהול"><p>הספירות מבוססות על סיכומים שהחשבונות פרסמו. הצריכה משוקללת לפי מרחק; חלק מהסיכומים עשויים לכלול תדלוקים בלבד. לא נקראים כאן פרטי היומן האישיים.</p></InfoTip></div>
+              <div className="admin-group-head"><h2>תמונת מצב</h2><InfoTip label="על נתוני הניהול"><p>מספר המשתמשים הוא ספירת פרופילים מהשרת. נתוני הרכב מבוססים על סיכומים שהחשבונות שנטענו פרסמו. הצריכה משוקללת לפי מרחק, וחלק מהסיכומים כוללים תדלוקים בלבד.</p></InfoTip></div>
               <div className="admin-tiles">
-                <StatTile label="משתמשים" value={num(totals?.users ?? 0, 0)} />
+                <StatTile label="משתמשים" value={profileCounts?.all == null ? '—' : num(profileCounts.all, 0)} />
                 <StatTile label="רכבים" value={num(totals?.vehicles ?? 0, 0)} />
                 <StatTile label="רשומות יומן" value={num(ledger.records, 0)} />
                 <StatTile label="צריכה ממוצעת · קמ״ל" value={totals?.kmPerLiter ? num(totals.kmPerLiter, 1) : '—'} />
               </div>
+              <p className="helper admin-coverage"><Num>{profileCounts?.recent == null ? '—' : num(profileCounts.recent, 0)}</Num> חשבונות עם כניסה מתועדת בשבעת הימים האחרונים</p>
               <div className="admin-kinds" aria-label="פילוח רשומות">{([['fuel', 'תדלוקים'], ['expense', 'הוצאות'], ['service', 'טיפולים'], ['odometer', 'עדכוני ק״מ']] as const).map(([kind, title]) => <span key={kind}>{title} <Num>{kind === 'fuel' || ledger.ledgerVehicles ? num(ledger.counts[kind], 0) : '—'}</Num></span>)}</div>
               <p className="helper admin-coverage"><NumericText>{`${exhausted ? 'כל החשבונות נטענו' : `נתונים חלקיים · ${users.length} חשבונות נטענו`}${totals?.withoutSummary ? ` · ${totals.withoutSummary} ללא סיכום` : ''}${ledger.missingLedgers || ledger.missingVehicles ? ' · חלק מהרכבים ללא סיכום יומן מלא' : ''}`}</NumericText></p>
             </section>
             <AdminSpendChart data={ledger} />
             <BenchmarkPool />
+          </> : null}
+          {tab === 'costs' ? <>
+            <AdminSpendChart data={ledger} />
+            <p className="helper">{exhausted ? 'מבוסס על הסיכומים שפורסמו מכל הפרופילים' : `מבוסס על הסיכומים של ${users.length} הפרופילים שנטענו`}</p>
           </> : null}
           {tab === 'users' ? <>
             <label className="admin-search"><SearchIcon size={18} /><input type="search" aria-label="חיפוש משתמשים" placeholder="חיפוש לפי שם או מייל" value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -333,37 +394,7 @@ function AdminSession() {
           ].map(([label, value]) => <div className="admin-data-row" key={label}><span>{label}</span><span><NumericText>{value}</NumericText></span></div>)}
         </div><p className="helper">{selectedUser.summary ? 'הנתונים הם סיכומים שהחשבון פרסם. סיכום ישן עשוי לכלול תדלוקים בלבד.' : 'לא זמין סיכום תקין לחשבון הזה, ולכן אין עדיין ספירה מאומתת.'} אין אפשרות לערוך או למחוק נתונים של משתמש אחר.</p></div> : null}
       </Sheet>
-    </main>
-  );
-}
-
-/**
- * The one section shell every panel on this screen uses: a title, an optional
- * control opposite it, an optional note under it, and a card for the body.
- * `bare` is for a body that is already made of cards.
- */
-function Panel({
-  title,
-  note,
-  trailing,
-  bare = false,
-  children,
-}: {
-  title: string;
-  note?: string;
-  trailing?: React.ReactNode;
-  bare?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="flex min-w-0 flex-col gap-2">
-      <div className="admin-group-head">
-        <h2>{title}</h2>
-        {trailing}
-      </div>
-      {note ? <p className="-mt-1 text-[13px] text-muted">{note}</p> : null}
-      {bare ? children : <div className="admin-group">{children}</div>}
-    </section>
+    </Container>
   );
 }
 
@@ -383,6 +414,41 @@ const SENTIMENT = {
   bug: { label: "תקלה", Icon: WarningIcon, tone: "danger" as const },
 };
 
+async function loadFeedbackPage(maximum: number) {
+  const feedback = collection(db, 'feedback');
+  try { return await getDocs(query(feedback, orderBy('createdAt', 'desc'), limit(maximum))); }
+  catch { return getDocs(query(feedback, limit(maximum))); }
+}
+
+export function OwnerFeedbackSummary() {
+  const { user } = useAuth();
+  const uid = user?.uid;
+  const [counts, setCounts] = useState<Record<string, number> | null>();
+  useEffect(() => {
+    let active = true;
+    if (!uid) return;
+    void loadFeedbackPage(25).then(page => {
+      let handled = new Set<string>();
+      try { handled = readHandledFeedback(localStorage.getItem(adminFeedbackStorageKey(uid))); } catch { /* Storage can be disabled. */ }
+      const totals = { good: 0, idea: 0, bug: 0, other: 0 };
+      for (const entry of page.docs) {
+        if (handled.has(entry.id)) continue;
+        const kind = entry.get('sentiment');
+        totals[kind === 'good' || kind === 'idea' || kind === 'bug' ? kind as keyof typeof totals : 'other']++;
+      }
+      if (active) setCounts(totals);
+    }).catch(() => { if (active) setCounts(null); });
+    return () => { active = false; };
+  }, [uid]);
+  return <section className="oc-panel"><header><h2>משוב שטרם טופל במכשיר הזה</h2></header>
+    {counts ? <><p className="oc-note">מתוך עד 25 פניות שנטענו</p><dl className="oc-rows">
+      {Object.entries({ bug: 'תקלות', idea: 'רעיונות', good: 'מחמאות', other: 'ללא סיווג' }).map(([key, label]) =>
+        <div key={key}><dt>{label}</dt><dd><Num>{num(counts[key], 0)}</Num></dd></div>)}</dl></>
+      : <p className="oc-note">{counts === null ? 'המשוב אינו זמין כרגע.' : 'טוענים משוב…'}</p>}
+    <Link className="oc-link" to="/admin?tab=feedback">לתיבת המשוב</Link>
+  </section>;
+}
+
 /** Everything users sent through Settings → משוב, newest first. */
 function FeedbackInbox({ uid }: { uid: string }) {
   const { showToast } = useToast();
@@ -399,14 +465,7 @@ function FeedbackInbox({ uid }: { uid: string }) {
 
   useEffect(() => {
     let active = true;
-    const load = async () => {
-      try {
-        return await getDocs(query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(200)));
-      } catch {
-        return getDocs(query(collection(db, "feedback"), limit(200)));
-      }
-    };
-    void load().then(snapshot => {
+    void loadFeedbackPage(200).then(snapshot => {
       if (!active) return;
       const rows = snapshot.docs.map(entry => {
         const data = entry.data();
@@ -488,6 +547,11 @@ function daysAgoText(at: number, now: number): string {
   return `רץ לפני ${days} ימים`;
 }
 
+function journal(config: RegulatedPriceConfig | null, fuel: FuelType, after: number, source: ChangeSource) {
+    const change = priceChange(fuel, config?.byFuelType?.[fuel]?.self, after, source, Date.now());
+    return change ? { lastPriceChange: { ...change, id: crypto.randomUUID() } } : {};
+  }
+
 function FuelPriceEditor() {
   const { showToast } = useToast();
   const { user, isAdmin, claimsLoaded } = useAuth();
@@ -549,6 +613,7 @@ function FuelPriceEditor() {
     const old = config?.byFuelType?.['95']?.self;
     if ((old?.current?.effectiveFrom ?? 0) > read.effectiveFrom) throw new Error('נמצא פרסום ישן יותר. המחיר הקיים נשמר.');
     await updateAdminPrices({
+      ...journal(config, '95', read.price, 'scheduled'),
       [`${prefix}.current`]: { pricePerLiter: read.price, effectiveFrom: read.effectiveFrom, updatedAt: read.readAt },
       [`${prefix}.history.${read.month}`]: read.price,
       [`${prefix}.scheduledHistory.${read.month}`]: read.price,
@@ -576,6 +641,7 @@ function FuelPriceEditor() {
     const month = monthKey(now.getTime());
     const prefix = `byFuelType.${fuelType}.${REGULATED_SERVICE_MODE}`;
     await updateAdminPrices({
+      ...journal(config, fuelType, value, "manual"),
       [`${prefix}.current.pricePerLiter`]: value,
       [`${prefix}.current.effectiveFrom`]: new Date(now.getFullYear(), now.getMonth(), 1).getTime(),
       [`${prefix}.current.updatedAt`]: SERVER_TIMESTAMP,
@@ -591,6 +657,7 @@ function FuelPriceEditor() {
     await updateAdminPrices({
       [`${prefix}.manualOverride`]: null,
       [`${prefix}.history.${month}`]: scheduled,
+      ...journal(config, fuelType, scheduled, "scheduled"),
       [`${prefix}.current.pricePerLiter`]: scheduled,
       [`${prefix}.current.effectiveFrom`]: new Date(year, monthNumber - 1, 1).getTime(),
       [`${prefix}.current.updatedAt`]: SERVER_TIMESTAMP,
@@ -653,6 +720,7 @@ function FuelPriceEditor() {
       {reading ? <p className="helper">נקרא פרסום משרד האנרגיה לחודש {priceMonthLabel(reading.month, now)}. {latest95Op ? 'אישור השמירה מוצג ליד המחיר.' : readSource === 'server' ? 'המחיר מאושר בשרת.' : 'ממתינים לאישור השרת.'}</p> : null}
       {config?.byFuelType?.['95']?.self?.sourceUrl ? <a href={config.byFuelType['95'].self.sourceUrl} target="_blank" rel="noopener noreferrer" className="admin-link self-start">מקור: משרד האנרגיה</a> : null}
     </Panel>
+    <PriceJournal config={config} />
     <Panel title="הרשאות ועדכונים">
       <DiagnosticRow title="הרשאת כתיבה למחירים" ok={isAdmin} value={!claimsLoaded ? 'בודקים…' : isAdmin ? 'מותרת' : 'חסרה'} detail={isAdmin ? 'אפשר לשמור מחירים. אישור השרת מוצג ליד הערך שנשמר.' : 'שמירה זמינה למנהלי מערכת בלבד.'} />
       <DiagnosticRow title="עדכון אוטומטי (95)" ok={automatic.ok} value={automatic.value} detail={automatic.detail} />

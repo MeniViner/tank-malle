@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { trackUsage } from "../lib/monitoring/usage";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useData, type VehicleCreationSubmission, type VehicleSelectionResult } from "../context/DataContext";
@@ -6,10 +7,12 @@ import { useToast } from "../context/ToastContext";
 import { useAccountScope } from "../components/account/useAccountScope";
 import { useAppUpdateBlocker } from "../hooks/useAppUpdateBlocker";
 import { useBackLayer } from "../lib/backNavigation";
+import { skipFirstVehicle } from "../lib/firstVehicleSkip";
 import { LOOKUP_MESSAGES, lookupPlate } from "../lib/plateLookup";
 import { fetchVehicleSpecs, type VehicleSpecs } from "../lib/vehicleSpecs";
 import { NumericText, NumRun } from "../components/Fmt";
 import { ChevronEnd } from "../components/icons";
+import { DemoStart } from "../components/DemoMode";
 import { PlateStep } from "../components/vehicle-wizard/PlateStep";
 import { ConfirmStep } from "../components/vehicle-wizard/ConfirmStep";
 import { ExtrasStep } from "../components/vehicle-wizard/ExtrasStep";
@@ -34,6 +37,10 @@ export function VehicleWizard({ firstRun = false }: { firstRun?: boolean }) {
   const captureScope = useAccountScope(uid);
   const root = useRef<HTMLElement>(null);
   const [step, setStep] = useState<WizardStep>("plate");
+  const wizardReported = useRef(false);
+  useEffect(() => {
+    if (uid && !wizardReported.current) { wizardReported.current = true; trackUsage('vehicle_wizard_open'); }
+  }, [uid]);
   const [plate, setPlate] = useState("");
   const [draft, setDraft] = useState<WizardDraft>(EMPTY_WIZARD_DRAFT);
   const [editing, setEditing] = useState(false);
@@ -307,7 +314,10 @@ export function VehicleWizard({ firstRun = false }: { firstRun?: boolean }) {
           <ChevronEnd size={22}/>
         </button>
         {!needsRecovery && !creation ? <span className="wizard-step-count">שלב <NumRun>{stepIndex}</NumRun> מתוך <NumRun>3</NumRun></span> : <span/>}
-        <span className="wizard-top-spacer" aria-hidden="true"/>
+        {firstRun && !canExit && !needsRecovery && !creation && user
+          ? <button type="button" className="wizard-skip" data-testid="wizard-skip-vehicle" disabled={saving}
+            onClick={() => { cancelRequests(); skipFirstVehicle(user.uid); navigate("/", { replace: true }); }}>דלג לעכשיו</button>
+          : <span className="wizard-top-spacer" aria-hidden="true"/>}
       </div>
       {!needsRecovery && !creation ? <div className="wizard-progress" role="progressbar" aria-label="הוספת רכב" aria-valuemin={1} aria-valuemax={3} aria-valuenow={stepIndex}>
         {[1, 2, 3].map(number => <span key={number} data-active={number <= stepIndex}/>)}
@@ -320,7 +330,8 @@ export function VehicleWizard({ firstRun = false }: { firstRun?: boolean }) {
         : <>
           {saveError ? <p className="wizard-error wizard-save-error" data-testid="wizard-error" role="alert"><NumericText>{saveError}</NumericText></p> : null}
           {step === "plate" ? <PlateStep plate={plate} onPlateChange={changePlate} looking={looking} error={lookupError}
-            canRetry={canRetryLookup} onLookup={() => void runLookup()} onManual={goManual}/>
+            canRetry={canRetryLookup} onLookup={() => void runLookup()} onManual={goManual}
+            extra={firstRun && !canExit ? <DemoStart compact /> : null}/>
             : step === "confirm" ? <ConfirmStep draft={draft} review={draft.fromRegistry && !editing} notice={lookupNotice} errors={errors}
               specs={specs} loadingSpecs={loadingSpecs} battery={battery}
               onBatteryChange={(key, value) => { setBattery(current => ({ ...current, [key]: typeWizardNumber(value) })); setErrors(current => ({ ...current, [key === "kwh" ? "batteryKwh" : "batteryWltp"]: undefined })); }}

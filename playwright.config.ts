@@ -15,6 +15,9 @@ import { defineConfig, devices } from "@playwright/test";
  * means:  PATH="/opt/homebrew/opt/openjdk/bin:$PATH" npm run test:e2e
  */
 
+// Seed data and the Hebrew browser must agree on the civil date at midnight and month boundaries.
+process.env.TZ = "Asia/Jerusalem";
+
 const isolated=process.env.E2E_ISOLATED==='1';
 const emulatorPort=isolated?8087:8080;
 if(isolated){process.env.CARE_AUTH_PORT='9097';process.env.CARE_FIRESTORE_PORT='8087';process.env.VITE_AUTH_EMULATOR_PORT='9097';process.env.VITE_FIRESTORE_EMULATOR_PORT='8087';}

@@ -33,6 +33,7 @@ import { SegmentSheet } from "../components/home/SegmentSheet";
 import { TankHero, type TankSheetEntry } from "../components/tank/TankHero";
 import { TankSheets } from "../components/tank/TankSheets";
 import { TcoBlock } from "../components/TcoBlock";
+import { DemoStart } from "../components/DemoMode";
 import "../home-design.css";
 
 /** Design v3 §2.8: Home shows the two newest records, the Journal has the rest. */
@@ -97,7 +98,11 @@ function HomeBody({ stats, tank, enriching }: { stats: Stats; tank: TankEstimate
   return <div ref={body} className="home-body">
     {active && !loading && status ? <HomeStatusLine status={status} passage={tank.estimate.expectedRefuel} /> : null}
     <HomeSpotlight items={spotlight.items} onOpen={openItem} onDismiss={spotlight.dismiss} onEmpty={focusContent} />
-    {!active ? <section className="home-empty" data-testid="home-no-active">
+    {!active ? data.vehicles.length === 0 ? <section className="home-empty" data-testid="home-no-vehicle">
+      <h2>עדיין לא הוספת רכב</h2><p>מוסיפים את הרכב ומתחילים לרשום תדלוקים, לעקוב אחרי הצריכה ולראות כמה הרכב עולה.</p>
+      <Button onClick={() => navigate("/vehicles/new")}>הוספת רכב</Button>
+      <DemoStart />
+    </section> : <section className="home-empty" data-testid="home-no-active">
       <h2>בוחרים רכב וממשיכים</h2><p>אפשר לשחזר רכב מהארכיון או להוסיף רכב.</p>
       <Button onClick={() => navigate("/vehicle")}>לרכב שלי</Button>
     </section> : loading ? <HomeSkeleton /> : <>
@@ -175,7 +180,7 @@ function refuelWhen(passage: PassageResult) {
 /** v3 §2.2: one 15px line under the header that says only what the cards below don't. */
 function HomeStatusLine({ status, passage }: { status: HomeStatus; passage: PassageResult }) {
   let text;
-  if (status.kind === "low") text = <>הדלק נמוך · כדאי לתדלק היום</>;
+  if (status.kind === "low") text = <>הדלק במיכל נמוך · כדאי לתדלק בהקדם</>;
   else if (status.kind === "refuel") {
     const when = refuelWhen(passage);
     text = <>{when}{when ? " · " : null}במיכל כ־<Percent value={status.level * 100} /></>;

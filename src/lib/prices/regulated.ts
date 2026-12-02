@@ -704,6 +704,23 @@ export function withPublicPrice(config: RegulatedPriceConfig | null, reading: { 
   return { ...base, byFuelType: { ...base.byFuelType, '95': { ...base.byFuelType?.['95'], self: series } } };
 }
 
+/** Firestore can emit an older cached document before catching up. Keep the
+ * latest observation per effective date, including an explicit withdrawal. */
+export function withKnownPriceNotices(next: RegulatedPriceConfig, known: RegulatedPriceConfig | null): RegulatedPriceConfig {
+  const previous = known?.byFuelType?.['95']?.self?.notices;
+  if (!previous) return next;
+  const petrol = next.byFuelType?.['95'];
+  const notices = { ...petrol?.self?.notices };
+  for (const [at, notice] of Object.entries(previous)) {
+    const incoming = notices[at];
+    if (!incoming || notice.retrievedAt > incoming.retrievedAt ||
+        (notice.retrievedAt === incoming.retrievedAt && notice.withdrawn)) notices[at] = notice;
+  }
+  return { ...next, byFuelType: { ...next.byFuelType, '95': {
+    ...petrol, self: { history: {}, ...petrol?.self, notices },
+  } } };
+}
+
 /** Store confirmed notices separately, then update legacy active pointers using only elapsed events. */
 export function withPublicPrices(config: RegulatedPriceConfig | null, snapshot: PublicPriceSnapshot | null, now = Date.now()): RegulatedPriceConfig | null {
   if (!snapshot) return config;

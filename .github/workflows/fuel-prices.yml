@@ -19,6 +19,11 @@ on:
   schedule:
     # UTC; actual price activation is derived from the notice in Asia/Jerusalem.
     - cron: "17 */2 * * *"
+  push:
+    branches: [main]
+    paths:
+      - 'src/lib/prices/publicSource.ts'
+      - 'scripts/updateFuelPrices.mjs'
   workflow_dispatch:
 
 concurrency:
@@ -45,10 +50,19 @@ jobs:
           runtime_dir="$RUNNER_TEMP/tank-fuel"
           mkdir -p "$runtime_dir/scripts" "$runtime_dir/src/lib/prices"
           cp scripts/updateFuelPrices.mjs "$runtime_dir/scripts/"
-          cp src/lib/prices/publicSource.ts "$runtime_dir/src/lib/prices/"
+          cp src/lib/prices/publicSource.ts src/lib/prices/priceChange.ts "$runtime_dir/src/lib/prices/"
           npm install --prefix "$runtime_dir" --no-save --no-audit --no-fund firebase-admin@14
 
       - name: Update the regulated price
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node "$RUNNER_TEMP/tank-fuel/scripts/updateFuelPrices.mjs"
+
+  notify:
+    needs: update
+    uses: ./.github/workflows/push-notifications.yml
+    with:
+      prices: true
+    secrets:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}

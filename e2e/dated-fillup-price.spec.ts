@@ -62,11 +62,11 @@ test('an older date without evidence clears derived amounts but preserves entere
   await datedForm(page);
   await page.getByTestId('fillup-liters').fill('40');
   await expect(page.getByTestId('fillup-total')).toHaveValue('306.00');
-  // A legacy current value must not be borrowed for October just because it
-  // was read before this form opened. Its only dated evidence is November.
+  // The form has already seen dated October and November notices. September has no evidence,
+  // even after the server supplies a legacy November current value.
   await setDocument('appConfig/fuelPrices', { source: 'gov.il',
     current: { pricePerLiter: 7.85, updatedAt: new Date(VIEWED_AT) }, history: { '2026-11': 7.85 } });
-  await chooseMoment(page, '2026-10-15', '12:00');
+  await chooseMoment(page, '2026-09-15', '12:00');
   await expect(page.getByTestId('fillup-price')).toHaveValue('');
   await expect(page.getByTestId('fillup-total')).toHaveValue('');
   await expect(page.getByTestId('fillup-liters')).toHaveValue('40');
@@ -75,7 +75,7 @@ test('an older date without evidence clears derived amounts but preserves entere
   await expect(page.getByTestId('fillup-price')).toHaveValue('7.65');
   await page.getByTestId('fillup-price').fill('7.123456789');
   const derivedFromManual = await page.getByTestId('fillup-total').inputValue();
-  await chooseMoment(page, '2026-10-15', '12:00');
+  await chooseMoment(page, '2026-09-15', '12:00');
   await expect(page.getByTestId('fillup-price')).toHaveValue('7.123456789');
   await expect(page.getByTestId('fillup-total')).toHaveValue(derivedFromManual);
   await page.reload();

@@ -1,14 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { nativePushPayload, webPushPayload } from './payload';
 import { notificationId } from '../vehicle/model';
-import { runPush, type PushMessage, type PushStore, type PushSubscriptionRow, type RawDoc, type SendResult } from './run';
+import { runPush, type PushMessage, type PushStore, type RegisteredPushDevice, type RawDoc, type SendResult } from './run';
 
 const plan = (id: string, dueDay: string): RawDoc => ({ id, schemaVersion: 1, version: 1, title: `טיפול ${id}`, job: 'periodic', dueDay, dueOdometer: null,
   intervalMonths: null, intervalKm: null, basis: 'manual', source: 'owner', notes: '', active: true });
 
 function fakeStore(over: { plans?: RawDoc[]; vehicles?: RawDoc[]; profile?: Record<string, unknown> | null; devices?: string[]; states?: RawDoc[]; fillups?: RawDoc[]; observations?: RawDoc[]; users?: string[]; broken?: string; plansByVehicle?: Record<string, RawDoc[]>; createdAt?: Record<string, number> } = {}) {
   const sent = new Map<string, string>(), removed: string[] = [], reads: string[] = [];
-  const subs: PushSubscriptionRow[] = (over.users ?? ['alice']).flatMap(uid => (over.devices ?? ['d1']).map(id => ({ uid, id, endpoint: `https://push/${id}`, p256dh: 'k', auth: 'a', createdAt: over.createdAt?.[id] ?? null })));
+  const subs: RegisteredPushDevice[] = (over.users ?? ['alice']).flatMap(uid => (over.devices ?? ['d1']).map(id => ({ uid, id, endpoint: `https://push/${id}`, p256dh: 'k', auth: 'a', createdAt: over.createdAt?.[id] ?? null })));
   const store: PushStore = {
+    monthlyActivity: async () => false,
     subscriptions: async () => subs.filter(s => !removed.includes(s.id)),
     profile: async uid => { if (uid === over.broken) throw new Error('quota'); return over.profile === undefined ? { settings: {} } : over.profile; },
     vehicles: async () => over.vehicles ?? [{ id: 'v1', nickname: 'המשפחתית', archived: false }],
@@ -26,12 +28,56 @@ function fakeStore(over: { plans?: RawDoc[]; vehicles?: RawDoc[]; profile?: Reco
 }
 const sender = (results: Record<string, SendResult> | ((device: string, message: PushMessage) => SendResult) = {}) => {
   const calls: { device: string; message: PushMessage }[] = [];
-  return { calls, send: async (device: PushSubscriptionRow, message: PushMessage) => { calls.push({ device: device.id, message });
+  return { calls, send: async (device: RegisteredPushDevice, message: PushMessage) => { calls.push({ device: device.id, message });
     return typeof results === 'function' ? results(device.id, message) : results[device.id] ?? 'sent'; } };
 };
 const at = { today: '2026-11-11', now: 1 };
 
 describe('runPush', () => {
+  it('delivers the closed month once per eligible vehicle through the Android summary channel', async () => {
+    const { store, sent } = fakeStore({ vehicles: [{ id: 'first', nickname: 'private-name' }, { id: 'empty' }, { id: 'archived', archived: true }],
+      profile: { settings: { reminderNotifications: false, priceNotifications: false } } });
+    const [web] = await store.subscriptions();
+    store.subscriptions = vi.fn(async () => [web, { uid: 'alice', id: 'phone', token: 'fixture', transport: 'fcm' as const }]);
+    store.monthlyActivity = vi.fn(async (_uid, car, month) => car === 'first' && month === '2026-11');
+    const options = { today: '2026-12-01', now: 1, monthly: true };
+    const s = sender();
+    expect((await runPush(store, s.send, { ...options, today: '2026-12-08' })).devices).toBe(0);
+    expect(store.subscriptions).not.toHaveBeenCalled();
+    expect(await runPush(store, s.send, { ...options, dryRun: true })).toMatchObject({ devices: 1, messages: 1 });
+    expect(sent.size).toBe(0);
+    await runPush(store, s.send, options);
+    await runPush(store, s.send, { ...options, today: '2026-12-06' });
+    expect(s.calls).toHaveLength(1);
+    const [{ device, message }] = s.calls;
+    expect(device).toBe('phone');
+    expect(nativePushPayload('alice', message)).toMatchObject({ category: 'summary', title: 'כמה עלה לך הרכב בנובמבר?',
+      route: '/open?vehicle=first&to=%2Fstats%3Ftab%3Dspend%26month%3D2026-11' });
+    expect(message.title + message.body).not.toMatch(/private-name|₪/);
+    expect([...sent.values()]).toEqual(['first:month:2026-11']);
+  });
+  it('sends a price once per account with a petrol car, independently of reminders', async () => {
+    const priceNotice = { effectiveFrom: 2000, pricePerLiter: 7.61, retrievedAt: 1, sourceUrl: '', publishedOn: null, via: 'direct' as const,
+      change: { effectiveFrom: 2000, price: 7.61, previousPrice: 7.85, delta: -.24, sourceUrl: null } };
+    const options = { ...at, priceNotice };
+    const vehicles = [{ id: 'v1', fuelType: '95' }, { id: 'v2', fuelType: '95' }];
+    const { store, reads } = fakeStore({ vehicles, profile: { settings: { reminderNotifications: false } } });
+    const s = sender();
+    await runPush(store, s.send, options);
+    await runPush(store, s.send, options);
+    expect(s.calls).toHaveLength(1);
+    const message = s.calls[0].message;
+    expect(message.category).toBe('price');
+    expect(message.title).toContain('יוזל');
+    expect(webPushPayload(message)).toMatchObject({ title: message.title, body: message.body, categoryTitle: 'מחירי דלק' });
+    expect(nativePushPayload('alice', message)).toMatchObject({
+      category: 'price', title: message.title, body: message.body, priceTitle: message.title, priceBody: message.body,
+    });
+    expect(reads).toEqual([]);
+    for (const other of [fakeStore({ vehicles, profile: { settings: { priceNotifications: false } } }), fakeStore({ vehicles: [{ id: 'ev', fuelType: 'electric' }] })])
+      expect((await runPush(other.store, s.send, options)).messages).toBe(0);
+    expect((await runPush(fakeStore({ vehicles }).store, s.send, { ...options, now: 2000 })).messages).toBe(0);
+  });
   it('sends a due reminder once to every device, then never again', async () => {
     const { store, sent } = fakeStore({ devices: ['d1', 'd2'] }), s = sender();
     expect(await runPush(store, s.send, at)).toMatchObject({ users: 1, devices: 2, messages: 2, occurrences: 1 });
@@ -46,7 +92,7 @@ describe('runPush', () => {
     const { store, sent } = fakeStore({ plans: ['a', 'b', 'c', 'd'].map(id => plan(id, '2026-11-12')) }), s = sender();
     await runPush(store, s.send, at);
     expect(s.calls).toHaveLength(1);
-    expect(s.calls[0].message).toMatchObject({ title: '4 התראות חדשות', url: '/open?vehicle=v1&to=%2Fnotifications', tag: 'digest:v1' });
+    expect(s.calls[0].message).toMatchObject({ category: 'summary', title: '4 התראות חדשות', url: '/open?vehicle=v1&to=%2Fnotifications', tag: 'digest:v1' });
     expect(sent.size).toBe(4);
   });
   it('with two cars, each summary names its car and opens its list; a car with one item gets it on its own', async () => {
@@ -177,9 +223,38 @@ describe('runPush', () => {
     await runPush(fakeStore({ plans: [byKm], fillups: [{ id: 'f', date: Date.UTC(2026, 9, 1, 10), odometer: 170_000 }], observations }).store, s.send, at);
     expect(s.calls.map(c => c.message.title)).toEqual(['טיפול km']);
   });
+  it('preserves the actual category on web and installed Android versions while keeping private FCM data off the lock screen', async () => {
+    const docs = { test: { due: '2026-11-15' }, mandatory: { due: '2026-11-15' }, coverage: { type: 'third', due: '2026-11-15' } };
+    const s = sender();
+    await runPush(fakeStore({ vehicles: [{ id: 'v1', docs }], plans: [] }).store, s.send, at);
+    await runPush(fakeStore({ plans: [plan('private-name', '2026-11-12')] }).store, s.send, at);
+    expect(s.calls.map(c => c.message.category)).toEqual(['inspection', 'mandatory', 'coverage', 'maintenance']);
+    for (const { message } of s.calls) {
+      const web = webPushPayload(message);
+      const native = nativePushPayload('alice', message);
+      expect([web.category, native.category]).toEqual([message.category, message.category]);
+      expect(native.title).toBe(web.categoryTitle);
+      expect(native.priceTitle).toBe(native.title);
+      expect(native.body).toBe(native.priceBody);
+      expect(native.body).not.toContain('יש תזכורת חדשה');
+      expect(native.title).not.toContain('private-name');
+    }
+  });
   it('names the car when the account has several', async () => {
     const { store } = fakeStore({ vehicles: [{ id: 'v1', nickname: 'המשפחתית' }, { id: 'v2', nickname: 'השנייה' }] }), s = sender();
     await runPush(store, s.send, at);
     expect(s.calls[0].message.body).toBe('המשפחתית · הטיפול מתקרב');
   });
+});
+
+it('routes a native FCM device through the sender and cleans up expired registration', async () => {
+  const uid = 'alice';
+  const { store } = fakeStore();
+  store.subscriptions = async () => [{ uid, id: 'android-install', transport: 'fcm', token: 'test-android-token' }];
+  const remove = vi.fn().mockResolvedValue(undefined);
+  store.removeSubscription = remove;
+  const tx = sender(() => 'gone');
+  await expect(runPush(store, tx.send, at)).resolves.toMatchObject({ devices: 1, removed: 1 });
+  expect(tx.calls[0]?.device).toBe('android-install');
+  expect(remove).toHaveBeenCalledWith(uid, 'android-install', 'fcm');
 });

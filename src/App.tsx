@@ -7,13 +7,17 @@ import { usePublishSummary } from "./hooks/usePublishSummary";
 import { RouteScroll } from "./components/RouteScroll";
 import { AndroidBackNavigation } from "./components/AndroidBackNavigation";
 import { isAccountDeletionEntry } from "./lib/accountDeletion";
-import { lazy, Suspense, useState } from "react";
+import { useFirstVehicleSkipped } from "./lib/firstVehicleSkip";
+import { lazy, Suspense, useState, useSyncExternalStore } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { useData } from "./context/DataContext";
+import { PushNotificationsInvite } from "./components/PushNotificationsSection";
 import { Toaster } from "./components/Toaster";
 import { TabBar } from "./components/TabBar";
 import { UpdatePrompt } from "./components/UpdatePrompt";
+import { nativeBuild } from "./lib/native/platform";
+import { isDesktopConsole, subscribeDesktopConsole } from "./lib/ownerConsole";
 import { Skeleton } from "./components/Card";
 import OpenNotification from "./screens/OpenNotification";
 import { Splash } from "./screens/Splash";
@@ -21,6 +25,7 @@ import { Onboarding } from "./screens/Onboarding";
 import { SignIn } from "./screens/SignIn";
 const VehicleWizard = lazy(() => import("./screens/VehicleWizard").then((m) => ({ default: m.VehicleWizard })));
 import { Home } from "./screens/Home";
+import { DemoBanner } from "./components/DemoMode";
 import { FillupForm } from "./screens/FillupForm";
 import { History } from "./screens/History";
 const Maintenance = lazy(() => import("./screens/Maintenance").then(m => ({ default: m.Maintenance })));
@@ -41,10 +46,12 @@ const Statistics = lazy(() =>
 // Admin is a rarely used, read-heavy screen — no reason to ship it to
 // everyone's first paint.
 const Admin = lazy(() => import("./screens/Admin").then((m) => ({ default: m.Admin })));
+const OwnerConsole = lazy(() => import("./screens/OwnerConsole").then(m => ({ default: m.OwnerConsole })));
+const NativeShell = lazy(() => import("./components/NativeShell"));
 
 const ONBOARDING_KEY = "tm.onboarded";
 const ALWAYS_REACHABLE = ["/vehicles/new", "/admin", "/legal", "/account", "/settings", "/feedback", "/notifications"];
-const needsFirstVehicle = (pathname: string, vehicleCount: number) => vehicleCount === 0
+const needsFirstVehicle = (pathname: string, vehicleCount: number, skipped = false) => vehicleCount === 0 && !skipped
   && !ALWAYS_REACHABLE.some(path => pathname === path || pathname.startsWith(`${path}/`));
 
 /** Entry screens can replace a route; keep the one atmosphere on that screen. */
@@ -52,8 +59,9 @@ function AppAtmosphere() {
   const { pathname } = useLocation();
   const { user, loading, signingOut } = useAuth();
   const { ready, vehicles, accountDeletionPending } = useData();
+  const skipped = useFirstVehicleSkipped(user?.uid);
   const route = pathname.startsWith("/legal") ? pathname : !user ? "/"
-    : !loading && !signingOut && ready && !accountDeletionPending && needsFirstVehicle(pathname, vehicles.length)
+    : !loading && !signingOut && ready && !accountDeletionPending && needsFirstVehicle(pathname, vehicles.length, skipped)
       ? "/vehicles/new" : pathname;
   return <Atmosphere route={route} />;
 }
@@ -64,11 +72,12 @@ export default function App() {
       <AppAtmosphere />
       <AndroidBackNavigation />
       {import.meta.env.VITE_LOCAL_CARE === "1" ? <div className="mx-auto max-w-[430px] bg-warning-soft px-3 py-1.5 text-center text-xs text-warning-ink">תצוגה מקומית · נתוני הדגמה</div> : null}
+      {import.meta.env.MODE === 'native-qa' ? <div className="pt-safe bg-warning-soft text-center text-xs text-warning-ink">סביבת בדיקה</div> : null}
       <RouteScroll />
       <Suspense fallback={<Splash />}><Shell /></Suspense>
       {/* Mounted unconditionally: this is what registers the service worker,
           so the app is installable and offline-capable before sign-in too. */}
-      <UpdatePrompt />
+      {nativeBuild ? <Suspense fallback={null}><NativeShell /></Suspense> : <UpdatePrompt />}
       <VehicleRecordEditor />
       <Toaster />
     </>
@@ -78,7 +87,10 @@ export default function App() {
 function Shell() {
   const { user, loading, signingOut } = useAuth();
   const { ready, activeVehicles, vehicles, accountDeletionPending } = useData();
+  const firstVehicleSkipped = useFirstVehicleSkipped(user?.uid);
   const location = useLocation();
+  const desktopConsole = useSyncExternalStore(subscribeDesktopConsole, isDesktopConsole) &&
+    location.pathname.replace(/\/+$/, "") === "/admin";
   const stats = useStats();
   usePublishSummary(stats);
 
@@ -105,6 +117,11 @@ function Shell() {
 
   if (loading || signingOut) return <Splash />;
 
+  if (desktopConsole) {
+    if (accountDeletionPending) return <Navigate to="/account" replace />;
+    return <OwnerConsole key={user?.uid ?? 'signed-out'} />;
+  }
+
   if (!user) {
     if (!onboarded && !isAccountDeletionEntry(location)) {
       return (
@@ -128,14 +145,15 @@ function Shell() {
 
   // A signed-in user with no vehicle at all goes straight to the wizard —
   // except on routes that are meaningful without one (admin, legal, account),
-  // which must stay reachable.
-  if (needsFirstVehicle(location.pathname, vehicles.length)) return <VehicleWizard key={user.uid} firstRun />;
+  // which must stay reachable, or after "דלג לעכשיו" (someone without a car).
+  if (needsFirstVehicle(location.pathname, vehicles.length, firstVehicleSkipped)) return <VehicleWizard key={user.uid} firstRun />;
 
   // Only the four primary destinations keep tabs. Pushed screens have a back control.
   const showTabBar = ["/", "/history", "/stats", "/vehicle"].includes(location.pathname.replace(/\/+$/, "") || "/");
 
   return (
     <div className="app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col">
+      <DemoBanner />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/vehicle" element={<Maintenance />} />
@@ -176,6 +194,9 @@ function Shell() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 
+      {location.pathname === "/" && import.meta.env.PROD && import.meta.env.VITE_USE_EMULATORS !== '1' &&
+        import.meta.env.MODE !== 'unified-preview' && !accountDeletionPending
+        ? <PushNotificationsInvite key={user.uid} uid={user.uid} /> : null}
       {showTabBar ? <TabBar canAddFillup={activeVehicles.length > 0} /> : null}
     </div>
   );

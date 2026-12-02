@@ -1,3 +1,4 @@
+import { monthlyRecap, previousCalendarMonth } from './monthlyRecap';
 import { describe, expect, it } from "vitest";
 import { consumptionComparison } from "../consumptionPresentation";
 import { EMPTY_CARE, type MaintenancePlan } from "../maintenance/model";
@@ -30,6 +31,18 @@ const input = (patch: Partial<SpotlightInput> = {}): SpotlightInput => ({
 });
 
 describe("Home presentation preserves source meaning", () => {
+  it("opens the previous calendar month and totals only its ownership activity, including credits", () => {
+    expect(previousCalendarMonth("2027-01-04")).toBe("2026-12");
+    const row = { ...ledger()[0], day: "2026-11-20", kind: "expense" as const, amountAgorot: 56000 };
+    const rows = [row, { ...row, amountAgorot: -6000 }, { ...row, excluded: true }, ...ledger()];
+    const recap = monthlyRecap(rows, "2026-11", false);
+    expect(recap).toMatchObject({ title: "כמה עלה לך הרכב בנובמבר?", to: "/stats?tab=spend&month=2026-11" });
+    expect(recap?.body).toContain("500 ₪ נטו");
+    expect(recap?.insight).toContain("הוצאות אחרות, 560 ₪");
+    expect(monthlyRecap([{ ...row, excluded: true }], "2026-11", false)).toBeNull();
+    expect(monthlyRecap([{ ...row, amountAgorot: null }], "2026-11", false)?.body).not.toMatch(/₪/);
+  });
+
   it("finds missing segment costs by canonical contributors, excluding the opening tank", () => {
     const source = [{ ...fill("base", 10, 100000), totalCostUnknown: true }, fill("partial", 9, 100100, 20, false), fill("end", 11, 100600)];
     const stats = computeStats(source, vehicle);
@@ -109,8 +122,8 @@ describe("Home spotlight priorities and private dismissals", () => {
       mileage: { id: "d", source: "fillups", at: now, day: "2026-11-03", odometer: 101500, ambiguous: false },
     }));
     expect(candidates.map(item => item.id.split(":")[0])).toEqual(["writes-attention", "reminder", "best", "price", "month"]);
-    expect(visibleSpotlight(candidates, new Set())).toHaveLength(4);
-    const dismissed = new Set(candidates.slice(0, 3).map(item => item.id));
+    expect(visibleSpotlight(candidates, new Set()).map(item => item.id.split(":")[0])).toEqual(["writes-attention", "reminder", "price", "month"]);
+    const dismissed = new Set(candidates.filter(item => item.id.startsWith("reminder:") || item.id.startsWith("best:")).map(item => item.id));
     expect(visibleSpotlight(candidates, dismissed).map(item => item.id.split(":")[0])).toEqual(["writes-attention", "price", "month"]);
     expect(candidates[0].title).not.toContain("נדחתה");
   });
@@ -150,7 +163,7 @@ describe("Home spotlight priorities and private dismissals", () => {
     expect(deriveSpotlight(input({ historyComplete: false })).some(item => item.id.startsWith("month:"))).toBe(false);
     expect(deriveSpotlight(input({ now: +new Date("2026-11-08T12:00:00"), today: "2026-11-08" })).some(item => item.id.startsWith("month:"))).toBe(false);
     const rows = ledger().map(row => row.id === "c" ? { ...row, amountAgorot: null } : row);
-    expect(deriveSpotlight(input({ ledger: rows })).find(item => item.id.startsWith("month:"))?.body).toContain("סכום הדלק חלקי");
+    expect(deriveSpotlight(input({ ledger: rows })).find(item => item.id.startsWith("month:"))?.body).toContain("הסיכום עדיין חלקי");
   });
 
   it("handles malformed storage and unknown outbox state without a fake count", () => {
