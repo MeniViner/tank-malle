@@ -25,3 +25,7 @@
 ## Admin visibility
 
 When adding a user-facing capability, update the relevant owner console view so the owner can see its usage and outcomes. Reuse the existing metrics and distinguish reader and display type for scanner changes.
+
+## Release versions
+
+For Tank Malle releases, check the version already served and advance only its final numeric component (for example, 1.11.12 to 1.11.13). Keep the Android Play versionCode independently increasing when a new store binary is needed.
