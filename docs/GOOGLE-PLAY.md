@@ -55,3 +55,18 @@ adb -s emulator-5560 shell am instrument -w -r com.meniviner.tankmalle.test/com.
 הצלחה מדווחת כ־`Release native bridge passed` עם `INSTRUMENTATION_CODE: -1`; כשל מחזיר `FAILED` וקוד `0`. הבדיקה אינה מכסה צילום פיזי, כניסת Google עם חתימת Play או קבלה סופית ב־Play Console.
 
 ב־Windows אפשר לערוך את הקוד ולהריץ `npm ci` ו־`npm test`. לבדיקה על Samsung שמריץ התקנה ישירה חתומה של 1.10.0, משתמשים ב־APK החתום של אותה בנייה עם `adb install -r <path-to-apk>` ובודקים שהמידע נשמר ופעולת ״חזור״ תקינה. אם החתימה אינה תואמת, עוצרים ומשאירים את האפליקציה הקיימת מותקנת. ה־AAB משמש להעלאה ל־Play Console ולבדיקה במסלול בדיקות.
+
+## אימות AAB חתום לפני העלאה
+
+בדקו את הקובץ המיועד להעלאה באמצעות JDK 21 ו־bundletool. הבדיקה מאמתת את חתימות הקבצים בחבילה מול טביעת SHA-256 של תעודת ההעלאה, את זהות היישום, הגרסה, ה־SDK, ההרשאות, התאמת נכסי הווב ויישור ספריות 64 ביט לדפים של 16KB. טביעת תעודת ההעלאה מופיעה ב־Play Console ועשויה להיות שונה מטביעת תעודת חתימת האפליקציה.
+
+```bash
+python3 scripts/verify-play-aab.py "$AAB" \
+  --bundletool "$BUNDLETOOL_JAR" \
+  --version "$RELEASE_VERSION" \
+  --version-code-after "$PREVIOUS_VERSION_CODE" \
+  --commit "$NATIVE_RELEASE_COMMIT" \
+  --upload-cert-sha256 "$PLAY_UPLOAD_CERT_SHA256"
+```
+
+`PREVIOUS_VERSION_CODE` הוא מספר הבנייה הגבוה שכבר הופץ או הועלה ל־Play. אחרי האימות בדקו במסלול הבדיקה גם שדרוג מהתקנה קודמת ופתיחה חוזרת. [bundletool](https://developer.android.com/tools/bundletool)
