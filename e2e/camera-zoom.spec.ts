@@ -47,11 +47,16 @@ test('camera zoom crops the scanned pixels with the preview and closes its strea
   expect((await slider.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expect.poll(() => page.evaluate(() => (window as any).__zoomPixels.some((rgb: number[]) => rgb[0] > 240 && rgb[2] < 15))).toBe(true);
   expect(await dialog.locator('.tm-sheet-body').evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
+  await dialog.getByRole('button', { name: 'הגדלה פי 2' }).click();
+  await expect(slider).toHaveValue('2');
+  await expect(dialog.getByRole('button', { name: 'הגדלה פי 2' })).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: 'הגדלה פי 1' }).click();
+  await expect(slider).toHaveValue('1');
   await slider.focus();
   await page.keyboard.press('Home');
   for (let step = 0; step < 10; step++) await page.keyboard.press('ArrowRight');
   await expect(slider).toHaveValue('2');
-  await expect(dialog.locator('video')).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
+  await expect(dialog.locator('.scan-camera-frame')).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
   await expect.poll(() => page.evaluate(() => (window as any).__zoomPixels.some((rgb: number[]) => rgb[0] < 15 && rgb[2] > 240))).toBe(true);
   await slider.focus();
   await page.keyboard.press('ArrowLeft');
