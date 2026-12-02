@@ -177,9 +177,9 @@ function GeminiReport({ rows, truncated }: { rows: ScanSampleRow[]; truncated: b
       </tr>)}</tbody></table></section>
     {filter && <section className="oc-panel"><header><h2>{filter.label}</h2></header><table className="oc-table">
       <caption>עד 30 הניסיונות האחרונים בבחירה</caption>
-      <thead><tr><th scope="col">תאריך</th><th scope="col">צג</th><th scope="col">מקור</th><th scope="col">תוצאה</th></tr></thead>
+      <thead><tr><th scope="col">תאריך</th><th scope="col">צג</th><th scope="col">מקור</th><th scope="col">גרסת מנוע</th><th scope="col">תוצאה</th></tr></thead>
       <tbody>{filter.matches.slice(0, 30).map(row => <tr key={row.id}><td>{dayMonthShort(row.createdAt)}</td>
-        <td>{KIND[row.kind]}</td><td>{SOURCE[row.source]}</td><td>{row.outcome === 'read' ? 'הוצגה קריאה' : 'לא הוצגה קריאה'}</td></tr>)}</tbody>
+        <td>{KIND[row.kind]}</td><td>{SOURCE[row.source]}</td><td>{row.engine || '—'}</td><td>{row.outcome === 'read' ? 'הוצגה קריאה' : 'לא הוצגה קריאה'}</td></tr>)}</tbody>
     </table></section>}
   </>;
 }
