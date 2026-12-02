@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button } from '../Button';
+import { CloseIcon } from '../icons';
 import { cameraFrameCrop, createCameraZoom } from './cameraZoom';
 import type { CameraZoomState } from './cameraZoom';
 import './LiveCamera.css';
@@ -59,8 +59,8 @@ export function LiveCamera({ onFrame,onClose }: { onFrame:(image:ImageData,isAct
   },[]);
   const digital=zoom?.mode==='digital'?zoom.value:1;
   const factor=(value:number)=>Number(value.toFixed(2)).toString();
-  return <div className="scan-camera">
-    <div className="scan-camera-preview" style={{aspectRatio:aspect,maxWidth:`calc(44dvh * ${aspect})`}}>
+  return <div className="scan-camera" data-state={state}>
+    <div className="scan-camera-preview" style={{aspectRatio:aspect,maxWidth:`calc(var(--scan-preview-height) * ${aspect})`}}>
       <video ref={video} playsInline muted autoPlay aria-label="תצוגת מצלמה" style={{transform:`scale(${digital})`}} onResize={event=>{const input=event.currentTarget;if(input.videoWidth&&input.videoHeight)setAspect(input.videoWidth/input.videoHeight);}}/>
     </div>
     {state==='ready'&&zoom?<div className="scan-camera-zoom">
@@ -72,7 +72,7 @@ export function LiveCamera({ onFrame,onClose }: { onFrame:(image:ImageData,isAct
       </div>
       <output htmlFor={zoomId} dir="ltr" aria-live="off">{factor(zoom.value)}×</output>
     </div>:null}
-    <div className="scan-camera-caption"><span className={state==='ready'?'scan-live-dot':''} aria-hidden="true"/><p role="status">{{opening:'פותחים מצלמה…',ready:'מחפשים את הספרות… הזיהוי אוטומטי',paused:'המצלמה נעצרה ברקע. סגרו ופתחו אותה כדי להמשיך.',error:'המצלמה לא זמינה. אפשר לבחור תמונה או להמשיך ידנית.'}[state]}</p></div>
-    <Button size="sm" variant="ghost" onClick={onClose}>סגירת מצלמה</Button>
+    <div className="scan-camera-caption"><span className={state==='ready'?'scan-live-dot':''} aria-hidden="true"/><p role="status">{{opening:'פותחים מצלמה…',ready:'סורק…',paused:'המצלמה נעצרה ברקע.',error:'המצלמה לא זמינה.'}[state]}</p></div>
+    <button type="button" className="scan-camera-close" aria-label="סגירת מצלמה" onClick={onClose}><CloseIcon size={16}/></button>
   </div>;
 }
