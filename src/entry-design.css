@@ -17,7 +17,7 @@
 .entry-consent-copy { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; font-size: 14px; line-height: 1.4; }
 .entry-consent-copy label, .entry-consent-copy a { display: inline-flex; align-items: center; min-height: 44px; }
 .entry-consent-copy label { cursor: pointer; color: var(--ink-2); }
-.entry-consent-copy a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.entry-consent-copy a { min-inline-size: 44px; justify-content: center; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .entry-consent-choice { display: block; line-height: 1.5; }
 .entry-consent-choice label { display: inline; }
 .entry-consent-choice a, .entry-consent-without { vertical-align: middle; }
