@@ -6,7 +6,7 @@ import { NumericText } from "../components/Fmt";
 import { CheckIcon, GoogleMark, TabPumpIcon } from "../components/icons";
 import "../entry-design.css";
 
-import { measurementAvailable, measurementEnabled, setMeasurement, subscribeMeasurement, trackUsage } from "../lib/monitoring/usage";
+import { measurementEnabled, subscribeMeasurement, trackUsage } from "../lib/monitoring/usage";
 
 export function SignIn() {
   const { signIn, signInEmail, signingIn, error } = useAuth();
@@ -72,10 +72,6 @@ export function SignIn() {
           <Link to="/legal/privacy">ולמדיניות הפרטיות</Link>
         </div>
       </div>
-      {measurementAvailable && <label className="entry-consent-copy">
-        <input type="checkbox" checked={measuring} onChange={e => setMeasurement(e.currentTarget.checked)} />
-        שיתוף נתוני שימוש וביצועים עם Google מהמכשיר הזה (רשות)
-      </label>}
       {invalidConsent ? <p id={consentId + "-error"} data-testid="signin-consent-error" className="entry-error" role="alert">
         צריך לסמן את התיבה כדי להמשיך
       </p> : null}

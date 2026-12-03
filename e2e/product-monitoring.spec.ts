@@ -39,15 +39,38 @@ test('the optional usage report follows one new fill-up from opening to local ha
   await page.goto('/account');
   await toggle.click();
   await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
+  await page.goto('/legal/terms');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
 });
 
-test('opt-in sign-in through first vehicle and offline first action', async ({ page, context }) => {
+test('a new driver can sign in with one checkbox and measurement stays off', async ({ page }) => {
+  await resetEmulators();
+  await isolateCollectors(page);
+  await page.goto('/');
+  await page.getByTestId('onboarding-skip').click();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  await page.getByTestId('signin-consent').check();
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('signin-google').click()]);
+  await completeGooglePopup(popup, ALICE);
+  await expect(page.getByTestId('vehicle-wizard')).toBeVisible();
+  await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
+  await page.goto('/account');
+  await expect(page.getByRole('switch', { name: 'שיתוף נתוני שימוש מהמכשיר הזה' })).toHaveAttribute('aria-checked', 'false');
+});
+
+test('measurement enabled in the terms follows sign-in through the first offline action', async ({ page, context }) => {
   await resetEmulators();
   await isolateCollectors(page);
   await page.goto('/');
   await page.getByTestId('onboarding-skip').click();
   await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
-  await page.getByRole('checkbox', { name: /שיתוף נתוני שימוש/ }).check();
+  await page.getByRole('link', { name: 'לתנאי השימוש' }).click();
+  const toggle = page.getByRole('switch', { name: 'שיתוף נתוני שימוש מהמכשיר הזה' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
+  await toggle.click();
+  await page.getByRole('button', { name: 'סגירה', exact: true }).click();
+  await expect(page.getByTestId('signin-consent')).not.toBeChecked();
   await page.getByTestId('signin-consent').check();
   const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('signin-google').click()]);
   await completeGooglePopup(popup, ALICE);
