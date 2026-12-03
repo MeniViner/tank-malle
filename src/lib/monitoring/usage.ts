@@ -11,8 +11,17 @@ const key = 'tm.measurement.enabled.v1';
 export const measurementAvailable = import.meta.env.PROD && import.meta.env.VITE_FIREBASE_PROJECT_ID === 'tank-malle'
   && import.meta.env.VITE_USE_EMULATORS !== '1' && (!nativeBuild || import.meta.env.VITE_NATIVE_METRICS === '1');
 
+/** A missing preference is different from a driver who has already declined. */
+export function measurementPreference(): boolean | null {
+  if (!measurementAvailable) return false;
+  try {
+    const saved = localStorage.getItem(key);
+    return saved === null ? null : saved === '1';
+  } catch { return false; }
+}
+
 export function measurementEnabled() {
-  try { return measurementAvailable && localStorage.getItem(key) === '1'; } catch { return false; }
+  return measurementPreference() === true;
 }
 
 let frame: HTMLIFrameElement | undefined;
