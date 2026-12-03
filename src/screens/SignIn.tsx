@@ -6,7 +6,10 @@ import { NumericText } from "../components/Fmt";
 import { CheckIcon, GoogleMark, TabPumpIcon } from "../components/icons";
 import "../entry-design.css";
 
-import { measurementAvailable, measurementEnabled, setMeasurement, subscribeMeasurement, trackUsage } from "../lib/monitoring/usage";
+import { measurementPreference, setMeasurement, subscribeMeasurement, trackUsage } from "../lib/monitoring/usage";
+
+const termsLabel = "קראתי ואני מסכים/ה לתקנון ולמדיניות הפרטיות";
+const sharingLabel = "ולשיתוף נתוני שימוש וביצועים עם Google לשיפור האפליקציה";
 
 export function SignIn() {
   const { signIn, signInEmail, signingIn, error } = useAuth();
@@ -22,12 +25,25 @@ export function SignIn() {
   const consentId = useId();
   const invalidConsent = attempted && !consent;
 
-  const measuring = useSyncExternalStore(subscribeMeasurement, measurementEnabled, () => false);
+  const preference = useSyncExternalStore(subscribeMeasurement, measurementPreference, () => false);
+  const [firstChoiceOnThisVisit] = useState(preference === null);
+  const offerMeasurement = firstChoiceOnThisVisit && preference !== false;
+  const measuring = preference === true;
   const viewReported = useRef(false);
   useEffect(() => {
     if (measuring && !viewReported.current) trackUsage('signin_viewed');
     viewReported.current = measuring;
   }, [measuring]);
+
+  function acceptTerms(accepted: boolean, shareUsage = accepted) {
+    if (offerMeasurement) {
+      // Another tab may have saved an opt-out since this form was rendered.
+      const saved = measurementPreference();
+      if (saved !== false && saved !== shareUsage) setMeasurement(shareUsage);
+    }
+    setConsent(accepted);
+    setShake(false);
+  }
 
   function submit(withEmail = false) {
     if (submitting.current || signingIn) return;
@@ -61,21 +77,22 @@ export function SignIn() {
         <label className="entry-consent-control" htmlFor={consentId}>
           <input ref={checkbox} id={consentId} type="checkbox" data-testid="signin-consent"
             checked={consent} disabled={signingIn} aria-invalid={invalidConsent || undefined}
-            aria-label="קראתי ואני מסכים/ה לתנאי השימוש ולמדיניות הפרטיות"
+            aria-label={offerMeasurement ? `${termsLabel} ${sharingLabel}` : termsLabel}
             aria-describedby={invalidConsent ? consentId + "-error" : undefined}
-            onChange={event => { setConsent(event.currentTarget.checked); setShake(false); }}/>
+            onChange={event => acceptTerms(event.currentTarget.checked)}/>
           <span aria-hidden="true"><CheckIcon size={19}/></span>
         </label>
-        <div className="entry-consent-copy">
-          <label htmlFor={consentId}>קראתי ואני מסכים/ה</label>
-          <Link to="/legal/terms">לתנאי השימוש</Link>
+        <div className={"entry-consent-copy" + (offerMeasurement ? " entry-consent-choice" : "")}>
+          <label htmlFor={consentId}>קראתי ואני מסכים/ה</label>{" "}
+          <Link to="/legal/terms">לתקנון</Link>{" "}
           <Link to="/legal/privacy">ולמדיניות הפרטיות</Link>
+          {offerMeasurement && <>{" "}
+            <label htmlFor={consentId}>{sharingLabel}.</label>{" "}
+            <button type="button" className="entry-consent-without" disabled={signingIn}
+              onClick={() => { acceptTerms(true, false); checkbox.current?.focus(); }}>אישור ללא מדידה</button>
+          </>}
         </div>
       </div>
-      {measurementAvailable && <label className="entry-consent-copy">
-        <input type="checkbox" checked={measuring} onChange={e => setMeasurement(e.currentTarget.checked)} />
-        שיתוף נתוני שימוש וביצועים עם Google מהמכשיר הזה (רשות)
-      </label>}
       {invalidConsent ? <p id={consentId + "-error"} data-testid="signin-consent-error" className="entry-error" role="alert">
         צריך לסמן את התיבה כדי להמשיך
       </p> : null}

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fillupFixture, typeFillup } from './helpers/design-v2-fillup';
 
-import { ALICE, completeGooglePopup, uidOf } from './helpers/app';
+import { ALICE, completeGooglePopup, signOut, uidOf } from './helpers/app';
 import { listDocuments, resetEmulators } from './helpers/emulator';
 
 async function isolateCollectors(page: Page) {
@@ -27,8 +27,7 @@ test('the optional usage report follows one new fill-up from opening to local ha
   await fillupFixture(page, { history: 'none' });
   await page.goto('/account');
   const toggle = page.getByRole('switch', { name: 'שיתוף נתוני שימוש מהמכשיר הזה' });
-  await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await page.goto('/');
   await page.getByTestId('refuel-fab').click();
   await typeFillup(page, { odometer: 100000, liters: 20, price: 7, end: 'full' });
@@ -39,16 +38,69 @@ test('the optional usage report follows one new fill-up from opening to local ha
   await page.goto('/account');
   await toggle.click();
   await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
+  await page.goto('/legal/terms');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
 });
 
-test('opt-in sign-in through first vehicle and offline first action', async ({ page, context }) => {
+test('accepting without measurement works immediately and a later sign-in respects the opt-out', async ({ page }) => {
+  await resetEmulators();
+  await isolateCollectors(page);
+  const collectorRequests: string[] = [];
+  page.on('request', request => {
+    if (/usage-metrics\.html|googletagmanager\.com|google-analytics\.com/.test(request.url())) collectorRequests.push(request.url());
+  });
+  await page.goto('/');
+  await page.getByTestId('onboarding-skip').click();
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
+  await page.getByRole('button', { name: 'אישור ללא מדידה' }).click();
+  await expect(page.getByTestId('signin-consent')).toBeChecked();
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('signin-google').click()]);
+  await completeGooglePopup(popup, ALICE);
+  await expect(page.getByTestId('vehicle-wizard')).toBeVisible();
+  await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
+  await page.goto('/account');
+  await expect(page.getByRole('switch', { name: 'שיתוף נתוני שימוש מהמכשיר הזה' })).toHaveAttribute('aria-checked', 'false');
+  await signOut(page);
+  await page.getByTestId('signin-consent').check();
+  await expect(page.getByTestId('signin-consent')).not.toHaveAccessibleName(/Google/);
+  expect(await page.evaluate(() => localStorage.getItem('tm.measurement.enabled.v1'))).toBe('0');
+  expect(collectorRequests).toEqual([]);
+});
+
+test('withdrawing the first acceptance also protects an already open sign-in tab', async ({ page, context }) => {
+  await isolateCollectors(page);
+  await page.goto('/');
+  await page.getByTestId('onboarding-skip').click();
+  const other = await context.newPage();
+  await isolateCollectors(other);
+  await other.goto('/');
+  const otherConsent = other.getByTestId('signin-consent');
+  await expect(otherConsent).toHaveAccessibleName(/שיתוף נתוני שימוש/);
+  const consent = page.getByTestId('signin-consent');
+  await consent.check();
+  await expect.poll(() => events(other)).toContain('signin_viewed');
+  await consent.uncheck();
+  await expect(otherConsent).not.toHaveAccessibleName(/שיתוף נתוני שימוש/);
+  await otherConsent.check();
+  await expect(other.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
+  expect(await other.evaluate(() => localStorage.getItem('tm.measurement.enabled.v1'))).toBe('0');
+});
+
+test('the first terms checkbox enables measurement through sign-in and the first offline action', async ({ page, context }) => {
   await resetEmulators();
   await isolateCollectors(page);
   await page.goto('/');
   await page.getByTestId('onboarding-skip').click();
   await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
-  await page.getByRole('checkbox', { name: /שיתוף נתוני שימוש/ }).check();
+  await page.getByRole('link', { name: 'לתקנון' }).click();
+  const toggle = page.getByRole('switch', { name: 'שיתוף נתוני שימוש מהמכשיר הזה' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'סגירה', exact: true }).click();
+  await expect(page.getByTestId('signin-consent')).not.toBeChecked();
+  await expect(page.getByTestId('signin-consent')).toHaveAccessibleName(/שיתוף נתוני שימוש וביצועים עם Google/);
   await page.getByTestId('signin-consent').check();
+  await expect.poll(() => events(page)).toContain('signin_viewed');
   const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('signin-google').click()]);
   await completeGooglePopup(popup, ALICE);
   await page.getByTestId('wizard-manual').click();

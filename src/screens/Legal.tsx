@@ -1,9 +1,11 @@
 import { cloudPilot, ownerCloudBuild } from '../lib/scan/cloudPilot';
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ScreenHeader } from "../components/AppHeader";
+import { DeviceMeasurementSetting } from "../components/DeviceMeasurementSetting";
 import { Num } from "../components/Num";
 import { NumericText } from "../components/Fmt";
 import { ACCOUNT_DELETION_ENTRY } from "../lib/accountDeletion";
+import { measurementAvailable } from "../lib/monitoring/usage";
 import "../secondary-design.css";
 import { nativeBuild } from "../lib/native/platform";
 
@@ -16,8 +18,8 @@ import { nativeBuild } from "../lib/native/platform";
  * authoritative. Vague boilerplate would protect nobody.
  */
 
-const LAST_UPDATED = "11 בנובמבר 2026";
-const PRIVACY_LAST_UPDATED = "20 בנובמבר 2026";
+const LAST_UPDATED = "3 בדצמבר 2026";
+const PRIVACY_LAST_UPDATED = "3 בדצמבר 2026";
 const CONTACT = "meniviner@gmail.com";
 
 export function Legal() {
@@ -38,7 +40,7 @@ export function Legal() {
         <article className="tm-secondary-legal flex flex-col gap-7 pb-6"
           aria-label={isDeletion ? title : isPrivacy ? "מדיניות הפרטיות המלאה" : "תנאי השימוש המלאים"}>
           {isDeletion ? <AccountDeletionInfo /> : <>
-            <p className="tm-secondary-legal-meta">עודכן לאחרונה: <NumericText>{isPrivacy ? PRIVACY_LAST_UPDATED : LAST_UPDATED}</NumericText> · גרסה <Num>{isPrivacy ? "1.6" : "1.2"}</Num></p>
+            <p className="tm-secondary-legal-meta">עודכן לאחרונה: <NumericText>{isPrivacy ? PRIVACY_LAST_UPDATED : LAST_UPDATED}</NumericText> · גרסה <Num>{isPrivacy ? "1.7" : "1.3"}</Num></p>
             {isPrivacy ? <PrivacyPolicy /> : <TermsOfService />}
           </>}
 
@@ -122,6 +124,17 @@ function TermsOfService() {
             "אתם אחראים לשמירה על אבטחת חשבון ה-Google שלכם. פעולה שבוצעה מחשבון מחובר תיחשב כפעולה שלכם.",
           ]}
         />
+      </Section>
+
+      <Section title="מדידת שימוש וביצועים">
+        <p>
+          אפשר לשתף עם Google נתונים טכניים כדי לעזור לנו לשפר את האפליקציה. כשהשיתוף פעיל,
+          Google Analytics מקבלת מזהה דפדפן או התקנה ואירועים כמו כניסה, הוספת רכב ושמירת תדלוק.
+          Firebase Performance מודדת בין היתר כמה זמן לוקח לשמור ולסנכרן רשומה.
+          במכשיר חדש, סימון תיבת האישור שכוללת שיתוף עם Google מפעיל את המדידה ושומר את הבחירה.
+          אפשר גם לבחור ״אישור ללא מדידה״ ולהמשיך כרגיל. אפשר לשנות את הבחירה כאן או במסך החשבון.
+        </p>
+        {measurementAvailable && <DeviceMeasurementSetting />}
       </Section>
 
       <Section title="3. הנתונים שלכם שייכים לכם">
@@ -279,7 +292,7 @@ function PrivacyPolicy() {
       </Section>
 
       <Section title="מדידת שימוש וביצועים">
-        <p>אפשר להפעיל בכניסה או במסך החשבון מדידה למכשיר הזה. Google Analytics מקבלת אירועי פתיחה וכניסה, הוספת רכב, פעולה ראשונה, שימוש בטופס תדלוק, שמירה במכשיר ואישור סנכרון מהשרת, לצד מזהה דפדפן או התקנה ונתונים טכניים. באתר הציבורי נשלחים גם מונים מצטברים של מסמכים, בקשות לשירותים ונפח תעבורה שהדפדפן מדווח. המונים כוללים שם מדד וכמות בלבד. Firebase Performance מודדת זמני ביצוע. ביישומי המובייל נאספים גם מדדי הפעלה ותקשורת. אירועי התדלוק נשלחים בשמות קבועים ואינם כוללים סכומים, קילומטראז׳, תחנה או תמונות. אפשר לכבות את המדידה במסך החשבון.</p>
+        <p>הבחירה בשיתוף עם Google נשמרת במכשיר. בכניסה הראשונה אפשר לאשר עם מדידה או בלעדיה. אפשר להפעיל או לכבות את המדידה גם בתנאי השימוש ובמסך החשבון. Google Analytics מקבלת אירועי פתיחה וכניסה, הוספת רכב, פעולה ראשונה, שימוש בטופס תדלוק, שמירה במכשיר ואישור סנכרון מהשרת, לצד מזהה דפדפן או התקנה ונתונים טכניים. באתר הציבורי נשלחים גם מונים מצטברים של מסמכים, בקשות לשירותים ונפח תעבורה שהדפדפן מדווח. המונים כוללים שם מדד וכמות בלבד. Firebase Performance מודדת זמני ביצוע. ביישומי המובייל נאספים גם מדדי הפעלה ותקשורת. אירועי התדלוק נשלחים בשמות קבועים ואינם כוללים סכומים, קילומטראז׳, תחנה או תמונות.</p>
       </Section>
       {nativeBuild && <Section title="דיווחי קריסה">
         <p>בגרסאות המובייל המחוברות ל־Firebase נשלחים ל־Google Crashlytics פרטי קריסה טכניים, גרסת האפליקציה, סוג המכשיר ומזהה התקנה לצורך איתור תקלות.</p>
