@@ -1,0 +1,44 @@
+import { price, dayMonthShort } from '../format';
+import type { Fillup, FuelType } from '../stats';
+import type { TankEstimate } from '../tank';
+import { addLocalDays, localWeekday, startOfLocalDay } from '../tank/calendar';
+import { DEFAULT_TIME_ZONE } from '../tank/config';
+import { expectedKmOnWeekday } from '../tank/mobility';
+import { distanceForDay, prepareTripEvidence, type TripDistance } from '../tank/tripEvidence';
+
+export function carStations(fillups: readonly Fillup[], fuel: FuelType, known: ReadonlyMap<string,boolean>, now: number) {
+  const stations = new Map<string,{id:string;name:string;lat?:number;lng?:number;paid:string}>();
+  for (const fill of [...fillups].sort((a,b)=>b.date-a.date)) {
+    const s = fill.station;
+    if (!s?.name || fill.date > now) continue;
+    const id = s.stationId || '';
+    const located = Number.isFinite(s.lat) && Number.isFinite(s.lng) && Math.abs(s.lat!) <= 90 && Math.abs(s.lng!) <= 180;
+    if (!id && !located) continue;
+    const key = id || [s.name,s.lat,s.lng].join('|');
+    const entry = stations.get(key) ?? {id, name:s.name, ...(located ? {lat:s.lat,lng:s.lng} : {}), paid:''};
+    if (!entry.paid && fill.fuelType === fuel && Number.isFinite(fill.pricePerLiter) &&
+        (fill.pricePerLiter > 0 || (fill.pricePerLiter === 0 && known.get(fill.id)))) {
+      entry.paid = 'שילמת ' + price(fill.pricePerLiter) + ' לליטר · ' + dayMonthShort(fill.date);
+    }
+    stations.set(key, entry);
+  }
+  return [...stations.values()].slice(0,100);
+}
+
+/** Enough to update today's estimate on the host even while the phone WebView is suspended. */
+export function carRange(estimate: TankEstimate, trips: readonly TripDistance[]) {
+  const {current, lastOdometer, consumption} = estimate;
+  if (!estimate.available || current.stale || current.liters === null || !consumption.litersPerKm ||
+      !estimate.capacityLiters || estimate.activeNotes.length || current.gpsWindowStart === undefined) return null;
+  const asOf = current.asOf, zone = DEFAULT_TIME_ZONE;
+  const dayStart = startOfLocalDay(asOf, zone), dayEnd = addLocalDays(dayStart,1,zone);
+  const from = Math.max(dayStart, current.gpsWindowStart);
+  const gpsFrom = lastOdometer?.precision === 'day' && lastOdometer.day
+    ? Math.max(from, addLocalDays(Date.parse(lastOdometer.day + 'T12:00:00Z'),1,zone)) : from;
+  const coverage = current.tripCoverage ?? null;
+  const todayGps = prepareTripEvidence(trips, [], gpsFrom, asOf, zone).observedKm;
+  const dailyKm = expectedKmOnWeekday(estimate.mobility,localWeekday(asOf,zone)) ?? 0;
+  const dayKm = distanceForDay(dailyKm*Math.max(0,asOf-from)/(dayEnd-dayStart),todayGps,coverage);
+  return {asOf, liters:current.liters, rate:consumption.litersPerKm, reserve:estimate.capacityLiters*estimate.reserveLevel,
+    from, gpsFrom, dayStart, dayEnd, dailyKm, dayKm, coverage};
+}

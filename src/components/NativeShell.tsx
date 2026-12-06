@@ -12,6 +12,7 @@ import { planReminders } from '../lib/native/reminderPlan';
 import { clearNativeReminders, reconcileNativeReminders, reminderCleanupPending, reminderOwner, REMINDERS_CHANGED } from '../lib/native/reminders';
 import { TankRemotePush, remotePushConfigured, refreshRemotePush, releaseRemotePush, type RemoteTap } from '../lib/native/remotePush';
 import { bindTrips, canCaptureTrips, refreshTrips } from '../lib/native/trips';
+import { NativeCarSync } from './NativeCarSync';
 import { startAndroidUpdates } from '../lib/native/androidUpdates';
 import { parseNotificationLink } from '../lib/push/link';
 
@@ -131,5 +132,5 @@ export default function NativeShell() {
   }, [uid, loading, signingOut, data.ready, data.accountDeletionPending, data.fromCache, data.offline, data.outbox.length, data.writes.pending.length,
     data.activeVehicles, data.settings, vehicle.care.data, vehicle.extra.notificationStates, data.fillups, data.observations, revision]);
 
-  return null;
+  return canCaptureTrips() ? <NativeCarSync /> : null;
 }

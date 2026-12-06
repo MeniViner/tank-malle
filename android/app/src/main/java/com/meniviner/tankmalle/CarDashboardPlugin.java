@@ -1,0 +1,37 @@
+package com.meniviner.tankmalle;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import com.getcapacitor.*;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import org.json.JSONObject;
+
+@CapacitorPlugin(name="CarDashboard")
+public final class CarDashboardPlugin extends Plugin {
+    static SharedPreferences state(Context c) { return c.getSharedPreferences(TripCaptureService.PREFS,0); }
+    static JSONObject dashboard(Context c) {
+        SharedPreferences prefs = state(c);
+        try {
+            JSONObject data = new JSONObject(prefs.getString("dashboard","{}"));
+            if (!data.optString("scope").isEmpty() && data.optString("scope").equals(prefs.getString("scope",""))) return data;
+        } catch (Exception ignored) { }
+        return new JSONObject();
+    }
+    static synchronized void record(Context c, String key) {
+        if (dashboard(c).optBoolean("metrics")) state(c).edit().putBoolean(key, true).apply();
+    }
+    @PluginMethod public void publish(PluginCall call) {
+        String scope = call.getString("scope","");
+        JSObject data = call.getObject("dashboard");
+        JSObject events = new JSObject();
+        synchronized (CarDashboardPlugin.class) {
+        if (!scope.isEmpty() && scope.equals(state(getContext()).getString("scope","")) && data != null && scope.equals(data.optString("scope"))) {
+            SharedPreferences prefs = state(getContext());
+            events.put("shown",data.optBoolean("metrics") && prefs.getBoolean("shown",false));
+            events.put("navigated",data.optBoolean("metrics") && prefs.getBoolean("navigated",false));
+            prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("navigated").apply();
+        }
+        }
+        call.resolve(events);
+    }
+}

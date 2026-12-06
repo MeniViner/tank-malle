@@ -18,7 +18,7 @@ public final class TankTripsPlugin extends Plugin {
         String scope = owner.isEmpty() || vehicle.isEmpty() ? "" : owner + "/" + vehicle;
         SharedPreferences p = prefs();
         if (!scope.equals(p.getString("scope", "")) || !owner.equals(p.getString("owner", ""))) {
-            p.edit().putString("scope", scope).apply();
+            p.edit().putString("scope", scope).remove("dashboard").remove("shown").remove("navigated").apply();
             getContext().stopService(intent());
             if (!owner.equals(p.getString("owner", ""))) {
                 try (TripStore db = new TripStore(getContext())) { db.clear(null); }

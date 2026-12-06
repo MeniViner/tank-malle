@@ -48,6 +48,13 @@ final class TripStore extends SQLiteOpenHelper {
         } finally { db.endTransaction(); }
     }
 
+    double sum(String scope, long from, long through) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT SUM(km) FROM distance WHERE scope=? AND start>=? AND end<=?",
+                new String[]{scope, Long.toString(from), Long.toString(through)})) {
+            return c.moveToFirst() ? c.getDouble(0) : 0;
+        }
+    }
+
     JSONArray read(String scope) throws JSONException {
         JSONArray rows = new JSONArray();
         try (Cursor c = getReadableDatabase().rawQuery("SELECT start,end,km FROM distance WHERE scope=? AND end>=? ORDER BY start",
