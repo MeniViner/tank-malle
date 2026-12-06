@@ -17,6 +17,7 @@ import { NumericText } from './Fmt';
 import { vehicleDay } from '../lib/vehicle/format';
 import { CivilDateField } from './CivilDateField';
 import { formatCivilDay, parseCivilDay } from '../lib/civilDate';
+import { finishStop, type ParkedStop } from '../lib/native/parkedStops';
 export function VehicleRecordEditor() {
   const state=useVehicleData();const {saveCareRecord,activeVehicle}=useData();const {showToast}=useToast();const captureScope=useAccountScope(state.scope);
   const edit=state.editing;if(!edit)return null;const bound=state.scope;
@@ -28,6 +29,7 @@ export function VehicleRecordEditor() {
     if('odometer' in record&&record.odometer!==null){const issue=mileageIssue({day:record.day,odometer:record.odometer},state.mileage.filter(r=>r.source!==edit.collection||r.id!==record.id));if(issue)throw new Error(issue);}
     try {
       const receipt=await saveCareRecord(state.vehicleId,edit.collection,record,base);
+      if(edit.stop)void finishStop(bound,edit.stop.id).catch(()=>{});
       if(!isCurrent())return;onAccepted?.();
       // A new service that did not advance a reminder: offer to set the next one straight away.
       const latest=state.currentMileage?{odometer:state.currentMileage.ambiguous?state.currentMileage.maximum:state.currentMileage.odometer,day:state.currentMileage.day}:null;
@@ -39,8 +41,8 @@ export function VehicleRecordEditor() {
     } catch(error) { if(isCurrent())throw error; }
   };
   if(edit.offerPlan)return <NextReminderOffer key={`${bound}/offer`} defaults={edit.offerPlan} onAccept={()=>state.edit({collection:'maintenancePlans',initialJob:edit.offerPlan!.job,planDefaults:edit.offerPlan})} onClose={()=>state.edit(null)}/>;
-  if(careCollection(edit.collection))return <CareEditor key={`${bound}/${edit.collection}/${edit.record?.id??edit.completePlan?.id??'new'}`} uid={state.uid} vehicleId={state.vehicleId} collection={edit.collection as CareCollection} record={edit.record as CareRecord|undefined} completePlan={edit.completePlan} initialJob={edit.initialJob} odometerIntent={edit.odometerIntent} currentOdometer={state.currentMileage} completionDefaults={completionDefaults} planDefaults={edit.planDefaults} plans={state.care.data.maintenancePlans} onClose={()=>state.edit(null)} onSave={onSave}/>;
-  if(edit.collection==='vehicleIssues')return <IssueEditor key={`${bound}/${edit.record?.id??'new'}`} original={edit.record as VehicleIssue|undefined} captureParentScope={captureScope} onClose={()=>state.edit(null)}/>;
+  if(careCollection(edit.collection))return <CareEditor key={`${bound}/${edit.collection}/${edit.record?.id??edit.completePlan?.id??edit.stop?.id??'new'}`} uid={state.uid} vehicleId={state.vehicleId} stop={edit.stop} collection={edit.collection as CareCollection} record={edit.record as CareRecord|undefined} completePlan={edit.completePlan} initialJob={edit.initialJob} odometerIntent={edit.odometerIntent} currentOdometer={state.currentMileage} completionDefaults={completionDefaults} planDefaults={edit.planDefaults} plans={state.care.data.maintenancePlans} onClose={()=>state.edit(null)} onSave={onSave}/>;
+  if(edit.collection==='vehicleIssues')return <IssueEditor key={`${bound}/${edit.record?.id??edit.stop?.id??'new'}`} stop={edit.stop} original={edit.record as VehicleIssue|undefined} captureParentScope={captureScope} onClose={()=>state.edit(null)}/>;
   return null;
 }
 /** Shown once, right after a new service: one tap opens a reminder already filled in for the next one. */
@@ -57,9 +59,9 @@ function NextReminderOffer({defaults,onAccept,onClose}:{defaults:PlanDefaults;on
   </Sheet>;
 }
 
-function IssueEditor({original,onClose,captureParentScope}:{original?:VehicleIssue;onClose:()=>void;captureParentScope:()=>()=>boolean}) {
+function IssueEditor({original,onClose,captureParentScope,stop}:{stop?:ParkedStop;original?:VehicleIssue;onClose:()=>void;captureParentScope:()=>()=>boolean}) {
   const {scope,vehicleId,care,extra,today,currentMileage}=useVehicleData();const {saveCareRecord}=useData();const {showToast}=useToast();
-  const [value,setValue]=useState<VehicleIssue>(()=>original??{id:crypto.randomUUID(),schemaVersion:1,version:1,day:localDay(),title:'',symptoms:'',odometer:null,importance:'normal',status:'open',notes:'',serviceEventIds:[],history:[]});
+  const [value,setValue]=useState<VehicleIssue>(()=>original??{id:stop?'stop-'+stop.id:crypto.randomUUID(),schemaVersion:1,version:1,day:localDay(stop?new Date(stop.at):undefined),title:'',symptoms:'',odometer:null,importance:'normal',status:'open',notes:stop?.station?.name??'',serviceEventIds:[],history:[]});
   const [dayDraft,setDayDraft]=useState(()=>formatCivilDay(value.day)||value.day);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   const captureEditor=useAccountScope(scope);const saving=useRef(false);const errorNode=useRef<HTMLParagraphElement>(null);
@@ -72,7 +74,7 @@ function IssueEditor({original,onClose,captureParentScope}:{original?:VehicleIss
     if(!day){setError('בדקו את התאריך — למשל 05/09/2026.');return;}
     const next={...value,day,title:value.title.trim(),version:original?original.version+1:1,history:changes};
     if(!validVehicleRecord('vehicleIssues',next)){setError('בדקו את הכותרת, התאריך והקילומטראז׳.');return;}if(!isCurrent()||!isScopeCurrent())return;saving.current=true;setBusy(true);setError('');
-    void saveCareRecord(vehicleId,'vehicleIssues',next,original).then(receipt=>{if(!isScopeCurrent())return;if(isCurrent())onClose();void receipt.settled.then(ok=>{if(!ok&&isScopeCurrent())showToast({tone:'error',title:'שמירת התקלה טרם אושרה',detail:'אפשר לבדוק בשינויים שעוד לא עלו לענן.'});});}).catch(e=>{if(isCurrent())setError(e instanceof Error?e.message:'לא ניתן לשמור');else if(isScopeCurrent())showToast({tone:'error',title:'שמירת התקלה לא הושלמה',detail:'בדקו את הפרטים ואת השינויים שעוד לא עלו לענן.'});}).finally(()=>{saving.current=false;if(isCurrent())setBusy(false);});
+    void saveCareRecord(vehicleId,'vehicleIssues',next,original).then(receipt=>{if(stop)void finishStop(scope,stop.id).catch(()=>{});if(!isScopeCurrent())return;if(isCurrent())onClose();void receipt.settled.then(ok=>{if(!ok&&isScopeCurrent())showToast({tone:'error',title:'שמירת התקלה טרם אושרה',detail:'אפשר לבדוק בשינויים שעוד לא עלו לענן.'});});}).catch(e=>{if(isCurrent())setError(e instanceof Error?e.message:'לא ניתן לשמור');else if(isScopeCurrent())showToast({tone:'error',title:'שמירת התקלה לא הושלמה',detail:'בדקו את הפרטים ואת השינויים שעוד לא עלו לענן.'});}).finally(()=>{saving.current=false;if(isCurrent())setBusy(false);});
   }}>
     <fieldset disabled={busy}>
     {!original?<div className="tm-vehicle-issue-chips" aria-label="תסמינים נפוצים">{['רעש מוזר','נורה בלוח','רעידות','ריח'].map(title=><button type="button" className="tm-vehicle-chip" key={title} aria-pressed={value.title===title} onClick={()=>patch({title})}>{title}</button>)}</div>:null}

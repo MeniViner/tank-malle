@@ -12,7 +12,7 @@ public final class StationCarService extends CarAppService {
     @NonNull @Override public Session onCreateSession() {
         return new Session() {
             @NonNull @Override public Screen onCreateScreen(@NonNull Intent intent) {
-                return new StationCarScreen(getCarContext(),false);
+                return new StationCarScreen(getCarContext(),StationCarScreen.Page.HOME);
             }
         };
     }

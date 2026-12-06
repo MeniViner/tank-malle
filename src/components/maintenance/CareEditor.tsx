@@ -24,7 +24,8 @@ const TITLES: Record<CareCollection,string> = { serviceEvents: 'טיפול שב�
 export function SelectField({ label, value, onChange, children }: { label: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
   return <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">{label}<select aria-label={label} className="min-h-12 w-full min-w-0 rounded-md border border-line-control bg-surface p-3 text-base text-ink" value={value} onChange={e=>onChange(e.target.value)}>{children}</select></label>;
 }
-export function CareEditor({ uid, vehicleId, collection, record: currentRecord, plans, completePlan, initialJob, currentOdometer, odometerIntent, completionDefaults, planDefaults, onClose, onSave }: {
+export function CareEditor({ stop, uid, vehicleId, collection, record: currentRecord, plans, completePlan, initialJob, currentOdometer, odometerIntent, completionDefaults, planDefaults, onClose, onSave }: {
+  stop?: import("../../lib/native/parkedStops").ParkedStop;
   uid: string; vehicleId: string; collection: CareCollection; record?: CareRecord; plans: MaintenancePlan[]; completePlan?: MaintenancePlan;
   completionDefaults?: {costAgorot:number|null;garage:string;odometer:number|null;previousDay:string|null};
   initialJob?: Job; odometerIntent?: 'current';
@@ -34,7 +35,7 @@ export function CareEditor({ uid, vehicleId, collection, record: currentRecord, 
   onClose: () => void; onSave: (record: CareRecord, base?: CareRecord, onAccepted?: () => void) => Promise<void>;
 }) {
   // An offered reminder keeps its own draft: an unrelated reminder left half-written must not replace the offered values.
-  const draftKey = careDraftKey(uid, vehicleId, collection, currentRecord?.id ?? (completePlan ? `complete-${completePlan.id}` : planDefaults ? `offer-${planDefaults.job}-${planDefaults.dueDay}` : 'new'));
+  const draftKey = careDraftKey(uid, vehicleId, collection, currentRecord?.id ?? (stop ? 'stop-'+stop.id : completePlan ? `complete-${completePlan.id}` : planDefaults ? `offer-${planDefaults.job}-${planDefaults.dueDay}` : 'new'));
   const [restored] = useState(() => readCareDraft(draftKey));
   const [record] = useState(() => restored?.base && validCareRecord(collection, restored.base) ? restored.base : currentRecord);
   function restore<T>(key: string, fallback: T): T {
@@ -44,12 +45,12 @@ export function CareEditor({ uid, vehicleId, collection, record: currentRecord, 
   }
   const service = record && 'jobs' in record ? record : null;
   const plan = record && 'dueDay' in record ? record : null;
-  const [id] = useState(() => restore('id', record?.id ?? crypto.randomUUID()));
+  const [id] = useState(() => restore('id', record?.id ?? (stop ? 'stop-'+stop.id : crypto.randomUUID())));
   const captureEditor = useAccountScope(`${uid}/${vehicleId}/${collection}/${id}`);
   const [title,setTitle] = useState(() => restore('title', record && 'title' in record ? record.title : completePlan?.title ?? planDefaults?.title ?? (initialJob ? JOBS[initialJob] : '')));
   const [titleAuthored,setTitleAuthored] = useState(() => restore('titleAuthored',!!record || !!completePlan || !!restored?.fields.title));
   const [day,setDay] = useState(() => {
-    const draft = restore('day', record && 'day' in record ? record.day : localDay());
+    const draft = restore('day', record && 'day' in record ? record.day : localDay(stop ? new Date(stop.at) : undefined));
     return formatCivilDay(draft) || draft;
   });
   // The last known reading, greyed behind an empty odometer field (never words or a dash).
@@ -57,7 +58,7 @@ export function CareEditor({ uid, vehicleId, collection, record: currentRecord, 
   const odoPlaceholder = latestOdometer !== null ? String(latestOdometer) : '0';
   const [odo,setOdo] = useState(() => restore('odo', record && 'odometer' in record ? record.odometer === null ? '' : String(record.odometer) : completionDefaults?.odometer != null ? String(completionDefaults.odometer) : ''));
   const [cost,setCost] = useState(() => restore('cost', record && 'costAgorot' in record ? record.costAgorot === null ? '' : String(record.costAgorot / 100) : completionDefaults?.costAgorot != null ? String(completionDefaults.costAgorot / 100) : ''));
-  const [notes,setNotes] = useState(() => restore('notes', record?.notes ?? ''));
+  const [notes,setNotes] = useState(() => restore('notes', record?.notes ?? stop?.station?.name ?? ''));
   const [garage,setGarage] = useState(() => restore('garage', service?.garage ?? completionDefaults?.garage ?? ''));
   const [jobs,setJobs] = useState<Job[]>(() => restore('jobs', service?.jobs ?? (completePlan ? [completePlan.job] : [])));
   const [completed,setCompleted] = useState(() => restore('completed', service?.completedPlanIds ?? (completePlan ? [completePlan.id] : [])));

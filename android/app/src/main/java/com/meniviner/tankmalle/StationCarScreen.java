@@ -20,7 +20,8 @@ import org.json.*;
 final class StationCarScreen extends Screen implements DefaultLifecycleObserver, LocationListener {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static volatile List<CarStations.Station> catalog;
-    private final boolean showStations;
+    enum Page { HOME, STATIONS, PARKED }
+    private final Page page;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
     private final LocationManager gps;
@@ -31,19 +32,19 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (p,k) -> { if ("dashboard".equals(k) || "scope".equals(k)) handler.post(this::invalidate); };
 
-    StationCarScreen(CarContext context, boolean showStations) {
+    StationCarScreen(CarContext context, Page page) {
         super(context);
-        this.showStations = showStations;
+        this.page = page;
         prefs = CarDashboardPlugin.state(context);
         gps = (LocationManager)context.getSystemService(Context.LOCATION_SERVICE);
         getLifecycle().addObserver(this);
     }
     @Override public void onStart(@NonNull LifecycleOwner owner) {
         visible = true;
-        if (!showStations) CarDashboardPlugin.record(getCarContext(),"shown");
+        if (page == Page.HOME) CarDashboardPlugin.record(getCarContext(),"shown");
         prefs.registerOnSharedPreferenceChangeListener(changes);
         handler.postDelayed(tick,30_000);
-        if (!showStations) return;
+        if (page == Page.HOME) return;
         if (catalog == null) IO.execute(() -> {
             try { catalog = CarStations.catalog(getCarContext()); } catch (Exception ignored) { }
             handler.post(() -> { if (visible) invalidate(); });
@@ -67,9 +68,9 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     @Override public void onProviderEnabled(@NonNull String provider) {}
     @Override public void onStatusChanged(String provider,int status,Bundle extras) {}
 
-    private List<CarStations.Match> nearby(JSONObject data) {
+    private List<CarStations.Match> nearby(JSONObject data, long maxAgeMs, float maxAccuracy) {
         long age = fix == null ? Long.MAX_VALUE : SystemClock.elapsedRealtime() - fix.getElapsedRealtimeNanos()/1_000_000;
-        boolean usable = fix != null && age >= 0 && age <= 120_000 && fix.hasAccuracy() && fix.getAccuracy() <= 100;
+        boolean usable = fix != null && age >= 0 && age <= maxAgeMs && fix.hasAccuracy() && fix.getAccuracy() <= maxAccuracy;
         return CarStations.rank(catalog == null ? Collections.emptyList() : catalog, CarStations.history(data.optJSONArray("stations")),
                 usable ? fix.getLatitude() : null, usable ? fix.getLongitude() : null);
     }
@@ -103,8 +104,8 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         ItemList.Builder rows = new ItemList.Builder();
         int limit = ctx.getCarAppApiLevel() < 2 ? 6 :
                 ctx.getCarService(ConstraintManager.class).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST);
-        if (showStations) {
-            List<CarStations.Match> near = nearby(data);
+        if (page == Page.STATIONS) {
+            List<CarStations.Match> near = nearby(data,120_000,100);
             rows.setNoItemsMessage("אין תחנות זמינות. בחניה אפשר לאשר מיקום מדויק בטלפון.");
             for (int i=0;i<Math.min(limit,near.size());i++) {
                 CarStations.Match m = near.get(i);
@@ -112,12 +113,33 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
                 Row.Builder row = new Row.Builder().setTitle(m.station().name()).addText(detail + (m.station().paid().isEmpty() ? "" : " · " + m.station().paid()));
                 rows.addItem(row.setOnClickListener(() -> navigate(m.station())).build());
             }
+        } else if (page == Page.PARKED) {
+            String scope = data.optString("scope");
+            String[] labels = { "תדלוק חדש", "סימון הוצאה", "סימון תקלה" };
+            String[] kinds = { "fillup", "expense", "issue" };
+            for (int i=0;i<Math.min(limit,labels.length);i++) {
+                String kind = kinds[i];
+                rows.addItem(new Row.Builder().setTitle(labels[i]).setOnClickListener(ParkedOnlyOnClickListener.create(() -> {
+                    CarStations.Station station = CarStations.atPump(nearby(data,60_000,40));
+                    boolean stored = ParkedStops.mark(ctx,scope,kind,station,System.currentTimeMillis());
+                    CarToast.makeText(ctx,stored ? "העצירה נשמרה. בחניה משלימים את הפרטים באפליקציה." : "יש לפתוח את האפליקציה בחניה ולבדוק את הטיוטות.",CarToast.LENGTH_LONG).show();
+                })).build());
+            }
+            JSONObject last = data.optJSONObject("lastResult");
+            long now = System.currentTimeMillis();
+            if (last != null && limit > labels.length && now >= last.optLong("at") && now-last.optLong("at") <= 86_400_000)
+                rows.addItem(new Row.Builder().setTitle("הצריכה בתדלוק האחרון").addText(last.optString("text")).build());
         } else {
             rows.addItem(new Row.Builder().setTitle("תחנות דלק וניווט").setOnClickListener(() ->
-                    getScreenManager().push(new StationCarScreen(ctx,true))).build());
+                    getScreenManager().push(new StationCarScreen(ctx,Page.STATIONS))).build());
             long now = System.currentTimeMillis();
             String range = range(data,now);
             int count = 1;
+            if (count < limit && !data.optString("scope").isEmpty()) {
+                rows.addItem(new Row.Builder().setTitle("רישום בעצירה").setOnClickListener(ParkedOnlyOnClickListener.create(() ->
+                        getScreenManager().push(new StationCarScreen(ctx,Page.PARKED)))).build());
+                count++;
+            }
             if (range != null && count < limit) { rows.addItem(new Row.Builder().setTitle("טווח דלק משוער").addText(range).build()); count++; }
             String today = new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date(now));
             JSONArray reminders = today.equals(data.optString("day")) ? data.optJSONArray("reminders") : null;
@@ -126,7 +148,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
                 if (reminder != null) rows.addItem(new Row.Builder().setTitle(reminder.optString("title")).addText(reminder.optString("body")).build());
             }
         }
-        return new ListTemplate.Builder().setTitle(showStations ? "תחנות דלק" : data.optString("name","טנק מלא"))
-                .setHeaderAction(showStations ? Action.BACK : Action.APP_ICON).setSingleList(rows.build()).build();
+        return new ListTemplate.Builder().setTitle(page == Page.STATIONS ? "תחנות דלק" : page == Page.PARKED ? "רישום בעצירה" : data.optString("name","טנק מלא"))
+                .setHeaderAction(page == Page.HOME ? Action.APP_ICON : Action.BACK).setSingleList(rows.build()).build();
     }
 }

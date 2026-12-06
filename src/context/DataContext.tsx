@@ -164,6 +164,7 @@ export interface FillupSubmission {
 }
 
 export interface FillupSubmissionOptions {
+  parkedStopId?: string;
   replaceOpId?: string | null;
   replaceVersion?: number;
   vehicleId?: string;
@@ -1989,7 +1990,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
         throw new Error('הקבלה כבר קיימת או ממתינה לסנכרון ברכב הזה. פתחו אותה ביומן או בשינויים שעוד לא עלו לענן.');
       }
       assertMutationScope(stillCurrent);
-      const docId = replaced ? replaced.docId : receiptId ?? doc(collection(db, 'users', uid, 'vehicles', vehicleId, 'fillups')).id;
+      const parkedId = options.parkedStopId;
+      if (parkedId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(parkedId)) throw new Error('מזהה העצירה אינו תקין');
+      const parkedDoc = parkedId ? 'stop-' + parkedId : null;
+      if (parkedDoc && (scopedFillups.some(f => f.id === parkedDoc) || (await outbox.list()).some(op => op.vehicleId === vehicleId && op.docId === parkedDoc))) {
+        throw new Error('העצירה כבר נרשמה. אפשר לפתוח אותה ביומן או לבדוק את הסנכרון.');
+      }
+      const docId = replaced ? replaced.docId : parkedDoc ?? receiptId ?? doc(collection(db, 'users', uid, 'vehicles', vehicleId, 'fillups')).id;
       const path = fillupPath(vehicleId, docId);
       const payload = serializeFillup({ ...fillup, version: fillup.version ?? 1 });
       let written: Fillup | null = null;
@@ -2009,7 +2016,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           if (!parsed.ok) throw new Error('לא ניתן לקרוא את התדלוק שנשמר');
           written = parsed.fillup;
           options.onWritten?.(immutableFillup(parsed.fillup));
-          return replaced
+          return replaced || parkedDoc
             ? conditionalFillupWrite(db, refFor(path), op.opType, toFirestoreData(outgoing), op.beforeImage, op.kind === 'fillup.restore', stillCurrent)
             : setDoc(refFor(path), toFirestoreData(outgoing));
         },

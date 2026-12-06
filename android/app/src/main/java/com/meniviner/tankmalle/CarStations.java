@@ -34,6 +34,15 @@ final class CarStations {
         }
         return result;
     }
+    static Station atPump(List<Match> candidates) {
+        Match closest = null, second = null;
+        for (Match m : candidates) {
+            if (!Double.isFinite(m.meters) || m.meters > 120) continue;
+            if (closest == null || m.meters < closest.meters) { second = closest; closest = m; }
+            else if (second == null || m.meters < second.meters) second = m;
+        }
+        return closest != null && (second == null || second.meters - closest.meters >= 60) ? closest.station : null;
+    }
     static List<Match> rank(List<Station> catalog, List<Station> history, Double lat, Double lon) {
         Map<String,Station> stations = new LinkedHashMap<>();
         for (Station s: catalog) if (s.located()) stations.put(s.key(),s);

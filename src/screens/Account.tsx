@@ -36,6 +36,7 @@ function AccountBody() {
       </p> : <>
         <AccountFuel />
         <TripMeasurement key={activeVehicle?.id} />
+        <div className="tm-group"><GroupRow title="רישום בעצירה" onClick={()=>navigate('/drive-stop')} /></div>
         <AccountPreferences />
         <AccountData onImported={summary.refresh} />
         {claimsLoaded && isAdmin ? <section className="account-section" aria-labelledby="account-admin-heading">

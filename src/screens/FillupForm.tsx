@@ -1,8 +1,9 @@
 import "../fillup-design.css";
+import "./drive-stop.css";
 import { beginFillupSave, trackUsage } from '../lib/monitoring/usage';
 import { isDemoVehicleId } from '../lib/demo/demo';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useData, type FillupSubmission } from "../context/DataContext";
 import { useToast } from "../context/ToastContext";
@@ -11,6 +12,7 @@ import { useAppUpdateBlocker } from "../hooks/useAppUpdateBlocker";
 import { useBackGuard, useBackLayer } from "../lib/backNavigation";
 import { useStats } from "../hooks/useStats";
 import { fillupDraftKey, readFillupDraft, writeFillupDraft, removeFillupDraft } from "../lib/fillupDraft";
+import { finishStop, odometerSuffix, stopId, type ParkedStop } from "../lib/native/parkedStops";
 import { RECEIPT_SOURCE, type ReceiptImport as ImportIdentity } from "../lib/import/receiptText";
 import { evaluateDraft, hardBlock, odometerBounds, softWarnings, type Fillup } from "../lib/stats";
 import { resolveCapacity } from "../lib/tank/capacity";
@@ -59,9 +61,13 @@ export function FillupForm() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { fillupId } = useParams();
+  const handoff = useLocation().state as {scope?:string;stop?:ParkedStop}|null;
   const [search] = useSearchParams();
   const opId = search.get("op");
   const { activeVehicle, fillups, loadingFillups, fillupsError, malformedFillups, outbox, outboxReady } = useData();
+  const stop = !fillupId && !opId && search.get('parked') === '1' && handoff?.scope === user?.uid + '/' + activeVehicle?.id
+    && handoff?.stop?.kind === 'fillup' && stopId(handoff.stop.id) && Number.isSafeInteger(handoff.stop.at)
+    && handoff.stop.at > 0 && handoff.stop.at <= Date.now() ? handoff.stop : undefined;
   // Bumped when the user chooses to reload a record another device changed.
   const [reloads, setReloads] = useState(0);
 
@@ -84,7 +90,8 @@ export function FillupForm() {
       operation?.payload ? fillupFromPayload(operation.docId, { ...(operation.opType === "update" ? operation.beforeImage ?? {} : {}), ...operation.payload }) : null;
     return (
       <FillupEditor
-        key={`${user?.uid ?? "none"}:${activeVehicle?.id ?? "none"}:${opId ?? "new"}`}
+        key={`${user?.uid ?? "none"}:${activeVehicle?.id ?? "none"}:${opId ?? stop?.id ?? "new"}`}
+        stop={stop}
         mode={operation?.opType === "update" ? "edit" : "new"}
         baseRecord={operation?.opType === "update" && operation.beforeImage ? fillupFromPayload(operation.docId, operation.beforeImage) : null}
         initial={initial}
@@ -270,6 +277,7 @@ interface SavedSession {
 }
 
 function FillupEditor({
+  stop,
   mode,
   initial,
   baseRecord = null,
@@ -277,6 +285,7 @@ function FillupEditor({
   malformedReason = null,
   onReload,
 }: {
+  stop?: ParkedStop;
   mode: "new" | "edit";
   /** The resolved record for an edit, or a prefilled draft for a new one. */
   initial: Fillup | null;
@@ -310,7 +319,7 @@ function FillupEditor({
 
   const { user } = useAuth();
   const captureUi = useAccountScope(`${user?.uid ?? "none"}:${activeVehicle?.id ?? "none"}`);
-  const draftKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", operation?.opId ?? initial?.id ?? "new");
+  const draftKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", operation?.opId ?? initial?.id ?? (stop ? "stop-"+stop.id : "new"));
   const [restoredDraft] = useState(() => readFillupDraft(draftKey));
   const measureNewFillup = mode === 'new' && !operation && !!activeVehicle && !isDemoVehicleId(activeVehicle.id);
   const opened = useRef(false);
@@ -322,7 +331,9 @@ function FillupEditor({
   }, [measureNewFillup]);
   const draftCleared = useRef(false);
   const [scanParams] = useSearchParams();
-  const [scanOpen, setScanOpen] = useState(() => mode === "new" && !operation && !initial && (settings.quickEntry === true || scanParams.get("scan") === "1"));
+  const parked = mode === "new" && !operation && scanParams.get("parked") === "1";
+  const [suffix,setSuffix] = useState("");
+  const [scanOpen, setScanOpen] = useState(() => mode === "new" && !operation && !initial && !parked && (settings.quickEntry === true || scanParams.get("scan") === "1"));
   const [scanCompleted,setScanCompleted] = useState(false);
   const [importOpen,setImportOpen] = useState(false);
   const [receiptImport,setReceiptImport] = useState<ImportIdentity|null>(restoredDraft?.receiptImport ?? null);
@@ -364,7 +375,7 @@ function FillupEditor({
   const dateWasInvalid = openedRecord !== null && !Number.isFinite(openedRecord.date) || operationDateInvalid;
 
   const [date, setDate] = useState<number>(() =>
-    restoredDraft?.date ?? (initial && Number.isFinite(initial.date) ? initial.date : Date.now()),
+    restoredDraft?.date ?? (initial && Number.isFinite(initial.date) ? initial.date : stop?.at ?? Date.now()),
   );
   // A record whose date could not be read is saved only once the user has
   // deliberately set one.
@@ -430,7 +441,7 @@ function FillupEditor({
   );
   const [pumpTouched] = useState(restoredDraft?.pumpTouched ?? false);
   const [clearStoredPosted, setClearStoredPosted] = useState(() => (restoredDraft as { clearStoredPosted?: unknown } | null)?.clearStoredPosted === true);
-  const [station, setStation] = useState<Station | null>(restoredDraft?.station ?? initial?.station ?? null);
+  const [station, setStation] = useState<Station | null>(restoredDraft ? restoredDraft.station : initial?.station ?? stop?.station ?? null);
   const [stationAuto, setStationAuto] = useState(restoredDraft?.stationAuto ?? false);
   const [notes, setNotes] = useState(restoredDraft?.notes ?? initial?.notes ?? "");
 
@@ -721,13 +732,13 @@ function FillupEditor({
   // Suggest a station automatically only when location permission already exists.
   // The station picker explains the use of location before the first request.
   useEffect(() => {
-    if (isEdit || station || operation || !activeVehicle) return;
+    if (isEdit || station || operation || stop || !activeVehicle) return;
     let active = true;
     void navigator.permissions?.query({ name: "geolocation" }).then(permission => {
       if (active && permission.state === "granted") void detectStation();
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [isEdit, station, operation, detectStation, activeVehicle]);
+  }, [isEdit, station, operation, stop, detectStation, activeVehicle]);
 
   /* ---------- validation ---------- */
 
@@ -737,6 +748,7 @@ function FillupEditor({
   const priceParsed = parseNumberInput(receipt.pricePerLiter, "price");
 
   const bounds = useMemo(() => odometerBounds(others, date), [others, date]);
+  const suggestedOdometer = odometerSuffix(bounds.min,bounds.max,suffix);
 
   const blockMessage = useMemo(() => {
     if (!odometer) return null;
@@ -1057,7 +1069,9 @@ function FillupEditor({
         navigate(operation ? "/settings/unsynced" : "/", { replace: true });
       } else {
         const queuedId = await addFillup(nextRecord, { replaceOpId: operation?.opId ?? null, replaceVersion: openedOperationVersion,
-          vehicleId: operation?.vehicleId ?? vehicle.id, onSubmitted });
+          vehicleId: operation?.vehicleId ?? vehicle.id, parkedStopId:stop?.id, onSubmitted });
+        if (queuedId && parked) trackUsage('parked_record_saved');
+        if (queuedId && stop) void finishStop((user?.uid ?? '') + '/' + vehicle.id,stop.id).catch(()=>{});
         finishMeasurement(!!queuedId);
         const labels = labelScans();
         const submission = submitted.current;
@@ -1219,7 +1233,7 @@ function FillupEditor({
 
   // DESIGN-V3 §7.4: an EV has no tank — no end state, gauges or capacity (EV-AUDIT.md).
   const electric = isEv(activeVehicle);
-  return <main className="fillup-form" data-testid="fillup-form" data-powertrain={electric ? "ev" : undefined}>
+  return <main className="fillup-form" data-parked={parked || undefined} data-testid="fillup-form" data-powertrain={electric ? "ev" : undefined}>
     <header className="fillup-header">
       <button type="button" className="tm-icon-button" aria-label="סגירה" onClick={() => { if (canLeaveDraft()) navigate(-1); }}><CloseIcon size={20} /></button>
       <h1>{operation ? "תיקון תדלוק" : isEdit ? "עריכת תדלוק" : "תדלוק חדש"}</h1>
@@ -1261,12 +1275,21 @@ function FillupEditor({
         </div> : null}
       {scanCompleted ? <p role="status" className="fillup-small-status">הנתונים מהצילום נוספו לטופס.</p> : null}
       {receiptImport ? <p role="status" className="fillup-small-status">הקבלה הועברה לבדיקה. השלימו קילומטראז׳ ובחרו מצב מיכל.</p> : null}
+      {parked && !odometer && bounds.min !== null && <section className="fillup-warning" aria-label="השלמת מד המרחק">
+        <label>שלוש ספרות אחרונות במד המרחק
+          <input inputMode="numeric" autoComplete="off" maxLength={3} dir="ltr" value={suffix}
+            onChange={e=>setSuffix(e.target.value.replace(/[^0-9]/g,""))} placeholder="000" />
+        </label>
+        {suggestedOdometer !== null && <button type="button" className="tm-chip" onClick={()=>setOdometer(String(suggestedOdometer))}>
+          אישור {suggestedOdometer.toLocaleString("he-IL")} ק״מ</button>}
+        <small>אם נסעת יותר מ־999 ק״מ או שהמספר המלא שונה מהלוח, מזינים קריאה מלאה.</small>
+      </section>}
       <FillupEssentials receipt={receipt} onReceiptChange={(field, value) => { if (field === "pricePerLiter") priceInteracted.current = true; setReceipt(current => typeReceiptField(current, field, value)); }}
         odometer={odometer} odometerValue={odometerValue} onOdometerChange={setOdometer} bounds={bounds}
         errors={visibleErrors} odometerError={blockMessage} priceCaption={<NumericText>{resolved.label}</NumericText>} priceValue={priceValue}
         conflict={conflict} receiptBlocked={fieldErrors.some(error => ["totalCost", "pricePerLiter", "liters"].includes(error.field))} warnings={warnings} evaluation={draftEvaluation} units={settings.units} endChoice={endChoice}
         onEndChoice={choice => setTankDraft(current => withEndChoice(current, choice))}
-        shaking={shaking} totalRef={totalInput} autoFocus={!scanOpen && !isEdit} historyComplete={historyComplete} tankFields={!electric}
+        shaking={shaking} totalRef={totalInput} autoFocus={!scanOpen && !isEdit && !parked} historyComplete={historyComplete} tankFields={!electric}
         continuityBreak={continuityBreak} onContinuityChange={setContinuityBreak}
         onReviewCapacity={() => { if (canLeaveDraft()) navigate("/vehicle?tab=details"); }} />
       {(odometerParsed.ambiguous && odometerParsed.interpretation) || (litersParsed.ambiguous && litersParsed.interpretation) || (priceParsed.ambiguous && priceParsed.interpretation)

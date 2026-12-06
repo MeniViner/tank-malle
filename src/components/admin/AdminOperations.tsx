@@ -198,7 +198,7 @@ export function AdminJourney({ revision, dedicated = false }: { revision: number
       {(!dedicated || report === 'funnel') && <><h3>משתמשים שהגיעו לכל שלב לפי הסדר</h3>
       <JourneyRows labels={journey.steps} report={data.funnel} /></>}
       {(!dedicated || report === 'ota') && <><h3>עדכונים מרחוק ב־Android</h3>
-        {data.ota ? <><JourneyRows labels={journey.ota} report={data.ota} /><h3>נסיעות Android Auto</h3><JourneyRows labels={journey.driving} report={data.ota} /></> : <p className="helper">טרם התקבל דוח עדכונים.</p>}</>}
+        {data.ota ? <><JourneyRows labels={journey.ota} report={data.ota} /><h3>נסיעות Android Auto ורישום בעצירה</h3><JourneyRows labels={journey.driving} report={data.ota} /></> : <p className="helper">טרם התקבל דוח עדכונים.</p>}</>}
       {(!dedicated || report === 'writes') && <><h3>שמירה וסנכרון בכל המסלולים הנמדדים</h3>
       <p className="helper">כל רשומת יומן נספרת כשהיא נשמרת במכשיר וכשהשרת מאשר אותה. בייבוא נספרת כל רשומה בנפרד. האישור עשוי להגיע ביום אחר.</p>
       <JourneyRows labels={journey.writes} report={data.operations} />

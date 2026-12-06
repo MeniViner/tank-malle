@@ -47,6 +47,7 @@ const Statistics = lazy(() =>
 // everyone's first paint.
 const Admin = lazy(() => import("./screens/Admin").then((m) => ({ default: m.Admin })));
 const OwnerConsole = lazy(() => import("./screens/OwnerConsole").then(m => ({ default: m.OwnerConsole })));
+const DriveStop = lazy(() => import("./screens/DriveStop").then(m => ({default:m.DriveStop})));
 const NativeShell = lazy(() => import("./components/NativeShell"));
 
 const ONBOARDING_KEY = "tm.onboarded";
@@ -189,6 +190,7 @@ function Shell() {
           }
         />
         <Route path="/vehicles/new" element={<VehicleWizard key={user.uid} />} />
+        <Route path="/drive-stop" element={<DriveStop />} />
         <Route path="/fillup/new" element={<FillupForm />} />
         <Route path="/fillup/:fillupId" element={<FillupForm />} />
         <Route path="*" element={<Navigate to="/" replace />} />
