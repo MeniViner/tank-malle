@@ -6,6 +6,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle state) {
+        registerPlugin(CarDashboardPlugin.class);
         registerPlugin(TankTripsPlugin.class);
         registerPlugin(TankRemotePushPlugin.class);
         NotificationCategories.createChannels(this);

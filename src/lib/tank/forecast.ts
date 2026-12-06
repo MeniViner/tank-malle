@@ -53,6 +53,7 @@ export interface CurrentEstimate {
   stale: boolean;
   /** Accepted GPS distance within this projection, included in the distance below. */
   observedTripKm?: number;
+  gpsWindowStart?: number;
   tripCoverage?: number | null;
   /** Distance forecast since the last measured odometer, in km. */
   forecastKmSinceOdometer: number | null;
@@ -406,6 +407,7 @@ export function forecast(input: ForecastInput): ForecastResult {
     anchorAgeDays,
     stale,
     forecastKmSinceOdometer: centralKm,
+    gpsWindowStart: forecastFrom,
     ...(trips?.observedKm ? { observedTripKm: trips.observedKm } : {}),
     ...(trips?.observedKm || trips?.coverage ? { tripCoverage: trips.coverage } : {}),
   };

@@ -49,6 +49,26 @@ final class TripStore extends SQLiteOpenHelper {
         } finally { db.endTransaction(); }
     }
 
+    record Today(double km, boolean incomplete) {}
+    Today today(String scope, long anchor, long dayStart, long through) {
+        double km = 0;
+        boolean incomplete = false;
+        long cutoff = Math.max(anchor, dayStart);
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT start,end,km FROM distance WHERE scope=? AND end>? AND end<=?",
+                new String[]{scope, Long.toString(cutoff), Long.toString(through)})) {
+            while (c.moveToNext()) {
+                long start = c.getLong(0), end = c.getLong(1);
+                double distance = c.getDouble(2);
+                if (distance == 0) { incomplete = true; continue; }
+                if (start < anchor || end <= start || end - start > 360000 || distance < 0
+                        || distance > (end - start) * 220.0 / 3600000) continue;
+                km += distance * (end - Math.max(start, dayStart)) / (end - start);
+            }
+        }
+        return new Today(km, incomplete);
+    }
+
     JSONArray read(String scope) throws JSONException {
         prune(System.currentTimeMillis());
         JSONArray rows = new JSONArray();

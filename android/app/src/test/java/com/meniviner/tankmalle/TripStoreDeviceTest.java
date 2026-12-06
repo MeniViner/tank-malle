@@ -45,4 +45,15 @@ public class TripStoreDeviceTest {
             assertEquals(.08, rows.getJSONObject(0).getDouble("km"), .00001);
         }
     }
+    @Test public void midnightSplitsABucketButAnOdometerInsideItSupersedesTheWholeBucket() {
+        Context c = RuntimeEnvironment.getApplication();
+        try (TripStore store = new TripStore(c)) {
+            store.append("v", new TripMeter.Segment(940000,1060000,3));
+            store.append("v", new TripMeter.Segment(1060000,1160000,0));
+            assertEquals(1.5,store.today("v",900000,1000000,1160000).km(),0);
+            assertTrue(store.today("v",900000,1000000,1160000).incomplete());
+            assertEquals(0,store.today("v",980000,1000000,1160000).km(),0);
+            assertFalse(store.today("v",1160000,1000000,1160000).incomplete());
+        }
+    }
 }
