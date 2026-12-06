@@ -18,6 +18,10 @@
     "ota_rolled_back": "חזרות אוטומטיות לגרסה המובנית",
     "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
   },
+  "driving": {
+    "trip_measurement_armed": "הפעלות מדידת מרחק",
+    "trip_comparison_scored": "השוואות מול תדלוק מלא שהושלמו"
+  },
   "traffic": {
     "web_firestore_docs": "מסמכי Firestore במאזיני רכבים ותדלוקים · אומדן",
     "web_firestore_http": "בקשות רשת ל־Firestore שנצפו בדפדפן",
