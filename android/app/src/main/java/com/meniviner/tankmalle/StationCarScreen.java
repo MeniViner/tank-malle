@@ -20,13 +20,14 @@ import org.json.*;
 final class StationCarScreen extends Screen implements DefaultLifecycleObserver, LocationListener {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static volatile List<CarStations.Station> catalog;
-    enum Page { HOME, STATIONS, PARKED }
+    enum Page { HOME, STATIONS, MAP, PARKED }
     private final Page page;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
     private final LocationManager gps;
     private Location fix;
     private boolean visible;
+    private boolean loadingCatalog;
     private final Runnable tick = new Runnable() {
         @Override public void run() { if (visible) { invalidate(); handler.postDelayed(this,30_000); } }
     };
@@ -44,13 +45,21 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         if (page == Page.HOME) {
             CarDashboardPlugin.record(getCarContext(),"shown");
             CarEntryReminders.onEntry(getCarContext());
+        } else if (page == Page.MAP) {
+            CarDashboardPlugin.record(getCarContext(),"mapShown");
         }
         prefs.registerOnSharedPreferenceChangeListener(changes);
         handler.postDelayed(tick,30_000);
-        if (catalog == null) IO.execute(() -> {
-            try { catalog = CarStations.catalog(getCarContext()); } catch (Exception ignored) { }
-            handler.post(() -> { if (visible) invalidate(); });
-        });
+        if (catalog == null && !loadingCatalog) {
+            loadingCatalog = true;
+            IO.execute(() -> {
+                try { catalog = CarStations.catalog(getCarContext()); } catch (Exception ignored) { }
+                handler.post(() -> {
+                    loadingCatalog = false;
+                    if (visible) invalidate();
+                });
+            });
+        }
         if (ContextCompat.checkSelfPermission(getCarContext(),Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             try {
                 fix = gps.getLastKnownLocation(LocationManager.GPS_PROVIDER);
@@ -107,25 +116,44 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         long start = r.optLong("dayStart"), end = r.optLong("dayEnd");
         if (!(r.optDouble("rate") > 0) || end <= start) return null;
         double liters = r.optDouble("liters"), km = Math.max(0,(liters-r.optDouble("reserve"))/r.optDouble("rate"));
+        boolean partial = r.optBoolean("partialGps");
+        boolean measured = r.optBoolean("hasGps", r.optDouble("todayGps", 0) > 0);
         String prefix = "עדכון אחרון · ";
         if (r.optDouble("capacity") > 0 && Double.isFinite(r.optDouble("rawLiters"))
                 && now < end && now - r.optLong("asOf") <= 8*3_600_000) {
             try (TripStore store = new TripStore(getCarContext())) {
                 TripStore.Today captured = store.today(data.optString("scope"),r.optLong("gpsFrom"),start,now);
+                partial |= captured.incomplete();
                 if (captured.km() + .000001 >= r.optDouble("todayGps",0)) {
                     CarRange.Projection live = CarRange.project(r.optDouble("rawLiters"),r.optDouble("capacity"),r.optDouble("rate"),r.optDouble("reserve"),
                         r.optDouble("dailyKm"),r.optDouble("dayKm"),r.optDouble("coverage",0),captured.km(),captured.incomplete(),
                         r.optLong("from"),start,end,now);
                     if (live == null) return null;
+                    measured |= captured.km() > 0;
                     liters = live.liters(); km = live.kmToReserve(); prefix = "";
                 }
             }
         }
-        return prefix + "כ־" + Math.round(liters) + " ל׳ · כ־" + Math.round(km) + " ק״מ עד הרזרבה";
+        if (!Double.isFinite(liters) || !Double.isFinite(km)) return null;
+        String source = partial ? "קליטת GPS חלקית" : measured ? "לפי מרחק והרגלי נסיעה" :
+                r.has("hasGps") ? "לפי הרגלי נסיעה" : "לפי הצריכה שנלמדה";
+        return prefix + "כ־" + Math.round(liters) + " ל׳ · כ־" + Math.round(km) + " ק״מ עד הרזרבה · " + source;
     }
     @NonNull @Override public Template onGetTemplate() {
         CarContext ctx = getCarContext();
         JSONObject data = CarDashboardPlugin.dashboard(ctx);
+        if (page == Page.MAP) {
+            boolean located = usableFix(120_000,100) && ContextCompat.checkSelfPermission(ctx,
+                    Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            int mapLimit = ctx.getCarAppApiLevel() < 2 ? 6 :
+                    ctx.getCarService(ConstraintManager.class).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_PLACE_LIST);
+            List<CarStations.Match> candidates = located ? nearby(data,120_000,100) : Collections.emptyList();
+            if (loadingCatalog && located && candidates.isEmpty()) {
+                return new PlaceListMapTemplate.Builder().setTitle("תחנות על המפה").setHeaderAction(Action.BACK)
+                        .setLoading(true).build();
+            }
+            return CarStationMap.build(candidates,mapLimit,located,this::navigate);
+        }
         ItemList.Builder rows = new ItemList.Builder();
         int limit = ctx.getCarAppApiLevel() < 2 ? 6 :
                 ctx.getCarService(ConstraintManager.class).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST);
@@ -175,7 +203,13 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
                 if (reminder != null) rows.addItem(new Row.Builder().setTitle(reminder.optString("title")).addText(reminder.optString("body")).build());
             }
         }
-        return new ListTemplate.Builder().setTitle(page == Page.STATIONS ? "תחנות דלק" : page == Page.PARKED ? "רישום בעצירה" : data.optString("name","טנק מלא"))
-                .setHeaderAction(page == Page.HOME ? Action.APP_ICON : Action.BACK).setSingleList(rows.build()).build();
+        ListTemplate.Builder template = new ListTemplate.Builder().setTitle(page == Page.STATIONS ? "תחנות דלק" : page == Page.PARKED ? "רישום בעצירה" : data.optString("name","טנק מלא"))
+                .setHeaderAction(page == Page.HOME ? Action.APP_ICON : Action.BACK).setSingleList(rows.build());
+        if (page == Page.HOME || page == Page.STATIONS) {
+            Action map = new Action.Builder().setTitle("על המפה").setOnClickListener(() ->
+                    getScreenManager().push(new StationCarScreen(ctx, Page.MAP))).build();
+            template.setActionStrip(new ActionStrip.Builder().addAction(map).build());
+        }
+        return template.build();
     }
 }

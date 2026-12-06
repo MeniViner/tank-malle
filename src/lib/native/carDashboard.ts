@@ -42,6 +42,7 @@ export function carRange(estimate: TankEstimate, trips: readonly TripDistance[])
   const dailyKm = expectedKmOnWeekday(estimate.mobility,localWeekday(asOf,zone)) ?? 0;
   const dayKm = distanceForDay(dailyKm*Math.max(0,asOf-from)/(dayEnd-dayStart),todayGps,coverage,evidence.incompleteDays.has(dayStart));
   return {asOf, liters:current.liters, rate:consumption.litersPerKm, reserve:estimate.capacityLiters*estimate.reserveLevel,
-    from, gpsFrom, dayStart, dayEnd, dailyKm, dayKm, coverage, todayGps, capacity:estimate.capacityLiters,
+    from, gpsFrom, dayStart, dayEnd, dailyKm, dayKm, coverage, todayGps,
+    hasGps:evidence.observedKm > 0, partialGps:evidence.incompleteDays.size > 0, capacity:estimate.capacityLiters,
     rawLiters: (current.rawLevel ?? current.liters / estimate.capacityLiters) * estimate.capacityLiters};
 }

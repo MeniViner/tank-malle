@@ -55,6 +55,7 @@ export function NativeCarSync() {
     void CarDashboard.publish(payload).then(events => {
       if (events.entryReminder) trackUsage('car_entry_reminder_shown');
       if (events.shown) trackUsage('car_dashboard_seen');
+      if (events.mapShown) trackUsage('car_station_map_seen');
       if (events.navigated) trackUsage('car_station_navigated');
     }).catch(()=>{});
   },[scope,car,data.ready,data.accountDeletionPending,data.demo,data.loadingFillups,data.fillupsError,data.fillups,data.observations,
