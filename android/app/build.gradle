@@ -71,6 +71,7 @@ repositories {
 }
 
 dependencies {
+    implementation "androidx.car.app:app:1.8.0-rc01"
     implementation "androidx.car.app:app-projected:1.8.0-rc01"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "com.google.firebase:firebase-messaging:25.0.1"
