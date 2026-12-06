@@ -49,6 +49,7 @@ final class TripStore extends SQLiteOpenHelper {
     }
 
     JSONArray read(String scope) throws JSONException {
+        prune(System.currentTimeMillis());
         JSONArray rows = new JSONArray();
         try (Cursor c = getReadableDatabase().rawQuery("SELECT start,end,km FROM distance WHERE scope=? AND end>=? ORDER BY start",
                 new String[]{scope, Long.toString(System.currentTimeMillis() - RETENTION_MS)})) {

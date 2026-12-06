@@ -55,7 +55,7 @@ public final class TripCaptureService extends Service implements LocationListene
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent open = PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return new NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
+        return new NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_push)
                 .setContentTitle("טנק מלא · מדידת נסיעות").setContentText(text).setOngoing(true)
                 .setContentIntent(open).addAction(0, "כיבוי", stop).build();
     }
