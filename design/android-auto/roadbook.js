@@ -165,7 +165,7 @@ const family=document.body.dataset.family;
 const isTank=family==="tank";
 const allTopics=[
  ["consumption","צריכה","t-insights"],["tank","המכל","gauge"],["receipts","קבלות","t-journal"],
- ["spending","הוצאות","layers"],["prices","מחירי דלק","tag"],["travel","נסועה","roads"],
+ ["spending","הוצאות","layers"],["prices","מחירי דלק","tag"],["travel","מרחקי נסיעה","roads"],
  ["care","טיפולים ותזכורות","wrench"],["ownership","עלות החזקה","shield"],["offers","הנחות בתחנות","fav"],
  ["issues","תקלות","bell"],["peers","השוואת צריכה","dash"],["documents","מסמכי הרכב","shield"],["business","דוח לעסק","t-journal"]
 ];
@@ -179,7 +179,7 @@ const pages=[
  ["versus","תחנות","השוואת עצירות"],["alternative","תחנות","החלפת חלופה"],["estimate","תחנות","עלות עצירה"],["method","תחנות","אופן החישוב"],["offers","תחנות","הנחות בתחנות"],["handoff","תחנות","מסירת יעד לניווט"],
  ["consumption","תובנות","צריכת דלק"],["segment","תובנות","בין שני תדלוקים"],["prices","תובנות","מחירים ששילמתי"],["spending","תובנות","הוצאות לפי חודש"],["peers","תובנות","השוואת צריכה"],["market","תובנות","עדכון מחיר"],
  ["history","יומן","קבלות ויומן הרכב"],["parked","יומן","רישום בעצירה"],["receipt","יומן","קבלת תדלוק"],["month","יומן","סיכום תדלוקים חודשי"],["event","יומן","פרטי רישום"],
- ["vehicle","רכב","הרכב שלי"],["tank","רכב","המכל והטווח"],["travel","רכב","נסועה ומד אוץ"],["care","רכב","טיפולים ותזכורות"],["service-plan","רכב","פרטי הטיפול הבא"],["ownership","רכב","עלות החזקה"],["policy","רכב","פירוט עלות שנתית"],["issues","רכב","תקלות למעקב"],["documents","רכב","מסמכי הרכב"],["business","רכב","דוח חודשי לעסק"]
+ ["vehicle","רכב","הרכב שלי"],["tank","רכב","המכל והטווח"],["travel","רכב","מרחקי נסיעה"],["care","רכב","טיפולים ותזכורות"],["service-plan","רכב","פרטי הטיפול הבא"],["ownership","רכב","עלות החזקה"],["policy","רכב","פירוט עלות שנתית"],["issues","רכב","תקלות למעקב"],["documents","רכב","מסמכי הרכב"],["business","רכב","דוח חודשי לעסק"]
 ];
 const extraRecords=[
  {id:"cabin",kind:"service",day:"2026-11-21",title:"החלפת מסנן מזגן",place:"מוסך העיר",odometer:43940,total:260,note:"הוחלף מסנן תא הנוסעים.",account:"care"},
@@ -228,7 +228,7 @@ function briefInfo(id){
  case "consumption":return {value:reading(segments[0].eff,"ק״מ/ל׳",1),sub:"בין שני התדלוקים האחרונים · "+segments[0].km+" ק״מ",route:"consumption"};
  case "receipts":return {value:money(fill.total),sub:byId.get(fill.id)[1]+" · "+dateLabel(fill.day)+" · "+fill.liters+" ל׳",route:"receipt"};
  case "spending":return {value:money(sum(sp,x=>x.value)),sub:"בנובמבר · דלק, טיפולים והוצאות נוספות",route:"spending"};
- case "travel":return {value:reading(Math.round(trackedKm/trackedDays),"ק״מ ביום"),sub:"מד אוץ אחרון "+safeNum(latestKm())+" ק״מ",route:"travel"};
+ case "travel":return {value:reading(Math.round(trackedKm/trackedDays),"ק״מ ביום"),sub:"קריאת הקילומטרים האחרונה "+safeNum(latestKm())+" ק״מ",route:"travel"};
  case "care":return {value:reading(dueAt-latestKm(),"ק״מ לטיפול"),sub:"או עד 20 בדצמבר · המוקדם מביניהם",route:"care"};
  case "ownership":return {value:money(sum(own,x=>x.value)),sub:"ממוצע חודשי · כולל ביטוח ורישוי",route:"ownership"};
  case "documents":return {value:"שני מסמכים",sub:"ביטוח עד 31 בדצמבר · רישוי עד 31 במרץ",route:"documents",text:true};
@@ -270,7 +270,7 @@ const sample=new URLSearchParams(location.search);
 const numLit=n=>unit(n,"ל׳");
 
 const iconBtn=(attr,label,i)=>`<button class="icon-button" ${attr} aria-label="${esc(label)}" title="${esc(label)}">${ic(i)}</button>`;
-const cmd=(attr,text,icon="",style="secondary")=>`<button class="control ${style}" ${attr}>${icon?ic(icon):""}<span>${esc(text)}</span></button>`;
+const cmd=(attr,text,icon="",style="secondary")=>`<button class="control ${style}" ${attr}>${icon?appIcon(icon):""}<span>${esc(text)}</span></button>`;
 const act=(k,t,i,style)=>cmd(`data-act="${k}"`,t,i,style);
 const go=(s,t)=>cmd(`data-target-nav="${s[0]}"`,t||"ניווט ל"+s[1],"nav","primary");
 const detail=(s,label="פרטי התחנה")=>cmd(`data-station="${s[0]}"`,label,"pin");
@@ -302,7 +302,7 @@ function scenarioNote(){
  };
  const n=table[state.sample];
  const parked=companion.parkedButton();
- return (parked?actions(parked):"")+(n?`<button class="scenario-note" ${n[2]}>${ic(n[0])}<span>${n[1]}</span>${ic("chev")}</button>`:"");
+ return (parked?actions(parked):"")+(n?`<button class="scenario-note" ${n[2]}>${appIcon(n[0])}<span>${n[1]}</span>${ic("chev")}</button>`:"");
 }
 function pickedStops(){
  const s=featured(),other=rankedNearby().find(x=>x.station[0]!==s[0]);
@@ -320,10 +320,13 @@ function sortBar(){
 const selected=(list,id)=>list.find(s=>s[0]===id)||list[0];
 function stopRows(list,picked,{field="spot",prices=true,byCost=false}={}){
  return list.map((s,i)=>{
-  const q=quote(s),r=atStation(s)[0],value=byCost&&q?.total!=null?money(q.total):r?perLiter(r.price):q?perLiter(q.price):"";
-  const priceTag=byCost&&q?.total!=null?"אומדן לעצירה":r?"שילמת · "+dateLabel(r.day):q?"לליטר בדוגמה":"";
+  const q=quote(s),r=atStation(s)[0];
+  const stopTotal=byCost && q?.total!=null;
+  const value=stopTotal?money(q.total):r?perLiter(r.price):q?perLiter(q.price):"";
+  const priceTag=stopTotal?"אומדן לעצירה":r?"שילמת · "+dateLabel(r.day):q?"מחיר לדוגמה":"";
+  const unitLabel=!stopTotal ? ' <span class="stop-price-unit">לליטר</span>' : "";
   const line=gps()?meta(distance(s),s[8]||""):shortAddress(s);
-  return `<button class="stop-row" data-${field}="${s[0]}" ${field!=="station"?`aria-pressed="${picked?.[0]===s[0]}"`:""}><span class="stop-no">${i+1}</span><span class="row-name"><b>${esc(s[1])}</b><small>${esc(line)}</small></span>${prices&&value?`<span class="row-value"><b>${value}</b><small>${esc(priceTag)}</small></span>`:""}${field==="station"?ic("chev"):""}</button>`;
+  return `<button class="stop-row" data-${field}="${s[0]}" ${field!=="station"?`aria-pressed="${picked?.[0]===s[0]}"`:""}><span class="stop-no">${i+1}</span><span class="row-name"><b>${esc(s[1])}</b><small>${esc(line)}</small></span>${prices&&value?`<span class="row-value"><b>${value}${unitLabel}</b><small>${esc(priceTag)}</small></span>`:""}${field==="station"?ic("chev"):""}</button>`;
  }).join("");
 }
 const empty=(title,sub,buttons="")=>`<div class="empty"><h2>${esc(title)}</h2><p>${esc(sub)}</p>${buttons}</div>`;
@@ -540,7 +543,7 @@ function marketPage(){
 
 function receiptSlip(r,{compact=false,open=true}={}){
  const s=byId.get(r.id),city=receiptPlaces.get(r.id)||s[2];
- return `<article class="slip ${compact?"short-slip":""}"><div class="slip-top">${ic("receipt")}<b>קבלת תדלוק</b><span>${dateLabel(r.day)} 2026</span></div><div class="slip-id">${brand(s)}<div><h2>${esc(s[1])}</h2><p>${esc(city)} · בנזין 95</p></div></div><div class="slip-lines">${row("כמות",numLit(r.liters))}${row("מחיר לליטר",perLiter(r.price))}${!compact?row("מד אוץ",unit(r.odo,"ק״מ")):""}</div><div class="slip-total"><span>שולם</span><strong>${money(r.total)}</strong></div>${open?receiptButton(r,"פתיחת הקבלה","slip-link"):""}</article>`;
+ return `<article class="slip ${compact?"short-slip":""}"><div class="slip-top">${ic("receipt")}<b>קבלת תדלוק</b><span>${dateLabel(r.day)} 2026</span></div><div class="slip-id">${brand(s)}<div><h2>${esc(s[1])}</h2><p>${esc(city)} · בנזין 95</p></div></div><div class="slip-lines">${row("כמות",numLit(r.liters))}${row("מחיר לליטר",perLiter(r.price))}${!compact?row("מד הקילומטרים",unit(r.odo,"ק״מ")):""}</div><div class="slip-total"><span>שולם</span><strong>${money(r.total)}</strong></div>${open?receiptButton(r,"פתיחת הקבלה","slip-link"):""}</article>`;
 }
 function reference(r){
  const ref=newestReference(r);
@@ -557,7 +560,7 @@ function priceTrend(r){
 function receiptScreen(r){
  const s=byId.get(r.id),trend=priceTrend(r),sourceId=receiptPlaces.get(r.id)||s[2],foot=actions(go(s,"ניווט לתחנה"),detail(s));
  const head=heading("קבלת תדלוק",dateLabel(r.day)+" 2026 · "+sourceId);
- const readings=layer("receipt-metric",placeIdentitySmall(s)+label("שולם בתחנה","receipt")+`<div class="readout-lead">${money(r.total)}</div>`+`<div class="receipt-units">${readout("כמות",numLit(r.liters))}${readout("מחיר לליטר",perLiter(r.price))}</div>`+row("מד אוץ",unit(r.odo,"ק״מ"))+foot);
+ const readings=layer("receipt-metric",placeIdentitySmall(s)+label("שולם בתחנה","receipt")+`<div class="readout-lead">${money(r.total)}</div>`+`<div class="receipt-units">${readout("כמות",numLit(r.liters))}${readout("מחיר לליטר",perLiter(r.price))}</div>`+row("מד הקילומטרים",unit(r.odo,"ק״מ"))+foot);
  if(family==="cluster")return sheet(head,split(readings,layer("evidence-zone",trend+reference(r)),"receipt-grid"),"receipt-page");
  const ticket=receiptSlip(r,{open:false});
  const side=family==="atlas"&&!trend?layer("geo-receipt",geo([s],s)+reference(r)):layer("evidence-zone",trend+reference(r));
@@ -581,7 +584,7 @@ function monthScreen(){
 }
 function tankPage(){
  const s=featured();
- if(!known())return sheet(heading("המכל שלי","קורולה · בנזין 95"),split(layer("editorial-lead",empty("האומדן מחכה לנתוני צריכה","הטווח יחושב לאחר שיירשמו תדלוקים מלאים עם מד אוץ.",act("browse","תחנות באזור","pin","primary"))),geo([s],s),"tank-layout"));
+ if(!known())return sheet(heading("המכל שלי","קורולה · בנזין 95"),split(layer("editorial-lead",empty("האומדן מחכה לנתוני צריכה","הטווח יחושב לאחר שיירשמו תדלוקים מלאים עם מד הקילומטרים.",act("browse","תחנות באזור","pin","primary"))),geo([s],s),"tank-layout"));
  const liters=Math.round(level()*tank.capacity),range=distanceToReserve(),low=reserveLow();
  const gauges=`<div class="tank-instrument"><div>${label(low?"אומדן דלק שנותר":"טווח עד סף הרזרבה","fuel")}<div class="readout-lead">${low?numLit(liters):unit(range,"ק״מ")}</div>${source(companion.trip().label)}</div>${family==="cluster"?gaugeDial():""}</div>`;
  const stats=`<div class="tank-stats">${readout("אומדן במכל",numLit(liters))}${readout("מקום למילוי",numLit(Math.round(spaceInTank())))}${readout("קיבולת",numLit(tank.capacity))}</div>`;
@@ -598,7 +601,7 @@ function handoff(s){
 
 const companion = window.createCompanionPreview({
  family, state, pumpStation:byId.get("1661"), segment:segments[0], average:safeNum(economy,1),
- ui:{act,actions,empty,factLine,heading,layer,reading,routeBtn,sectionTitle,sheet,source,split}
+ ui:{act,actions,appIcon,atStation,brand,dateLabel,distance,empty,esc,factLine,heading,label,layer,perLiter,reading,routeBtn,sectionTitle,sheet,shortAddress,source,split}
 });
 
 function navBar(){
@@ -606,8 +609,8 @@ function navBar(){
  const nearby=["stations","map","station","search","pair","other","estimate","breakdown","template","offers"].includes(f.kind);
  const insight=["consumption","segment","prices","spending","peers","change"].includes(f.kind);
  const journal=["history","receipt","month","event","parked"].includes(f.kind);
- const group=nearby?"stations":insight?"consumption":journal?"history":["tank","travel","care","plan","ownership","issues","policy","vehicle","documents","business"].includes(f.kind)?"vehicle":"drive";
- const all=isTank?[["drive","בית","t-home"],["history","יומן","t-journal"],["stations","תחנות","t-pump"],["consumption","תובנות","t-insights"],["vehicle","רכב","t-car"]]:[["drive","מפה","map"],["stations","תחנות","pin"],["consumption","תובנות","t-insights"],["history","קבלות","receipt"],["vehicle","הרכב","car"]];
+ const group=f.kind==="map"&&!isTank?"drive":nearby?"stations":insight?"consumption":journal?"history":["tank","travel","care","plan","ownership","issues","policy","vehicle","documents","business"].includes(f.kind)?"vehicle":"drive";
+ const all=isTank?[["drive","בית","t-home"],["history","יומן","t-journal"],["stations","תחנות","t-pump"],["consumption","תובנות","t-insights"],["vehicle","רכב","t-car"]]:[["drive","מפה","map"],["stations","תחנות","pin"],["consumption","תובנות","t-insights"],["history","יומן","receipt"],["vehicle","הרכב","car"]];
  const top=deep?cmd('data-act="back" aria-label="חזרה למסך הקודם"',"חזרה","back","back-control"):`<button class="brand-home" data-tab="drive" aria-label="טנק מלא, מסך הבית"><img alt="" src="${assets.logo}"><span>טנק מלא</span></button>`;
  $("top").innerHTML=top+`<nav class="nav-tabs" aria-label="תפריטי הרכב">${all.map(([id,name,icon])=>`<button data-tab="${id}" ${group===id?'aria-current="page"':''}>${appIcon(icon)}<span>${name}</span></button>`).join('')}</nav>`+(!isTank?`<div class="nav-context">${iconBtn('data-act="search"',"חיפוש תחנה או יישוב","search")}</div>`:"");
 }
@@ -627,7 +630,7 @@ function cardContext(id){
  let facts;
  switch(id){
   case "receipts":
-   facts=[["מחיר לליטר",perLiter(last.price)],["מד אוץ בקבלה",reading(last.odo,"ק״מ")]];break;
+   facts=[["מחיר לליטר",perLiter(last.price)],["מד הקילומטרים בקבלה",reading(last.odo,"ק״מ")]];break;
   case "prices":{
    const ref=newestReference(last);
    if(!ref)return "";
@@ -714,7 +717,7 @@ function coverageEmpty(t,b){return sheet(insightHead("תובנות",t),fullEmpty
 const unitSwitch=()=>tabset([["km","ק״מ לליטר"],["hundred","ל׳ ל־100 ק״מ"]],state.measure,"measure","יחידת צריכה");
 const showEff=v=>state.measure==="hundred"?reading(100/v,"ל׳ ל־100 ק״מ",1):reading(v,"ק״מ/ל׳",1);
 function consumptionScreen(){
- if(!known())return coverageEmpty("consumption","נדרשים שני תדלוקים מלאים עם קריאת מד אוץ כדי למדוד מקטע נסיעה.");
+ if(!known())return coverageEmpty("consumption","נדרשים שני תדלוקים מלאים עם קריאת מד הקילומטרים כדי למדוד מקטע נסיעה.");
  const chosen=segments.find(s=>s.day===state.segment)||segments[0],chron=[...segments].reverse(),n=chron.findIndex(x=>x.day===chosen.day),units=state.measure==="hundred"?"ל׳ ל־100 ק״מ":"ק״מ לליטר";
  const panel=layer("analytic-panel",bigNumber("צריכה במקטע הנבחר",showEff(chosen.eff),dateLabel(chosen.from)+" – "+dateLabel(chosen.day))+chartLine(chron.map(x=>state.measure==="hundred"?100/x.eff:x.eff),{at:n,unitLabel:units,dates:chron.map(x=>x.day)})+factLine("ממוצע משוקלל",showEff(economy),"לפי המרחק והליטרים ב־5 המקטעים")+routeBtn("segment","לפירוט המקטע","chev","primary"));
  const choices=layer("analytic-list",sectionTitle("בין תדלוקים","חמישה מקטעים מלאים")+`<div class="scroll segment-list">${segments.map(x=>`<button data-segment="${x.day}" aria-pressed="${x.day===chosen.day}"><span><b>${dateLabel(x.from)} – ${dateLabel(x.day)}</b><small>${safeNum(x.km)} ק״מ · ${x.liters} ל׳</small></span><strong>${showEff(x.eff)}</strong></button>`).join("")}</div>`);
@@ -723,7 +726,7 @@ function consumptionScreen(){
 function segmentScreen(){
  if(!known())return coverageEmpty("consumption","פרטי המקטע יופיעו אחרי שני תדלוקים מלאים.");
  const sel=segments.find(s=>s.day===state.segment)||segments[0],r=receiptByDate.get(sel.day),a=receiptByDate.get(sel.from);
- const basis=layer("analytic-panel",bigNumber("מרחק חלקי הדלק שנצרך",showEff(sel.eff))+factLine("מרחק שנמדד",reading(sel.km,"ק״מ"),"הפרש בין קריאות מד האוץ")+factLine("כמות בתדלוק הסוגר",reading(sel.liters,"ל׳"))+source("המקטע מתחיל ומסתיים בתדלוק מלא."));
+ const basis=layer("analytic-panel",bigNumber("מרחק חלקי הדלק שנצרך",showEff(sel.eff))+factLine("מרחק שנמדד",reading(sel.km,"ק״מ"),"הפרש בין קריאות מד הקילומטרים")+factLine("כמות בתדלוק הסוגר",reading(sel.liters,"ל׳"))+source("המקטע מתחיל ומסתיים בתדלוק מלא."));
  const receipts=layer("analytic-list",sectionTitle("שתי הקבלות במקטע")+[a,r].map((v,i)=>factLine(i?"סיום · "+dateLabel(v.day):"התחלה · "+dateLabel(v.day),reading(v.odo,"ק״מ"),byId.get(v.id)[1],`data-receipt="${v.day}"`)).join(""));
  return sheet(heading("פרטי המקטע",dateLabel(sel.from)+" – "+dateLabel(sel.day)),split(basis,receipts,"report-spread"));
 }
@@ -786,36 +789,36 @@ function historyView(){
 function eventView(f){
  const r=dataEvents().find(x=>x.id===f.id);
  if(!r)return sheet(heading("פרטי רישום"),fullEmpty("אין רישום זמין","הרישום יופיע לאחר שיתווסף ליומן."));
- const main=layer("analytic-panel",smallTag(iconByEvent[r.kind],groupLabels[r.kind])+bigNumber(r.title,money(r.total),r.place)+factLine("תאריך",esc(calendar(r.day)))+(r.odometer?factLine("מד אוץ",reading(r.odometer,"ק״מ")):"")+source(r.note));
+ const main=layer("analytic-panel",smallTag(iconByEvent[r.kind],groupLabels[r.kind])+bigNumber(r.title,money(r.total),r.place)+factLine("תאריך",esc(calendar(r.day)))+(r.odometer?factLine("מד הקילומטרים",reading(r.odometer,"ק״מ")):"")+source(r.note));
  const same=monthRows(r.day.slice(0,7)).filter(x=>x.id!==r.id).slice(0,3);
  const panel=layer("analytic-list",sectionTitle("עוד באותו חודש")+same.map(x=>eventLine(x)).join("")+cmd(`data-spend-period="${r.day.slice(0,7)}"`,"להוצאות החודש","layers"));
  return sheet(heading("פרטי רישום",carName),split(main,panel,"report-spread"));
 }
 function homeVehicle(){
  const v=known();
- const mast=layer("vehicle-identity",smallTag("t-car","הרכב הפעיל")+`<h2>${carName}</h2>${plate()}`+factLine("סוג דלק","בנזין 95")+factLine("קיבולת המכל",reading(tank.capacity,"ל׳"))+factLine("מד אוץ אחרון",v?reading(latestKm(),"ק״מ"):"—",v?dateLabel(visits[0].day):"טרם נרשם",'data-open="travel"'));
- const links=[["tank","המכל והטווח","gauge"],["travel","נסועה ומד אוץ","roads"],["care","טיפולים ותזכורות","wrench"],["issues","תקלות למעקב","bell"],["ownership","עלות החזקה","shield"],["documents","מסמכי הרכב","shield"]];
+ const mast=layer("vehicle-identity",smallTag("t-car","הרכב הפעיל")+`<h2>${carName}</h2>${plate()}`+factLine("סוג דלק","בנזין 95")+factLine("קיבולת המכל",reading(tank.capacity,"ל׳"))+factLine("קריאת הקילומטרים האחרונה",v?reading(latestKm(),"ק״מ"):"—",v?dateLabel(visits[0].day):"טרם נרשם",'data-open="travel"'));
+ const links=[["tank","המכל והטווח","gauge"],["travel","מרחקי נסיעה","roads"],["care","טיפולים ותזכורות","wrench"],["issues","תקלות למעקב","bell"],["ownership","עלות החזקה","shield"],["documents","מסמכי הרכב","shield"]];
  if(state.sample==="business")links.push(["business","דוח חודשי לעסק","t-journal"]);
  const panel=layer("vehicle-menu",sectionTitle("נתוני הרכב")+`<div class="scroll">${links.map(([k,t,icon])=>{const b=briefInfo(k);return `<button data-open="${k}">${appIcon(icon)}<span>${t}</span><b>${b.value}</b>${ic("chev")}</button>`}).join("")}</div>`);
  return sheet(heading("הרכב שלי"),split(mast,panel,"vehicle-layout"));
 }
 function travelView(){
- if(!known())return sheet(heading("נסועה ומד אוץ"),fullEmpty("טרם נרשם מד אוץ","ממוצע הנסועה יחושב כשיהיו שתי קריאות מתוארכות."));
+ if(!known())return sheet(heading("מרחקי נסיעה"),fullEmpty("עדיין אין קריאת קילומטרים","אחרי שתי קריאות מד קילומטרים אפשר לחשב מרחק ממוצע ליום."));
  const latest=visits[0],list=layer("analytic-list",sectionTitle("קריאות מהקבלות")+`<div class="scroll">${visits.map(r=>factLine(dateLabel(r.day),reading(r.odo,"ק״מ"),byId.get(r.id)[1],`data-receipt="${r.day}"`)).join("")}</div>`);
- const hero=layer("analytic-panel",bigNumber("קריאה אחרונה",reading(latest.odo,"ק״מ"),"לפי הקבלה מ־"+calendar(latest.day))+factLine("נסועה ממוצעת",reading(trackedKm/trackedDays,"ק״מ ביום"))+factLine("מרחק מתועד",reading(trackedKm,"ק״מ"),trackedDays+" ימים · 21 באוקטובר עד 27 בנובמבר")+companion.distanceRow()+receiptButton(latest,"לקבלה האחרונה","primary"));
- return sheet(heading("נסועה ומד אוץ",carName),split(hero,list,"report-spread"));
+ const hero=layer("analytic-panel",bigNumber("קריאה אחרונה",reading(latest.odo,"ק״מ"),"לפי הקבלה מ־"+calendar(latest.day))+factLine("מרחק ממוצע ליום",reading(trackedKm/trackedDays,"ק״מ ביום"))+factLine("מרחק מתועד",reading(trackedKm,"ק״מ"),trackedDays+" ימים · 21 באוקטובר עד 27 בנובמבר")+companion.distanceRow()+receiptButton(latest,"לקבלה האחרונה","primary"));
+ return sheet(heading("מרחקי נסיעה",carName),split(hero,list,"report-spread"));
 }
 function careView(plan=false){
  const data=dataEvents().filter(x=>x.kind==="service");
  if(!known())return sheet(heading("טיפולים ותזכורות"),fullEmpty("אין עדיין תזכורת טיפול","תזכורות ורישומי טיפולים לרכב יופיעו כאן."));
- const lead=layer("analytic-panel",smallTag("wrench","הטיפול הבא")+bigNumber("טיפול תקופתי",reading(dueAt-latestKm(),"ק״מ נותרו"),"לפי מד האוץ האחרון · "+calendar(visits[0].day))+factLine("יעד קילומטראז׳",reading(dueAt,"ק״מ"))+factLine("יעד תאריך","20 בדצמבר 2026","המוקדם מביניהם")+(plan?factLine("תדירות","אחת לשנה או כל 15,000 ק״מ"):routeBtn("service-plan","לפרטי התזכורת","chev","primary")));
+ const lead=layer("analytic-panel",smallTag("wrench","הטיפול הבא")+bigNumber("טיפול תקופתי",reading(dueAt-latestKm(),"ק״מ נותרו"),"לפי קריאת הקילומטרים האחרונה · "+calendar(visits[0].day))+factLine("יעד קילומטראז׳",reading(dueAt,"ק״מ"))+factLine("יעד תאריך","20 בדצמבר 2026","המוקדם מביניהם")+(plan?factLine("תדירות","אחת לשנה או כל 15,000 ק״מ"):routeBtn("service-plan","לפרטי התזכורת","chev","primary")));
  const right=layer("analytic-list",companion.reminderRow()+sectionTitle(plan?"רישומי טיפול ברכב":"טיפולים אחרונים")+data.map(r=>eventLine(r)).join("")+cmd('data-open-ledger="care"',"ליומן הטיפולים","receipt"));
  return sheet(heading(plan?"תזכורת לטיפול":"טיפולים ותזכורות",carName),split(lead,right,"report-spread"));
 }
 function issuesView(){
  if(!known())return sheet(heading("תקלות למעקב"),fullEmpty("אין תקלות מתועדות","תקלה שתירשם לרכב תופיע כאן."));
  const info=layer("analytic-panel",smallTag("bell","פתוחה")+`<h2 class="report-title">רעש ממאוורר המזגן</h2>`+factLine("נפתחה","29 בנובמבר 2026")+factLine("סטטוס","ממתינה לבדיקה")+source("בהפעלה מהירה נשמע רשרוש. נקבע מעקב בטיפול הבא."));
- const next=layer("analytic-list",sectionTitle("קשור לטיפול")+factLine("טיפול תקופתי","20 בדצמבר","או מד אוץ 45,000 ק״מ",'data-open="service-plan"')+cmd('data-event="cabin"',"לרישום החלפת מסנן המזגן","receipt"));
+ const next=layer("analytic-list",sectionTitle("קשור לטיפול")+factLine("טיפול תקופתי","20 בדצמבר","או כשהרכב יגיע ל־45,000 ק״מ",'data-open="service-plan"')+cmd('data-event="cabin"',"לרישום החלפת מסנן המזגן","receipt"));
  return sheet(heading("תקלות למעקב",carName),split(info,next,"report-spread"));
 }
 function ownerView(){
@@ -864,7 +867,7 @@ const storageKey="tank-car-briefs-v2-"+family;
 function persist(push=false){
  if(embedded)return;
  if(push)entryDepth++;
- const key=atKey(),url=location.pathname+location.search+(key==="home"?"":"#"+key);
+ const key=atKey(),url=companion.viewUrl(key==="home"?"":"#"+key);
  const payload={study:storageKey,depth:entryDepth,value:structuredClone(state)};
  try{history[push?"pushState":"replaceState"](payload,"",url);}catch{/* Some offline viewers restrict URL replacement. */}
 }
@@ -880,7 +883,7 @@ function redraw({keep=false,focus="",asPage=false}={}){
  const modal=$("handoff"),active=state.modal&&byId.get(state.modal);
  modal.hidden=!active;modal.innerHTML=active?handoff(active):"";surface.inert=!!active;$("top").inert=!!active;
  $("sample").value=state.sample;tour.value=atKey();
- document.querySelectorAll("[data-mode]").forEach(e=>e.setAttribute("aria-pressed",String(e.dataset.mode===state.mode)));
+ document.querySelectorAll("button[data-mode]").forEach(e=>e.setAttribute("aria-pressed",String(e.dataset.mode===state.mode)));
  const theme=document.querySelector('[data-act="theme"]');theme.innerHTML=ic(state.night?"sun":"moon");theme.setAttribute("aria-label",state.night?"מעבר למצב יום":"מעבר למצב לילה");
  fit();
  if(active)modal.querySelector("button")?.focus({preventScroll:true});
@@ -1016,12 +1019,18 @@ document.addEventListener("keydown",e=>{
  if(e.target.closest?.("[data-deck]")&&["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();cycle(e.key==="ArrowLeft"?1:-1,".deck-main");return;}
  if(e.target.id==="query"&&e.key==="Enter"){e.preventDefault();actOn("done");}
 });
-function jump(raw,push=false){
+function jump(raw,push=false,scenario){
  const k=raw||"home",night=state.night,previousMode=state.mode,previousSample=state.sample;
  Object.assign(state,structuredClone(defaults));state.night=night;
- if(push)state.sample=previousSample;
- state.mode=["month","paid"].includes(k)||(!push&&k==="parked"&&sample.get("park")==="1")?"park":push?previousMode:"drive";
- if(k==="market")state.sample="change";if(k==="business")state.sample="business";
+ const params = new URLSearchParams(location.search);
+ const requested = scenario ?? (push ? previousSample : params.get("scenario"));
+ const validScenario = [...$("sample").options].some(option => option.value === requested);
+ if (validScenario) state.sample = requested;
+ state.mode=["month","paid"].includes(k)||(!push&&params.get("park")==="1")?"park":push?previousMode:"drive";
+ if (!validScenario || (push && !scenario)) {
+  if (k === "market") state.sample = "change";
+  if (k === "business") state.sample = "business";
+ }
  if(k==="wide"){shape.value="wide";document.body.dataset.shape="wide";}
  if(k==="alternative"||k==="method"){
   const pair=newPair();
@@ -1050,10 +1059,11 @@ function restore(e){
 window.addEventListener("popstate",restore);
 window.addEventListener("hashchange",()=>{if((location.hash.slice(1)||"home")!==atKey())restore();});
 tour.addEventListener("change",()=>{persist();jump(tour.value,true);});
-$("sample").addEventListener("change",e=>{const s=e.target.value,night=state.night,mode=state.mode,current=frame().kind;
- persist();Object.assign(state,structuredClone(defaults),{sample:s,night,mode});
- if(["parked","tank","travel","care","plan","map"].includes(current))state.stack=[{kind:current}];
- redraw();persist(true);});
+$("sample").addEventListener("change",e=>{
+ const current=atKey();
+ persist();
+ jump(current,true,e.target.value);
+});
 shape.addEventListener("change",()=>{document.body.dataset.shape=shape.value;fit();});
 if("ResizeObserver" in window)new ResizeObserver(fit).observe(mount);else window.addEventListener("resize",fit);
 document.querySelectorAll("[data-logo]").forEach(el=>el.src=assets.logo);restore();document.fonts.ready.then(fit);

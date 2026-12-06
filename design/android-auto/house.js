@@ -277,7 +277,7 @@ const sample=new URLSearchParams(location.search);
 const numLit=n=>unit(n,"ל׳");
 
 const iconBtn=(attr,label,i)=>`<button class="icon-button" ${attr} aria-label="${esc(label)}" title="${esc(label)}">${ic(i)}</button>`;
-const cmd=(attr,text,icon="",style="secondary")=>`<button class="control ${style}" ${attr}>${icon?ic(icon):""}<span>${esc(text)}</span></button>`;
+const cmd=(attr,text,icon="",style="secondary")=>`<button class="control ${style}" ${attr}>${icon?appIcon(icon):""}<span>${esc(text)}</span></button>`;
 const act=(k,t,i,style)=>cmd(`data-act="${k}"`,t,i,style);
 const go=(s,t)=>cmd(`data-target-nav="${s[0]}"`,t||"ניווט ל"+s[1],"nav","primary");
 const detail=(s,label="פרטי התחנה")=>cmd(`data-station="${s[0]}"`,label,"pin");
@@ -309,7 +309,7 @@ function scenarioNote(){
  };
  const n=table[state.sample];
  const parked=companion.parkedButton();
- return (parked?actions(parked):"")+(n?`<button class="scenario-note" ${n[2]}>${ic(n[0])}<span>${n[1]}</span>${ic("chev")}</button>`:"");
+ return (parked?actions(parked):"")+(n?`<button class="scenario-note" ${n[2]}>${appIcon(n[0])}<span>${n[1]}</span>${ic("chev")}</button>`:"");
 }
 function pickedStops(){
  const s=featured(),other=rankedNearby().find(x=>x.station[0]!==s[0]);
@@ -327,10 +327,13 @@ function sortBar(){
 const selected=(list,id)=>list.find(s=>s[0]===id)||list[0];
 function stopRows(list,picked,{field="spot",prices=true,byCost=false}={}){
  return list.map((s,i)=>{
-  const q=quote(s),r=atStation(s)[0],value=byCost&&q?.total!=null?money(q.total):r?perLiter(r.price):q?perLiter(q.price):"";
-  const priceTag=byCost&&q?.total!=null?"עלות משוערת":r?"שילמת · "+dateLabel(r.day):q?"לליטר בדוגמה":"";
+  const q=quote(s),r=atStation(s)[0];
+  const stopTotal=byCost && q?.total!=null;
+  const value=stopTotal?money(q.total):r?perLiter(r.price):q?perLiter(q.price):"";
+  const priceTag=stopTotal?"עלות משוערת":r?"שילמת · "+dateLabel(r.day):q?"מחיר לדוגמה":"";
+  const unitLabel=!stopTotal ? ' <span class="stop-price-unit">לליטר</span>' : "";
   const line=gps()?meta(distance(s),s[8]||""):shortAddress(s);
-  return `<button class="stop-row" data-${field}="${s[0]}" ${field!=="station"?`aria-pressed="${picked?.[0]===s[0]}"`:""}><span class="stop-no">${i+1}</span><span class="row-name"><b>${esc(s[1])}</b><small>${esc(line)}</small></span>${prices&&value?`<span class="row-value"><b>${value}</b><small>${esc(priceTag)}</small></span>`:""}${field==="station"?ic("chev"):""}</button>`;
+  return `<button class="stop-row" data-${field}="${s[0]}" ${field!=="station"?`aria-pressed="${picked?.[0]===s[0]}"`:""}><span class="stop-no">${i+1}</span><span class="row-name"><b>${esc(s[1])}</b><small>${esc(line)}</small></span>${prices&&value?`<span class="row-value"><b>${value}${unitLabel}</b><small>${esc(priceTag)}</small></span>`:""}${field==="station"?ic("chev"):""}</button>`;
  }).join("");
 }
 const empty=(title,sub,buttons="")=>`<div class="empty"><h2>${esc(title)}</h2><p>${esc(sub)}</p>${buttons}</div>`;
@@ -610,7 +613,7 @@ function handoff(s){
 
 const companion = window.createCompanionPreview({
  family, state, pumpStation:byId.get("1661"), segment:segments[0], average:safeNum(economy,1),
- ui:{act,actions,empty,factLine,heading,layer,reading,routeBtn,sectionTitle,sheet,source,split}
+ ui:{act,actions,appIcon,atStation,brand,dateLabel,distance,empty,esc,factLine,heading,label,layer,perLiter,reading,routeBtn,sectionTitle,sheet,shortAddress,source,split}
 });
 
 function navBar(){
@@ -995,8 +998,8 @@ function persist(push=false){
  const isNew=push||!currentEntry;
  const entry=isNew?(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)):currentEntry;
  const data={study:storageKey,entry,depth:entryDepth+(push?1:0),value:structuredClone(state),view:viewMemory()};
- const url=location.pathname+location.search+hash;
- if(push||location.hash!==hash||history.state?.entry!==entry){
+ const url=companion.viewUrl(hash);
+ if(push||location.href!==url||history.state?.entry!==entry){
   try{history[push?"pushState":"replaceState"](data,"",url);}
   catch{if(!currentEntry)return;data.entry=currentEntry;data.depth=entryDepth;}
  }
@@ -1192,12 +1195,18 @@ document.addEventListener("keydown",e=>{
  if(e.target.closest?.("[data-deck]")&&["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();cycle(e.key==="ArrowLeft"?1:-1,".deck-main");return;}
  if(e.target.id==="query"&&e.key==="Enter"){e.preventDefault();actOn("done");}
 });
-function jump(raw,push=false){
+function jump(raw,push=false,scenario){
  const k=raw||"home",night=state.night,previousMode=state.mode,previousSample=state.sample;
  Object.assign(state,structuredClone(defaults));state.night=night;
- if(push)state.sample=previousSample;
- state.mode=["month","paid"].includes(k)||(!push&&k==="parked"&&sample.get("park")==="1")?"park":push?previousMode:"drive";
- if(k==="market")state.sample="change";if(k==="business")state.sample="business";
+ const params = new URLSearchParams(location.search);
+ const requested = scenario ?? (push ? previousSample : params.get("scenario"));
+ const validScenario = [...$("sample").options].some(option => option.value === requested);
+ if (validScenario) state.sample = requested;
+ state.mode=["month","paid"].includes(k)||(!push&&params.get("park")==="1")?"park":push?previousMode:"drive";
+ if (!validScenario || (push && !scenario)) {
+  if (k === "market") state.sample = "change";
+  if (k === "business") state.sample = "business";
+ }
  if(k==="wide"){shape.value="wide";document.body.dataset.shape="wide";}
  if(k==="alternative"||k==="method"){
   const pair=newPair();
@@ -1231,10 +1240,11 @@ function restore(e){
 window.addEventListener("popstate",restore);
 window.addEventListener("hashchange",()=>{if((location.hash.slice(1)||"home")!==atKey())restore();});
 tour.addEventListener("change",()=>{persist();jump(tour.value,true);});
-$("sample").addEventListener("change",e=>{const s=e.target.value,night=state.night,mode=state.mode,current=frame().kind;
- persist();Object.assign(state,structuredClone(defaults),{sample:s,night,mode});
- if(["parked","tank","travel","care","plan","map"].includes(current))state.stack=[{kind:current}];
- redraw();persist(true);});
+$("sample").addEventListener("change",e=>{
+ const current=atKey();
+ persist();
+ jump(current,true,e.target.value);
+});
 const shapeKey=storageKey+"-shape";
 if(!embedded){
  try{

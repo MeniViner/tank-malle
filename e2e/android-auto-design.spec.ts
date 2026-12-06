@@ -85,6 +85,30 @@ for (const family of ['tank','atlas']) {
       await expect(surface.getByRole('status')).toContainText('עדיין אין טיוטות');
     });
 
+    test('opens a specific stop and keeps the current screen when switching scenarios', async ({page, context}) => {
+      await page.goto('/design/android-auto/'+family+'.html?park=1&scenario=at-pump#parked');
+      const surface = page.locator('#surface');
+      await expect(page.locator('#sample')).toHaveValue('at-pump');
+      await expect(surface.getByRole('heading',{name:'פז ירמיהו'})).toBeVisible();
+      await expect(surface.locator('.stop-last-price')).toContainText(/27 בנוב׳.*7\.18.*לליטר/);
+      const issueIcon = surface.getByRole('button',{name:'סימון תקלה'}).locator('use');
+      const target = await issueIcon.getAttribute('href');
+      expect(target).toBe('#brand-wrench');
+      await expect(page.locator('symbol'+target)).toHaveCount(1);
+      await surface.getByRole('button',{name:'תדלוק חדש'}).click();
+      await expect(surface.getByRole('status')).toContainText('פז ירמיהו');
+
+      await page.locator('#tour').selectOption('map');
+      await page.locator('#sample').selectOption('gps-gap');
+      await expect(page.locator('#tour')).toHaveValue('map');
+      if (family === 'atlas') await expect(page.locator('#top [aria-current="page"]')).toHaveText('מפה');
+      const shared = await context.newPage();
+      await shared.goto(page.url());
+      await expect(shared.locator('#tour')).toHaveValue('map');
+      await expect(shared.locator('#sample')).toHaveValue('gps-gap');
+      await expect(shared.getByRole('button',{name:'חניה',exact:true})).toHaveAttribute('aria-pressed','true');
+    });
+
     test('keeps the cost and station screens reachable when a comparison cannot be made', async ({page}) => {
       const exceptions: string[] = [];
       page.on('pageerror', e => exceptions.push(e.message));
@@ -109,5 +133,19 @@ test('both gallery links open the parked comparison in parking mode', async ({pa
     const card = page.locator('article[data-id="'+family+'"]');
     await expect(card.getByRole('link').first()).toHaveAttribute('href', family+'.html?park=1#parked');
     await expect(card.frameLocator('iframe').locator('[data-act="mark-fillup"]')).toBeVisible();
+  }
+});
+
+test('the gallery compares both designs with the same update scenario', async ({page}) => {
+  await page.goto('/design/android-auto/index.html#demo-stop');
+  for (const family of ['tank','atlas']) {
+    const card = page.locator('article[data-id="'+family+'"]');
+    await expect(card.frameLocator('iframe').getByRole('heading',{name:'פז ירמיהו'})).toBeVisible();
+    await expect(card.getByRole('link').first()).toHaveAttribute('href',family+'.html?park=1&scenario=at-pump#parked');
+  }
+  await page.locator('#screen').selectOption('demo-range');
+  for (const family of ['tank','atlas']) {
+    const frame = page.locator('article[data-id="'+family+'"]').frameLocator('iframe');
+    await expect(frame.getByText(/קליטת GPS חלקית · האומדן/)).toBeVisible();
   }
 });

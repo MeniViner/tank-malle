@@ -1,6 +1,6 @@
 // Shared by the two interactive design studies. All trips, stops and prices here are fixtures.
 window.createCompanionPreview = function ({family, state, pumpStation, segment, average, ui}) {
-  const {act, actions, empty, factLine, heading, layer, reading, routeBtn, sectionTitle, sheet, source, split} = ui;
+  const {act, actions, appIcon, atStation, brand, dateLabel, distance, empty, esc, factLine, heading, label, layer, perLiter, reading, routeBtn, sectionTitle, sheet, shortAddress, source, split} = ui;
   const kinds = {fillup: "תדלוק", expense: "הוצאה", issue: "תקלה"};
   const memory = new Map();
   const isParked = () => state.mode === "park";
@@ -56,7 +56,9 @@ window.createCompanionPreview = function ({family, state, pumpStation, segment, 
     if (!isParked() || !Object.hasOwn(kinds, kind)) return;
     const rows = drafts(), last = rows.at(-1), now = Date.now();
     if (last?.kind === kind && now >= last.at && now - last.at < 10_000 || rows.length >= 64) return;
-    const updated = [...rows, {kind, at: now}];
+    const draft = {kind, at: now};
+    if (pump()) draft.stationId = pumpStation[0];
+    const updated = [...rows, draft];
     memory.set(key(), updated);
     try { sessionStorage.setItem(key(), JSON.stringify(updated)); } catch { /* See drafts(). */ }
   }
@@ -65,18 +67,43 @@ window.createCompanionPreview = function ({family, state, pumpStation, segment, 
     if (!isParked()) return sheet(head, layer("editorial-lead", empty("הרישום ייפתח בחניה",
       "כשהרכב בחניה אפשר לסמן עצירה ולהשלים את הפרטים בטלפון.")));
     const stop = pump(), rows = drafts(), last = rows.at(-1);
-    const editor = layer("analytic-panel", sectionTitle(stop ? "התחנה שזוהתה" : "מה תרצה לרשום?", stop) +
+    const identity = stop
+      ? label("התחנה שזוהתה", "pin") + sectionTitle(stop) + source(shortAddress(pumpStation) + " · " + distance(pumpStation))
+      : sectionTitle("מה תרצה לרשום?") + source("אפשר לבחור תחנה בהשלמת הרישום בטלפון.");
+    const previous = stop ? atStation(pumpStation)[0] : null;
+    const previousPrice = previous
+      ? '<div class="stop-last-price"><span>שילמת כאן ב־' + esc(dateLabel(previous.day)) + '</span><strong>' +
+        perLiter(previous.price) + ' <small>לליטר</small></strong></div>'
+      : "";
+    const editor = layer("stop-entry", '<div class="stop-heading"><div class="stop-identity">' + identity +
+      '</div>' + (stop ? brand(pumpStation) : "") + '</div>' + previousPrice +
       actions(act("mark-fillup", "תדלוק חדש", "fuel", "primary"), act("mark-expense", "סימון הוצאה", "receipt"),
-        act("mark-issue", "סימון תקלה", "bell")) +
-      source(stop ? "שם התחנה יתווסף לטיוטה." : "אפשר לבחור תחנה בהשלמת הרישום בטלפון."));
-    const status = last && Object.hasOwn(kinds, last.kind) ? "טיוטת " + kinds[last.kind] + " נשמרה" : "עדיין אין טיוטות";
+        act("mark-issue", "סימון תקלה", "wrench")));
+    const saved = last && Object.hasOwn(kinds, last.kind);
+    const status = saved ? "טיוטת " + kinds[last.kind] + " נשמרה" : "עדיין אין טיוטות";
+    const station = saved && last.stationId === pumpStation[0] ? source(pumpStation[1]) : "";
+    const count = saved ? '<span class="draft-count">' + reading(rows.length, rows.length === 1 ? "טיוטה" : "טיוטות") + '</span>' : "";
+    const feedback = '<div class="draft-feedback" role="status" aria-live="polite" aria-atomic="true">' +
+      '<span class="draft-symbol">' + appIcon(saved ? "check" : "receipt") + '</span>' +
+      '<div><strong>' + esc(status) + '</strong>' + station + '</div>' + count + '</div>';
     const result = state.sample === "after-fill"
       ? factLine("צריכה בתדלוק המלא האחרון", reading(segment.eff, "ק״מ/ל׳", 1), "ממוצע אישי " + average + " ק״מ לליטר")
       : "";
-    const journal = layer("analytic-list", sectionTitle("להשלמה בטלפון") +
-      '<div role="status" aria-live="polite">' + factLine(status, reading(rows.length, rows.length === 1 ? "טיוטה" : "טיוטות")) + '</div>' +
-      source(rows.length >= 64 ? "היומן הזמני מלא. יש להשלים טיוטות בחשבון בטלפון." : "פותחים חשבון ← רישום בעצירה ומשלימים את הפרטים.") + result);
-    return sheet(head, split(editor, journal, "report-spread"), "parked-page");
+    const nextStep = rows.length >= 64 ? "יומן ההדמיה מלא." : "בטלפון, בוחרים ״רישום בעצירה״ בתפריט ״חשבון״.";
+    const journal = layer("stop-queue", sectionTitle("להשלמה בטלפון") + feedback + result + source(nextStep));
+    return sheet(head, split(editor, journal, "parked-layout"), "parked-page");
   }
-  return {trip, kilometers, activeFix, distanceRow, reminderRow, parkedButton, parkedPage, mark};
+  function viewUrl(hash) {
+    const url = new URL(location.href);
+    // A file opened directly can use fragments for history without changing its query.
+    if (url.protocol !== "file:") {
+      if (state.sample === "city") url.searchParams.delete("scenario");
+      else url.searchParams.set("scenario", state.sample);
+      if (isParked()) url.searchParams.set("park", "1");
+      else url.searchParams.delete("park");
+    }
+    url.hash = hash;
+    return url.href;
+  }
+  return {trip, kilometers, activeFix, distanceRow, reminderRow, parkedButton, parkedPage, mark, viewUrl};
 };
