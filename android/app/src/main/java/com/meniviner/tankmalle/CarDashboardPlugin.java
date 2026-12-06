@@ -20,6 +20,18 @@ public final class CarDashboardPlugin extends Plugin {
     static synchronized void record(Context c, String key) {
         if (dashboard(c).optBoolean("metrics")) state(c).edit().putBoolean(key, true).apply();
     }
+    @PluginMethod public void entryReminder(PluginCall call) {
+        String scope = call.getString("scope", "");
+        if (scope.isEmpty() || !scope.equals(state(getContext()).getString("scope", ""))) {
+            call.reject("Vehicle changed");
+            return;
+        }
+        Boolean value = call.getBoolean("enabled");
+        if (value != null) CarEntryReminders.setEnabled(getContext(), scope, value);
+        JSObject result = new JSObject();
+        result.put("enabled", CarEntryReminders.enabled(getContext(), scope));
+        call.resolve(result);
+    }
     @PluginMethod public void stops(PluginCall call) {
         try {
             JSObject result = new JSObject();
@@ -40,9 +52,12 @@ public final class CarDashboardPlugin extends Plugin {
         synchronized (CarDashboardPlugin.class) {
         if (!scope.isEmpty() && scope.equals(state(getContext()).getString("scope","")) && data != null && scope.equals(data.optString("scope"))) {
             SharedPreferences prefs = state(getContext());
+            events.put("entryReminder",data.optBoolean("metrics") && prefs.getBoolean("entryReminder",false));
             events.put("shown",data.optBoolean("metrics") && prefs.getBoolean("shown",false));
             events.put("navigated",data.optBoolean("metrics") && prefs.getBoolean("navigated",false));
-            prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("navigated").apply();
+            prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("navigated").remove("entryReminder").apply();
+            org.json.JSONArray available = CarEntryReminders.rows(data, System.currentTimeMillis());
+            if (available == null || available.length() == 0) CarEntryReminders.cancel(getContext());
         }
         }
         call.resolve(events);

@@ -18,7 +18,8 @@ public final class TankTripsPlugin extends Plugin {
         String scope = owner.isEmpty() || vehicle.isEmpty() ? "" : owner + "/" + vehicle;
         SharedPreferences p = prefs();
         if (!scope.equals(p.getString("scope", "")) || !owner.equals(p.getString("owner", ""))) {
-            p.edit().putString("scope", scope).remove("dashboard").remove("shown").remove("navigated").apply();
+            p.edit().putString("scope", scope).remove("entryReminder").remove("dashboard").remove("shown").remove("navigated").apply();
+            CarEntryReminders.changeVehicle(getContext(), !owner.equals(p.getString("owner", "")));
             getContext().stopService(intent());
             if (!owner.equals(p.getString("owner", ""))) {
                 ParkedStops.clearAccount(getContext());

@@ -4,6 +4,12 @@ The projected entry point is a point-of-interest Car App Library service. The ph
 
 An optional fuel estimate shows litres and distance **to the configured reserve**. While today's snapshot is recent, the car can apply new measured distance from the native recorder without reopening the phone. Older snapshots are labelled or suppressed. This is a consumption model, not an ECU reading. There is no station-specific “fuel quality” score: the route, traffic and fill endpoints confound it.
 
+## Reminders when getting in
+
+In the phone app open **חשבון → התראות → תזכורת בטלפון בכניסה לרכב** and allow Android notifications. With trip measurement armed, Android Auto connection checks the selected vehicle. Opening the projected app also checks, independently of GPS recording. The first applicable reminder gets a phone notification, at most once per vehicle per local day. The phone can cache the next seven calendar days while open. Snoozes, dismissals, reminder preferences and muted Android channels are respected at the last sync. The notification opens the matching vehicle and reminder. A mileage reminder that crosses a threshold using recorded GPS since the latest unambiguous odometer explicitly labels the estimated distance. The odometer ledger stays based on driver readings.
+
+Device check: enable the setting, close the phone UI, connect twice, switch vehicles, snooze a reminder, deny notifications and test the next day with the phone UI asleep. Once the seven-day snapshot expires, reopen the phone app to refresh it.
+
 ## Recording a stop
 
 When the Android Auto host reports that the car is parked, the driver can mark a fill-up, expense or fault. This saves a timestamped draft for the active account and vehicle. When the projected home screen is open, a clear, recent position near one station also brings up a one-tap fill-up row with its name. It never records a purchase on proximity alone. Ambiguous or old fixes leave the station free to select. A marked expense or fault away from a known station can retain a single recent point on the device. The author can explicitly attach it to the editable note before saving. The host owns the parked gate, including on a phone projecting to a LEHX. A zero GPS speed does not unlock it.
