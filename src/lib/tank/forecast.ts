@@ -12,6 +12,8 @@
  * day counts, no infinities and no false zeros in the output.
  */
 
+import { distanceForDay, prepareTripEvidence, type TripDistance, type TripEvidence } from "./tripEvidence";
+import type { TankEvent } from "./observations";
 import type { BalanceResult } from "./balance";
 import { addLocalDays, elapsedDays, localWeekday, startOfLocalDay } from "./calendar";
 import {
@@ -49,6 +51,9 @@ export interface CurrentEstimate {
   anchorAgeDays: number | null;
   /** True when the anchor is too old to date a forecast from. */
   stale: boolean;
+  /** Accepted GPS distance within this projection, included in the distance below. */
+  observedTripKm?: number;
+  tripCoverage?: number | null;
   /** Distance forecast since the last measured odometer, in km. */
   forecastKmSinceOdometer: number | null;
 }
@@ -143,6 +148,7 @@ function kmBetween(
   from: number,
   to: number,
   routineScale: number,
+  trips?: TripEvidence,
 ): number {
   if (!(to > from)) return 0;
   let total = 0;
@@ -154,7 +160,9 @@ function kmBetween(
     const overlapEnd = Math.min(to, dayEnd);
     if (overlapEnd <= overlapStart) continue;
     const share = (overlapEnd - overlapStart) / (dayEnd - dayStart);
-    total += share * (schedule.routineKm[i] * routineScale + schedule.planKm[i]);
+    const routine = share * schedule.routineKm[i] * routineScale;
+    total += distanceForDay(routine, trips?.byDay.get(dayStart) ?? 0, trips?.coverage ?? null)
+      + share * schedule.planKm[i];
   }
   return total;
 }
@@ -234,6 +242,8 @@ function lattice(): Scenario[] {
 const SCENARIOS = lattice();
 
 export interface ForecastInput {
+  trips?: readonly TripDistance[];
+  events?: readonly TankEvent[];
   balance: BalanceResult;
   consumption: ConsumptionEstimate;
   mobility: MobilityEstimate;
@@ -292,6 +302,12 @@ export function forecast(input: ForecastInput): ForecastResult {
   const withPlans = buildSchedule(forecastFrom, horizon, mobility, upcoming, timeZone);
   const withoutPlans = buildSchedule(forecastFrom, horizon, mobility, [], timeZone);
 
+  const gpsFrom = lastOdometer?.precision === "day" && lastOdometer.day
+    ? Math.max(forecastFrom, addLocalDays(Date.parse(lastOdometer.day + "T12:00:00Z"), 1, timeZone))
+    : forecastFrom;
+  const trips = input.trips?.length ? prepareTripEvidence(input.trips, input.events ?? [], gpsFrom, now, timeZone) : undefined;
+  const distanceAt = (scale: number) => kmBetween(withoutPlans, forecastFrom, now, scale, trips);
+  const centralKm = distanceAt(1);
   const consumptionSd = consumption.sd ?? 0;
   const travelSd = mobility.sd ?? 0;
   const baseKmPerDay = mobility.kmPerDay;
@@ -319,7 +335,7 @@ export function forecast(input: ForecastInput): ForecastResult {
       const anchorLiters = usableAnchor + scenario.litersOffset * Math.max(anchor.sd, anchor.liters - usableAnchor);
       // A planned trip is not evidence that it happened. Keep current fuel
       // independent of unconfirmed plans, and apply them only to the future.
-      const forecastKm = kmBetween(withoutPlans, forecastFrom, now, routineScale);
+      const forecastKm = distanceAt(routineScale);
       const currentLiters =
         anchorLiters - (measuredKm + forecastKm) * scenarioConsumption;
 
@@ -362,7 +378,8 @@ export function forecast(input: ForecastInput): ForecastResult {
   const currentLiters = reserveRun.centralCurrent;
   const rawLevel = currentLiters / capacity;
   const currentSd = Math.sqrt(
-    anchor.sd ** 2 + ((measuredKm + kmBetween(withoutPlans, forecastFrom, now, 1)) * consumptionSd) ** 2,
+    anchor.sd ** 2 + ((measuredKm + centralKm) * consumptionSd) ** 2
+      + ((trips?.observedKm ?? 0) * litersPerKm * (trips?.coverage ? 0.08 : 0.2)) ** 2,
   );
 
   // A stale projection that ran below zero is unknown, not "0%". The tank is
@@ -377,7 +394,8 @@ export function forecast(input: ForecastInput): ForecastResult {
     asOf: now,
     anchorAgeDays,
     stale,
-    forecastKmSinceOdometer: kmBetween(withoutPlans, forecastFrom, now, 1),
+    forecastKmSinceOdometer: centralKm,
+    ...(trips?.observedKm ? { observedTripKm: trips.observedKm, tripCoverage: trips.coverage } : {}),
   };
 
   const toPassage = (

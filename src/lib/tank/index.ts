@@ -22,6 +22,7 @@ import {
   UNTRUSTED_CAPACITY_SD_FACTOR,
 } from "./config";
 import { estimateConsumption, type ConsumptionEstimate } from "./consumption";
+import type { TripDistance } from "./tripEvidence";
 import { forecast, type CurrentEstimate, type ForecastResult } from "./forecast";
 import { buildBehaviorSamples, learnHabitProfile, type BehaviorSample, type HabitProfile } from "./habits";
 import { estimateMobility, type MobilityEstimate } from "./mobility";
@@ -201,6 +202,7 @@ export interface TankEstimate {
 }
 
 export interface ProjectionInput {
+  trips?: readonly TripDistance[];
   fit: TankModelFit;
   vehicle: Vehicle | null | undefined;
   preferences: TankPreferences;
@@ -238,6 +240,8 @@ export function projectTank(input: ProjectionInput): TankEstimate {
           rangeToReserveKm: null,
         }
       : forecast({
+          trips: input.trips,
+          events: fit.events,
           balance: fit.balance,
           consumption: fit.consumption,
           mobility: fit.mobility,
@@ -449,6 +453,7 @@ export function tankInputSignature(input: {
 /** One-shot convenience: fit and project together. Used by tests and backtests. */
 export function estimateTank(
   input: TankModelInput & {
+    trips?: readonly TripDistance[];
     plans?: readonly TankPlan[];
     uid?: string | null;
     dismissedPrompts?: Partial<Record<NextUpdateKind, number>>;
@@ -463,6 +468,7 @@ export function estimateTank(
     preferences,
     plans,
     now: input.now,
+    trips: input.trips,
     dismissedPrompts: input.dismissedPrompts,
     inputSignature: tankInputSignature({
       uid: input.uid ?? null,
