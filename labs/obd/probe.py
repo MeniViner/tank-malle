@@ -54,12 +54,13 @@ def append_chunk(buffer, chunk):
 
 
 async def probe(command):
-    identity = await command("ATI")
+    identity = (await command("ATI")).partition(">")[0]
     if not re.search(r"ELM327|STN\d+", identity, flags=re.I):
         raise ValueError("Adapter did not identify as ELM327/STN. Use the vendor app for this transport.")
     for setup in ("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"):
-        reply = await command(setup)
-        if "OK" not in reply.upper().replace(">", "").split():
+        reply = (await command(setup)).partition(">")[0]
+        lines = [line.strip().upper() for line in reply.splitlines()]
+        if "OK" not in lines or any(line in ERROR_LINES for line in lines):
             raise ValueError("Adapter could not configure its read interface: " + setup)
     signals = {label: {"status": "unknown", "value": None} for label, _, _ in SIGNALS.values()}
     for base in range(0, 0xA1, 0x20):
