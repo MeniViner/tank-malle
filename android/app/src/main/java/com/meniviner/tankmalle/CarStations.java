@@ -35,13 +35,15 @@ final class CarStations {
         return result;
     }
     static List<Match> rank(List<Station> catalog, List<Station> history, Double lat, Double lon) {
-        Map<String,Station> stations = new LinkedHashMap<>();
-        for (Station s: catalog) if (s.located()) stations.put(s.key(),s);
+        Map<String,Station> official = new LinkedHashMap<>(), stations = new LinkedHashMap<>();
+        for (Station s: catalog) if (s.located()) official.putIfAbsent(s.key(),s);
+        // History is already newest-first. Preserve that order when location is unavailable.
         for (Station s: history) {
-            Station known = stations.get(s.key());
-            if (s.located()) stations.put(s.key(),s);
-            else if (known != null) stations.put(s.key(),new Station(s.id,s.name,known.lat,known.lon,s.paid,true));
+            Station known = s.id.isEmpty() ? null : official.get(s.key());
+            if (known != null) stations.putIfAbsent(s.key(),new Station(known.id,known.name,known.lat,known.lon,s.paid,true));
+            else if (s.located()) stations.putIfAbsent(s.key(),s);
         }
+        official.forEach(stations::putIfAbsent);
         List<Match> options = new ArrayList<>();
         for (Station s: stations.values()) {
             if (lat == null || lon == null) {

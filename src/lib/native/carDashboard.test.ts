@@ -12,3 +12,12 @@ it('does not use a legacy name as a guessed location',()=>{
   const fill=visit('a',2,7);
   expect(carStations([{...fill,station:{name:'מרכז'}}],'95',new Map(),5)).toEqual([]);
 });
+
+import cases from '../../../android/app/src/test/resources/car-range-cases.csv?raw';
+import { distanceForDay } from '../tank/tripEvidence';
+it('matches the distance cases used by the Java car display', () => {
+  for (const line of cases.trim().split('\n').slice(1)) {
+    const [routine,gps,coverage,gap,expected] = line.split(',');
+    expect(distanceForDay(+routine,+gps,+coverage || null,gap === 'true')).toBeCloseTo(+expected,8);
+  }
+});

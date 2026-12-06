@@ -1,0 +1,9 @@
+routine,gps,coverage,gap,estimatedKm
+30,0,0.95,false,30
+30,5,1,false,17.5
+30,5,1,true,30
+30,4,0,false,30
+30,36,0.9,false,40
+30,36,0.9,true,36
+0,12,0,false,12
+0,0,0,false,0

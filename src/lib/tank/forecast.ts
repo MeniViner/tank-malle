@@ -150,6 +150,7 @@ function kmBetween(
   to: number,
   routineScale: number,
   trips?: TripEvidence,
+  uncertaintyOnly = false,
 ): number {
   if (!(to > from)) return 0;
   let total = 0;
@@ -162,7 +163,13 @@ function kmBetween(
     if (overlapEnd <= overlapStart) continue;
     const share = (overlapEnd - overlapStart) / (dayEnd - dayStart);
     const routine = share * schedule.routineKm[i] * routineScale;
-    total += distanceForDay(routine, trips?.byDay.get(dayStart) ?? 0, trips?.coverage ?? null)
+    const gps = trips?.byDay.get(dayStart) ?? 0;
+    const incomplete = trips?.incompleteDays.has(dayStart) ?? false;
+    if (uncertaintyOnly) {
+      if (incomplete || (gps > 0 && trips?.coverage)) total += Math.max(0, routine - gps / (trips?.coverage ?? 1));
+      continue;
+    }
+    total += distanceForDay(routine, gps, trips?.coverage ?? null, incomplete)
       + share * schedule.planKm[i];
   }
   return total;
@@ -380,8 +387,7 @@ export function forecast(input: ForecastInput): ForecastResult {
   const rawLevel = currentLiters / capacity;
   // A short recorded day after good historical coverage may also be a missed trip.
   // Keep that alternative in the error budget even when the central estimate uses GPS.
-  const coverageGapKm = trips?.coverage
-    ? kmBetween(withoutPlans, forecastFrom, now, 1, { ...trips, coverage: null }) - centralKm : 0;
+  const coverageGapKm = trips ? kmBetween(withoutPlans, forecastFrom, now, 1, trips, true) : 0;
   const currentSd = Math.sqrt(
     anchor.sd ** 2 + ((measuredKm + centralKm) * consumptionSd) ** 2
       + ((trips?.observedKm ?? 0) * litersPerKm * (trips?.coverage ? 0.08 : 0.2)) ** 2
@@ -402,7 +408,8 @@ export function forecast(input: ForecastInput): ForecastResult {
     stale,
     forecastKmSinceOdometer: centralKm,
     gpsWindowStart: forecastFrom,
-    ...(trips?.observedKm ? { observedTripKm: trips.observedKm, tripCoverage: trips.coverage } : {}),
+    ...(trips?.observedKm ? { observedTripKm: trips.observedKm } : {}),
+    ...(trips?.observedKm || trips?.coverage ? { tripCoverage: trips.coverage } : {}),
   };
 
   const toPassage = (

@@ -6,17 +6,20 @@ export interface TripDistance {
   start: number;
   end: number;
   km: number;
+  /** A recorded GNSS outage carries time but no distance. Older buckets omit this field. */
+  gap?: boolean;
 }
 export interface TripEvidence {
   byDay: Map<number, number>;
+  incompleteDays: Set<number>;
   observedKm: number;
   /** Fraction of independent odometer distance recorded in recent closed intervals. */
   coverage: number | null;
   intervals: number;
 }
 
-function clean(rows: readonly TripDistance[], asOf: number): TripDistance[] {
-  const sorted = rows.filter(row => Number.isSafeInteger(row.start) && row.start > 0
+export function acceptedTripDistances(rows: readonly TripDistance[], asOf: number): TripDistance[] {
+  const sorted = rows.filter(row => !row.gap && Number.isSafeInteger(row.start) && row.start > 0
     && Number.isSafeInteger(row.end) && row.end <= asOf && row.end > row.start
     && row.end - row.start <= 6 * 60_000 && Number.isFinite(row.km) && row.km > 0
     && row.km <= (row.end - row.start) * 220 / 3_600_000).sort((a, b) => a.start - b.start || a.end - b.end);
@@ -36,7 +39,7 @@ function clean(rows: readonly TripDistance[], asOf: number): TripDistance[] {
 }
 
 /** Estimate capture coverage only from distance closed by real odometers before the projection. */
-function calibrate(rows: readonly TripDistance[], events: readonly TankEvent[], cutoff: number) {
+function calibrate(rows: readonly TripDistance[], events: readonly TankEvent[], cutoff: number, gaps: readonly TripDistance[]) {
   const ratios: number[] = [];
   let previous: { at: number; km: number } | undefined;
   let index = 0;
@@ -56,7 +59,9 @@ function calibrate(rows: readonly TripDistance[], events: readonly TankEvent[], 
         index++;
       }
       // An interval with no trips is evidence of missing coverage, too.
-      ratios.push(captured / (km - previous.km));
+      const start = previous.at;
+      const interrupted = gaps.some(gap => gap.start < event.at && gap.end > start);
+      ratios.push(interrupted ? 0 : captured / (km - previous.km));
       if (ratios.length > 3) ratios.shift();
     } else if (previous && km >= previous.km && event.at > previous.at) {
       continue; // Accumulate several short odometer updates into a useful interval.
@@ -70,23 +75,38 @@ function calibrate(rows: readonly TripDistance[], events: readonly TankEvent[], 
 
 export function prepareTripEvidence(input: readonly TripDistance[], events: readonly TankEvent[],
   from: number, now: number, zone: string): TripEvidence {
-  const rows = clean(input, now);
+  const rows = acceptedTripDistances(input, now);
+  const gaps = input.filter(r => r.gap === true && r.km === 0 && Number.isSafeInteger(r.start)
+    && Number.isSafeInteger(r.end) && r.start > 0 && r.end > r.start && r.end <= now);
   const byDay = new Map<number, number>();
-  let observedKm = 0;
+  const incompleteDays = new Set<number>();
+  for (const gap of gaps) {
+    if (gap.end <= from) continue;
+    for (let day = startOfLocalDay(Math.max(gap.start, from), zone); day < gap.end; day = addLocalDays(day, 1, zone)) {
+      incompleteDays.add(day);
+    }
+  }
+  let observedKm = 0, day = 0, next = 0;
   for (const row of rows) {
-    if (row.start < from) continue; // A bucket crossing a real reading cannot be split at that reading reliably.
-    const day = startOfLocalDay(row.start, zone);
-    const next = addLocalDays(day, 1, zone);
+    if (row.start < from) continue;
+    if (row.start >= next) {
+      day = startOfLocalDay(row.start, zone);
+      next = addLocalDays(day, 1, zone);
+    }
     const firstKm = row.km * (Math.min(next, row.end) - row.start) / (row.end - row.start);
     byDay.set(day, (byDay.get(day) ?? 0) + firstKm);
     if (row.end > next) byDay.set(next, (byDay.get(next) ?? 0) + row.km - firstKm);
     observedKm += row.km;
   }
-  return { byDay, observedKm, ...calibrate(rows, events, from) };
+  return { byDay, incompleteDays, observedKm, ...calibrate(rows, events, from, gaps) };
 }
 
-/** Sparse capture establishes a floor. Consistently calibrated capture can replace a typical day's routine. */
-export function distanceForDay(routine: number, gps: number, coverage: number | null): number {
+/** On an apparently short day, the same trace could mean a short drive or an unrecorded return.
+ * Split the difference between the two estimates until there is independent evidence. A known
+ * outage keeps the routine floor. On unusually long days the real kilometres remain a floor. */
+export function distanceForDay(routine: number, gps: number, coverage: number | null, incomplete = false): number {
   if (gps <= 0) return routine;
-  return coverage === null ? Math.max(routine, gps) : gps / coverage;
+  if (coverage === null || incomplete) return Math.max(routine, gps);
+  const corrected = gps / coverage;
+  return corrected >= routine ? corrected : (routine + corrected) / 2;
 }
