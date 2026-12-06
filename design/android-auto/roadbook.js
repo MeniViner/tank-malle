@@ -55,7 +55,7 @@ const visits=[
  ["2026-10-28","1661",33,7.15,42410],["2026-10-21","1661",35,7.16,42000]
 ].map(([day,id,liters,price,odo])=>({day,id,liters,price,odo,total:Math.round(liters*price*100)/100,at:Date.parse(day+"T10:00:00Z")}));
 const today=Date.parse("2026-12-03T10:00:00Z"),dayLength=86400000;
-const daysAgo=r=>Math.round((today-r.at)/dayLength);
+const daysAgo=r=>Math.round(((state.sample==="after-fill"?visits[0].at:today)-r.at)/dayLength);
 const dateLabel=day=>new Intl.DateTimeFormat("he-IL",{day:"numeric",month:"short",timeZone:"Asia/Jerusalem"}).format(new Date(day+"T10:00:00Z"));
 function median(values){const v=[...values].sort((a,b)=>a-b),i=Math.floor(v.length/2);return v.length%2?v[i]:(v[i-1]+v[i])/2;}
 const typical=median(visits.map(v=>v.liters));
@@ -69,14 +69,14 @@ const state={sample:"city",mode:"drive",night:false,root:"drive",stack:[],sort:"
 const known=()=>state.sample!=="nohistory";
 const gps=()=>state.sample!=="offline";
 const desert=()=>state.sample==="desert";
-const kilometers=s=>s[desert()?7:6]/1000;
+const kilometers=s=>companion.kilometers(s);
 const distance=s=>!gps()?"":kilometers(s)<1?Math.round(kilometers(s)*1000)+" מ׳ בקו אווירי":safeNum(kilometers(s),1)+" ק״מ בקו אווירי";
 const shortAddress=s=>conditions[s[0]]?.[0]||(s[8]?s[8]+", תל אביב":s[3]);
 const localReceipts=()=>known()?receipts:[];
 const atStation=s=>localReceipts().filter(v=>v.id===s[0]);
 function areaPool(){
  if(!gps())return [...new Set(localReceipts().map(v=>v.id))].map(id=>byId.get(id));
- const ordered=desert()?[...stations].sort((a,b)=>a[7]-b[7]):stations;
+ const ordered=desert()||state.sample==="at-pump"?[...stations].sort((a,b)=>kilometers(a)-kilometers(b)):stations;
  const within=ordered.filter(s=>kilometers(s)<=10);
  if(within.length)return within;
  const further=ordered.filter(s=>kilometers(s)<=25);
@@ -352,7 +352,7 @@ function drawMap(el){
  const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;
  const m=el.dataset.map==="north"?oldMap:mapsByKey.get(el.dataset.map);
  const list=el.dataset.ids.split(",").map(id=>byId.get(id)),points=list.map(s=>mapXY(s,m));
- const user=[null,null,null,null,32.091,34.7778],showUser=gps()&&!desert()&&covered(m,[user]);
+ const fix=companion.activeFix(),user=[null,null,null,null,fix.lat,fix.lng],showUser=gps()&&!desert()&&covered(m,[user]);
  const origin=showUser?mapXY(user,m):null,all=origin&&list.length>1?points.concat([origin]):points;
  const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),aspect=w/h;
  const spanX=Math.max(...xs)-Math.min(...xs),spanY=Math.max(...ys)-Math.min(...ys);
@@ -597,7 +597,7 @@ function handoff(s){
 
 
 const companion = window.createCompanionPreview({
- family, state, stationName:byId.get("1661")[1], segment:segments[0], average:safeNum(economy,1),
+ family, state, pumpStation:byId.get("1661"), segment:segments[0], average:safeNum(economy,1),
  ui:{act,actions,empty,factLine,heading,layer,reading,routeBtn,sectionTitle,sheet,source,split}
 });
 

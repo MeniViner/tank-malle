@@ -1,11 +1,26 @@
 // Shared by the two interactive design studies. All trips, stops and prices here are fixtures.
-window.createCompanionPreview = function ({family, state, stationName, segment, average, ui}) {
+window.createCompanionPreview = function ({family, state, pumpStation, segment, average, ui}) {
   const {act, actions, empty, factLine, heading, layer, reading, routeBtn, sectionTitle, sheet, source, split} = ui;
   const kinds = {fillup: "תדלוק", expense: "הוצאה", issue: "תקלה"};
   const memory = new Map();
   const isParked = () => state.mode === "park";
   const key = () => "tank-design-stops/" + family + "/" + state.sample;
-  const pump = () => state.sample === "at-pump" ? stationName : "";
+  const pump = () => state.sample === "at-pump" ? pumpStation[1] : "";
+  // Use the same fix for the station suggestion, the map dot and every distance label.
+  const cityFix = {lat: 32.091, lng: 34.7778};
+  const pumpFix = {lat: pumpStation[4] + 12 / 111195, lng: pumpStation[5]};
+  const activeFix = () => state.sample === "at-pump" ? pumpFix : cityFix;
+  const pumpDistances = new Map();
+  function kilometers(station) {
+    if (state.sample !== "at-pump") return station[state.sample === "desert" ? 7 : 6] / 1000;
+    if (pumpDistances.has(station)) return pumpDistances.get(station);
+    const rad = Math.PI / 180;
+    const dLat = (station[4] - pumpFix.lat) * rad, dLng = (station[5] - pumpFix.lng) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(pumpFix.lat * rad) * Math.cos(station[4] * rad) * Math.sin(dLng / 2) ** 2;
+    const km = 12742 * Math.asin(Math.sqrt(Math.min(1, h)));
+    pumpDistances.set(station, km);
+    return km;
+  }
 
   function trip() {
     switch (state.sample) {
@@ -59,9 +74,9 @@ window.createCompanionPreview = function ({family, state, stationName, segment, 
       ? factLine("צריכה בתדלוק המלא האחרון", reading(segment.eff, "ק״מ/ל׳", 1), "ממוצע אישי " + average + " ק״מ לליטר")
       : "";
     const journal = layer("analytic-list", sectionTitle("להשלמה בטלפון") +
-      '<div role="status" aria-live="polite">' + factLine(status, reading(rows.length, "טיוטות")) + '</div>' +
+      '<div role="status" aria-live="polite">' + factLine(status, reading(rows.length, rows.length === 1 ? "טיוטה" : "טיוטות")) + '</div>' +
       source(rows.length >= 64 ? "היומן הזמני מלא. יש להשלים טיוטות בחשבון בטלפון." : "פותחים חשבון ← רישום בעצירה ומשלימים את הפרטים.") + result);
     return sheet(head, split(editor, journal, "report-spread"), "parked-page");
   }
-  return {trip, distanceRow, reminderRow, parkedButton, parkedPage, mark};
+  return {trip, kilometers, activeFix, distanceRow, reminderRow, parkedButton, parkedPage, mark};
 };

@@ -11,6 +11,10 @@ for (const family of ['tank','atlas']) {
       await expect(surface.locator('[data-act^="mark-"]')).toHaveCount(0);
 
       await page.locator('#sample').selectOption('at-pump');
+      await page.locator('#tour').selectOption('stations');
+      const pump = surface.locator('.stop-row').filter({hasText:'פז ירמיהו'}).first();
+      await expect(pump).toContainText('12 מ׳ בקו אווירי');
+      await page.locator('#tour').selectOption('parked');
       await page.locator('[data-mode="park"]').click();
       await expect(surface.getByText('התחנה שזוהתה')).toBeVisible();
       const fillup = surface.getByRole('button',{name:'תדלוק חדש'});
