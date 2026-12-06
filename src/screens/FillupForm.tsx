@@ -12,7 +12,7 @@ import { useAppUpdateBlocker } from "../hooks/useAppUpdateBlocker";
 import { useBackGuard, useBackLayer } from "../lib/backNavigation";
 import { useStats } from "../hooks/useStats";
 import { fillupDraftKey, readFillupDraft, writeFillupDraft, removeFillupDraft } from "../lib/fillupDraft";
-import { finishStop, odometerSuffix, stopId, type ParkedStop } from "../lib/native/parkedStops";
+import { decodeParkedStop, finishStop, odometerSuffix, type ParkedStop } from "../lib/native/parkedStops";
 import { RECEIPT_SOURCE, type ReceiptImport as ImportIdentity } from "../lib/import/receiptText";
 import { evaluateDraft, hardBlock, odometerBounds, softWarnings, type Fillup } from "../lib/stats";
 import { resolveCapacity } from "../lib/tank/capacity";
@@ -66,9 +66,9 @@ export function FillupForm() {
   const [search] = useSearchParams();
   const opId = search.get("op");
   const { activeVehicle, fillups, loadingFillups, fillupsError, malformedFillups, outbox, outboxReady } = useData();
-  const stop = !fillupId && !opId && search.get('parked') === '1' && handoff?.scope === user?.uid + '/' + activeVehicle?.id
-    && handoff?.stop?.kind === 'fillup' && stopId(handoff.stop.id) && Number.isSafeInteger(handoff.stop.at)
-    && handoff.stop.at > 0 && handoff.stop.at <= openedAt ? handoff.stop : undefined;
+  const draft = !fillupId && !opId && search.get('parked') === '1' && user && activeVehicle
+    && handoff?.scope === user.uid + '/' + activeVehicle.id ? decodeParkedStop(handoff.stop, openedAt) : undefined;
+  const stop = draft?.kind === 'fillup' ? draft : undefined;
   // Bumped when the user chooses to reload a record another device changed.
   const [reloads, setReloads] = useState(0);
 

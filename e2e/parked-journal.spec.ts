@@ -58,6 +58,16 @@ test("a marked stop belongs to one vehicle and keeps its original station and du
     odometer: 147220,
     station: { name: stationName },
   });
+  await page.goto("/drive-stop");
+  await openMarkedFillup(page, uid + "/" + vehicleId, at);
+  await expect(page.getByTestId("fillup-station")).toContainText(stationName);
+  await page.getByTestId("fillup-odometer").fill("147221");
+  await page.getByTestId("fillup-liters").fill("21");
+  await page.getByTestId("fillup-price").fill("7.6");
+  await setFillupEndState(page, "full");
+  await page.getByTestId("fillup-save").click();
+  await expect(page.getByText(/העצירה כבר נרשמה/).first()).toBeVisible();
+  expect(await getDocument(path + "/stop-" + markerId)).toMatchObject({odometer:147220, liters:20});
   const records = await listDocuments(path);
   expect(records.map(r => r.id)).toEqual(["stop-" + markerId]);
 });

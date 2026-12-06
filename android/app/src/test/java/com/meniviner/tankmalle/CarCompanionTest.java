@@ -32,10 +32,10 @@ public class CarCompanionTest {
         assertEquals(a,CarStations.atPump(List.of(new CarStations.Match(b,110),new CarStations.Match(a,15))));
     }
     @Test public void liveRangePaysOnlyForDistanceAfterThePublishedProjection() {
-        var r=CarRange.project(35,.1,10,40,25,0,45,0,0,1000,500);
+        var r=CarRange.project(35,50,.1,10,40,25,0,45,false,0,0,1000,500);
         assertEquals(33,r.liters(),.0001);
         assertEquals(230,r.kmToReserve(),.0001);
-        assertEquals(35,CarRange.project(35,.1,10,40,25,0,25,0,0,1000,500).liters(),.0001);
-        assertEquals(0,CarRange.project(1,.1,10,40,0,.95,30,0,0,1000,500).kmToReserve(),0);
+        assertEquals(35,CarRange.project(35,50,.1,10,40,25,0,25,false,0,0,1000,500).liters(),.0001);
+        assertEquals(0,CarRange.project(1,50,.1,10,40,0,.95,30,false,0,0,1000,500).kmToReserve(),0);
     }
 }

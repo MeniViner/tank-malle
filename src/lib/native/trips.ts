@@ -16,6 +16,7 @@ const plugin = registerPlugin<Plugin>('TankTrips');
 export const canCaptureTrips = () => nativeBuild && Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('TankTrips');
 const empty: Snapshot = { status: 'off', trips: [], capturedAt: 0 };
 let current = '', snapshot = empty;
+let generation = 0;
 let queue = Promise.resolve();
 const listeners = new Set<() => void>();
 function publish(next: Snapshot) { snapshot = next; listeners.forEach(fn => fn()); }
@@ -30,27 +31,30 @@ function serialize<T>(fn: () => Promise<T>) {
 }
 export function bindTrips(owner: string, vehicle: string) {
   const scope = owner && vehicle ? owner + '/' + vehicle : '';
+  const binding = ++generation;
   current = scope;
   publish(empty);
   return serialize(async () => {
     await plugin.bind({owner, vehicle});
-    if (scope && scope === current) await refresh(scope);
+    if (scope && binding === generation) await refresh(scope, binding);
   });
 }
-async function refresh(scope: string) {
-  if (!scope || scope !== current) return;
+async function refresh(scope: string, binding = generation) {
+  if (!scope || scope !== current || binding !== generation) return;
   const result = await plugin.read({scope});
-  if (scope === current) publish({...result, capturedAt: Date.now()});
+  if (binding === generation && scope === current) publish({...result, capturedAt: Date.now()});
 }
 export function refreshTrips() { const scope = current; return serialize(() => refresh(scope)); }
 export async function controlTrips(scope: string, action: 'start' | 'stop' | 'clear') {
+  const binding = generation;
+  if (!scope || scope !== current) throw new Error('בחירת הרכב השתנתה.');
   if (action === 'start') {
     const {Geolocation} = await import('@capacitor/geolocation');
     if ((await Geolocation.requestPermissions({permissions:['location']})).location !== 'granted')
       throw new Error('כדי למדוד מרחק יש לאפשר מיקום מדויק בהגדרות המכשיר.');
   }
   return serialize(async () => {
-    if (!scope || scope !== current) throw new Error('בחירת הרכב השתנתה.');
+    if (binding !== generation || scope !== current) throw new Error('בחירת הרכב השתנתה.');
     await plugin[action]({scope});
     await refresh(scope);
     // The foreground service lifecycle runs separately from the Capacitor call.

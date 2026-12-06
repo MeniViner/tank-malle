@@ -32,13 +32,16 @@ export function carRange(estimate: TankEstimate, trips: readonly TripDistance[])
       !estimate.capacityLiters || estimate.activeNotes.length || current.gpsWindowStart === undefined) return null;
   const asOf = current.asOf, zone = DEFAULT_TIME_ZONE;
   const dayStart = startOfLocalDay(asOf, zone), dayEnd = addLocalDays(dayStart,1,zone);
-  const from = Math.max(dayStart, current.gpsWindowStart);
+  const anchor = current.gpsWindowStart;
+  const from = Math.max(dayStart, anchor);
   const gpsFrom = lastOdometer?.precision === 'day' && lastOdometer.day
-    ? Math.max(from, addLocalDays(Date.parse(lastOdometer.day + 'T12:00:00Z'),1,zone)) : from;
+    ? Math.max(anchor, addLocalDays(Date.parse(lastOdometer.day + 'T12:00:00Z'),1,zone)) : anchor;
   const coverage = current.tripCoverage ?? null;
-  const todayGps = prepareTripEvidence(trips, [], gpsFrom, asOf, zone).observedKm;
+  const evidence = prepareTripEvidence(trips, [], gpsFrom, asOf, zone);
+  const todayGps = evidence.byDay.get(dayStart) ?? 0;
   const dailyKm = expectedKmOnWeekday(estimate.mobility,localWeekday(asOf,zone)) ?? 0;
-  const dayKm = distanceForDay(dailyKm*Math.max(0,asOf-from)/(dayEnd-dayStart),todayGps,coverage);
+  const dayKm = distanceForDay(dailyKm*Math.max(0,asOf-from)/(dayEnd-dayStart),todayGps,coverage,evidence.incompleteDays.has(dayStart));
   return {asOf, liters:current.liters, rate:consumption.litersPerKm, reserve:estimate.capacityLiters*estimate.reserveLevel,
-    from, gpsFrom, dayStart, dayEnd, dailyKm, dayKm, coverage};
+    from, gpsFrom, dayStart, dayEnd, dailyKm, dayKm, coverage, todayGps, capacity:estimate.capacityLiters,
+    rawLiters: (current.rawLevel ?? current.liters / estimate.capacityLiters) * estimate.capacityLiters};
 }
