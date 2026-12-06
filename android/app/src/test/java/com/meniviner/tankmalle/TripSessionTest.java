@@ -38,4 +38,11 @@ public class TripSessionTest {
         assertNull(s.accept(new TripMeter.Fix(2000000,215000,32,35,3,5)));
         assertNull(s.end(2010000,225000));
     }
+    @Test public void physicallyImpossibleFixesDoNotKeepTheCoverageClockAlive() {
+        TripSession s = new TripSession();
+        s.begin(1001000,1000); s.accept(fix(1000,31));
+        assertNull(s.accept(fix(30000,55)));
+        assertNull(s.accept(fix(60000,56)));
+        assertEquals(new TripMeter.Segment(1001000,1120000,0),s.end(1120000,120000));
+    }
 }

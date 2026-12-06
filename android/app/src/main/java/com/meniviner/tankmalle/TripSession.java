@@ -32,8 +32,10 @@ final class TripSession {
         TripMeter.Segment gap = missing(fix.time(), fix.elapsed());
         if (gap != null) meter.reset();
         TripMeter.Segment movement = meter.accept(fix);
-        lastGood = fix.elapsed();
-        lastWall = fix.time();
+        if (meter.supports(fix)) {
+            lastGood = fix.elapsed();
+            lastWall = fix.time();
+        }
         return gap != null ? gap : movement;
     }
     TripMeter.Segment end(long wall, long elapsed) {
