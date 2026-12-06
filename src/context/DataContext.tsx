@@ -2020,7 +2020,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
             ? conditionalFillupWrite(db, refFor(path), op.opType, toFirestoreData(outgoing), op.beforeImage, op.kind === 'fillup.restore', stillCurrent)
             : setDoc(refFor(path), toFirestoreData(outgoing));
         },
-        (op, data) => data.writeId === `${op.opId}.${op.version}`, stillCurrent,
+        // A guarded parked creation uses a Firestore transaction, which has no local
+        // snapshot while offline. Its versioned outbox row is already durable.
+        parkedDoc && !replaced ? undefined : (op, data) => data.writeId === `${op.opId}.${op.version}`, stillCurrent,
       );
       if (written) {
         const snapshot = immutableFillup(written);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { useVehicleData } from '../context/VehicleDataContext';
@@ -13,7 +13,7 @@ import { carRange, carStations } from '../lib/native/carDashboard';
 import { useTripSnapshot } from '../lib/native/trips';
 import { measurementEnabled, trackUsage } from '../lib/monitoring/usage';
 import { pushDigest } from '../lib/push/digest';
-const CarDashboard = registerPlugin<{publish(data:{scope:string;dashboard:object}):Promise<{shown?:boolean;navigated?:boolean}>}>('CarDashboard');
+import { CarDashboard } from '../lib/native/carDashboardPlugin';
 
 export function NativeCarSync() {
   const {user,signingOut} = useAuth();
