@@ -4,6 +4,7 @@ import { GroupRow } from "../components/DesignPrimitives";
 import { ChevronEnd, ShieldIcon } from "../components/icons";
 import { AccountActions } from "../components/account/AccountActions";
 import { AccountData } from "../components/account/AccountData";
+import { TripMeasurement } from "../components/TripMeasurement";
 import { AccountFuel } from "../components/account/AccountFuel";
 import { AccountIdentity } from "../components/account/AccountIdentity";
 import { AccountMore } from "../components/account/AccountMore";
@@ -24,7 +25,7 @@ function AccountBody() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAdmin, claimsLoaded } = useAuth();
-  const { accountDeletionPending } = useData();
+  const { accountDeletionPending, activeVehicle } = useData();
   const summary = useAccountSummary();
   return <main className="account-page pt-safe" data-testid="account-page">
     <ScreenHeader title="חשבון" backLabel="חזרה" backIcon={<ChevronEnd size={22} />} onBack={() => navigate("/")} />
@@ -34,6 +35,7 @@ function AccountBody() {
         מחיקת החשבון ממתינה להשלמה. נתונים שכבר נמחקו לא ישוחזרו. רעננו ונסו שוב דרך ״מחיקת החשבון״ למטה.
       </p> : <>
         <AccountFuel />
+        <TripMeasurement key={activeVehicle?.id} />
         <AccountPreferences />
         <AccountData onImported={summary.refresh} />
         {claimsLoaded && isAdmin ? <section className="account-section" aria-labelledby="account-admin-heading">

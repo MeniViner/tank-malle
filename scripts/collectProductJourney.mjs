@@ -54,7 +54,7 @@ export async function readJourney(token) {
       { filter: { fieldName: 'eventName', inListFilter: { values: keys } } },
     ] } },
   });
-  const otaEvents = Object.keys(journey.ota);
+  const otaEvents = [...Object.keys(journey.ota), ...Object.keys(journey.driving)];
   const counters = Object.keys(journey.traffic);
   const [funnel, operations, recent, opens, traffic, ota] = await Promise.all([
     query(token, 'v1alpha', 'runFunnelReport', { funnel: { isOpenFunnel: false,
