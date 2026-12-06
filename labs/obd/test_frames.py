@@ -15,6 +15,26 @@ class FrameTest(unittest.TestCase):
         for error in ("STOPPED", "BUFFER FULL", "CAN ERROR", "UNABLE TO CONNECT"):
             self.assertIsNone(response("41057B\r" + error, 5, 1), error)
 
+    def test_damaged_second_controller_cannot_confirm_the_first_controllers_value(self):
+        for value in range(256):
+            good = f"41 2F {value:02X}"
+            self.assertEqual(response(f"{good}\r{good}\r>", 0x2F, 1), value)
+            for damaged in ("41 2F", "41 2F 8", "41 2F GG", "41 2F 80 FF"):
+                for lines in ((good, damaged), (damaged, good)):
+                    self.assertIsNone(response("\r".join(lines), 0x2F, 1), (value, lines))
+        self.assertEqual(response("41 05 7\r41 2F 00\r>", 0x2F, 1), 0)
+
+    def test_incomplete_capability_map_cannot_mark_other_signals_unsupported(self):
+        fixture = json.loads(Path(__file__).with_name("example.json").read_text())
+        fixture["0100"] = "41 00 08 00 00 00\r41 00 00 08\r>"
+        sent = []
+        async def command(request):
+            sent.append(request)
+            return fixture[request]
+        readings = asyncio.run(probe(command))
+        self.assertTrue(all(r == {"status": "unknown", "value": None} for r in readings.values()))
+        self.assertEqual(sent[-1], "0100")
+
     def test_different_ecus_can_advertise_different_supported_parameters(self):
         fixture = json.loads(Path(__file__).with_name("example.json").read_text())
         fixture["0100"] = "410008000000\r410000080001\r>"

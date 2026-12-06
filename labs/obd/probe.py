@@ -27,15 +27,18 @@ def frame_values(reply, pid, size):
     lines = [line.strip().upper().removeprefix("SEARCHING...").strip() for line in exchange.splitlines()]
     if any(line in ERROR_LINES for line in lines):
         return set()
-    prefix = bytes([0x41, pid])
+    prefix = f"41{pid:02X}"
     values = set()
     for line in lines:
         line = "".join(line.split())
-        if len(line) != (size + 2) * 2 or not re.fullmatch("[0-9A-F]+", line):
+        if not line.startswith(prefix):
             continue
-        frame = bytes.fromhex(line)
-        if frame.startswith(prefix):
-            values.add(int.from_bytes(frame[2:], "big"))
+        # A second controller's damaged answer can hide a conflicting value
+        # or an additional support bit, even if its neighbour decoded cleanly.
+        payload = line[len(prefix):]
+        if len(payload) != size * 2 or not re.fullmatch("[0-9A-F]+", payload):
+            return set()
+        values.add(int(payload, 16))
     return values
 
 
