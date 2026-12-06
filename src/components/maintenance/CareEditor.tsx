@@ -1,3 +1,4 @@
+import { stopLocationNote, type ParkedStop } from '../../lib/native/parkedStops';
 import { careDraftKey, readCareDraft, writeCareDraft, removeCareDraft } from '../../lib/maintenance/draft';
 import { useAppUpdateBlocker } from '../../hooks/useAppUpdateBlocker';
 import { useState, useRef, useEffect, type ReactNode } from 'react';
@@ -25,7 +26,7 @@ export function SelectField({ label, value, onChange, children }: { label: strin
   return <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">{label}<select aria-label={label} className="min-h-12 w-full min-w-0 rounded-md border border-line-control bg-surface p-3 text-base text-ink" value={value} onChange={e=>onChange(e.target.value)}>{children}</select></label>;
 }
 export function CareEditor({ stop, uid, vehicleId, collection, record: currentRecord, plans, completePlan, initialJob, currentOdometer, odometerIntent, completionDefaults, planDefaults, onClose, onSave }: {
-  stop?: import("../../lib/native/parkedStops").ParkedStop;
+  stop?: ParkedStop;
   uid: string; vehicleId: string; collection: CareCollection; record?: CareRecord; plans: MaintenancePlan[]; completePlan?: MaintenancePlan;
   completionDefaults?: {costAgorot:number|null;garage:string;odometer:number|null;previousDay:string|null};
   initialJob?: Job; odometerIntent?: 'current';
@@ -58,7 +59,7 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
   const odoPlaceholder = latestOdometer !== null ? String(latestOdometer) : '0';
   const [odo,setOdo] = useState(() => restore('odo', record && 'odometer' in record ? record.odometer === null ? '' : String(record.odometer) : completionDefaults?.odometer != null ? String(completionDefaults.odometer) : ''));
   const [cost,setCost] = useState(() => restore('cost', record && 'costAgorot' in record ? record.costAgorot === null ? '' : String(record.costAgorot / 100) : completionDefaults?.costAgorot != null ? String(completionDefaults.costAgorot / 100) : ''));
-  const [notes,setNotes] = useState(() => restore('notes', record?.notes ?? stop?.station?.name ?? ''));
+  const [notes,setNotes] = useState(() => restore('notes', record?.notes ?? stopLocationNote(stop)));
   const [garage,setGarage] = useState(() => restore('garage', service?.garage ?? completionDefaults?.garage ?? ''));
   const [jobs,setJobs] = useState<Job[]>(() => restore('jobs', service?.jobs ?? (completePlan ? [completePlan.job] : [])));
   const [completed,setCompleted] = useState(() => restore('completed', service?.completedPlanIds ?? (completePlan ? [completePlan.id] : [])));

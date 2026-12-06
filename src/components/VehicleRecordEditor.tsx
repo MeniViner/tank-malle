@@ -17,7 +17,7 @@ import { NumericText } from './Fmt';
 import { vehicleDay } from '../lib/vehicle/format';
 import { CivilDateField } from './CivilDateField';
 import { formatCivilDay, parseCivilDay } from '../lib/civilDate';
-import { finishStop, type ParkedStop } from '../lib/native/parkedStops';
+import { finishStop, stopLocationNote, type ParkedStop } from '../lib/native/parkedStops';
 export function VehicleRecordEditor() {
   const state=useVehicleData();const {saveCareRecord,activeVehicle}=useData();const {showToast}=useToast();const captureScope=useAccountScope(state.scope);
   const edit=state.editing;if(!edit)return null;const bound=state.scope;
@@ -61,7 +61,7 @@ function NextReminderOffer({defaults,onAccept,onClose}:{defaults:PlanDefaults;on
 
 function IssueEditor({original,onClose,captureParentScope,stop}:{stop?:ParkedStop;original?:VehicleIssue;onClose:()=>void;captureParentScope:()=>()=>boolean}) {
   const {scope,vehicleId,care,extra,today,currentMileage}=useVehicleData();const {saveCareRecord}=useData();const {showToast}=useToast();
-  const [value,setValue]=useState<VehicleIssue>(()=>original??{id:stop?'stop-'+stop.id:crypto.randomUUID(),schemaVersion:1,version:1,day:localDay(stop?new Date(stop.at):undefined),title:'',symptoms:'',odometer:null,importance:'normal',status:'open',notes:stop?.station?.name??'',serviceEventIds:[],history:[]});
+  const [value,setValue]=useState<VehicleIssue>(()=>original??{id:stop?'stop-'+stop.id:crypto.randomUUID(),schemaVersion:1,version:1,day:localDay(stop?new Date(stop.at):undefined),title:'',symptoms:'',odometer:null,importance:'normal',status:'open',notes:stopLocationNote(stop),serviceEventIds:[],history:[]});
   const [dayDraft,setDayDraft]=useState(()=>formatCivilDay(value.day)||value.day);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   const captureEditor=useAccountScope(scope);const saving=useRef(false);const errorNode=useRef<HTMLParagraphElement>(null);

@@ -27,6 +27,7 @@ public class CarCompanionTest {
         var a=new CarStations.Station("a","A",31,35,"",false);
         var b=new CarStations.Station("b","B",31,35.001,"",true);
         assertNull(CarStations.atPump(List.of(new CarStations.Match(a,75),new CarStations.Match(b,100))));
+        assertNull(CarStations.atPump(List.of(new CarStations.Match(a,119),new CarStations.Match(b,121))));
         assertNull(CarStations.atPump(List.of(new CarStations.Match(a,125))));
         assertEquals(a,CarStations.atPump(List.of(new CarStations.Match(b,110),new CarStations.Match(a,15))));
     }

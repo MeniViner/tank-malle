@@ -45,6 +45,8 @@ export function DriveStop() {
         <h2>{titles[s.kind]} · {dayMonthShort(s.at)} · {time(s.at)}</h2>
         {s.station && <p>{s.station.name}</p>}
         {saved(s)?<p>הרשומה כבר ביומן או ממתינה לסנכרון.</p>:<Button onClick={()=>open(s.kind,s)}>השלמת {titles[s.kind]}</Button>}
+        {!saved(s) && s.point && s.kind !== 'fillup' && <button type="button" className="tm-chip"
+          onClick={()=>open(s.kind,{...s,includePoint:true})}>השלמה עם מיקום בהערה</button>}
         <button type="button" className="tm-chip" onClick={()=>void remove(s.id)}>הסרת הסימון</button>
       </section>)}
       <div className="parked-actions grid gap-3">

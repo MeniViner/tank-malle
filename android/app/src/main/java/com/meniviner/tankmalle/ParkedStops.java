@@ -2,6 +2,7 @@ package com.meniviner.tankmalle;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.location.Location;
 import java.util.UUID;
 import org.json.*;
 
@@ -13,7 +14,7 @@ final class ParkedStops {
         if (scope.isEmpty() || !scope.equals(CarDashboardPlugin.state(c).getString("scope",""))) return new JSONArray();
         return new JSONArray(storage(c).getString(scope,"[]"));
     }
-    static synchronized boolean mark(Context c, String scope, String kind, CarStations.Station station, long now) {
+    static synchronized boolean mark(Context c, String scope, String kind, CarStations.Station station, Location fix, long now) {
         if (scope.isEmpty() || !scope.equals(CarDashboardPlugin.state(c).getString("scope",""))) return false;
         try {
             JSONArray rows = list(c,scope);
@@ -23,6 +24,10 @@ final class ParkedStops {
             JSONObject row = new JSONObject().put("id",UUID.randomUUID().toString()).put("at",now).put("kind",kind);
             if (station != null) row.put("station",new JSONObject().put("name",station.name()).put("stationId",station.id())
                     .put("lat",station.lat()).put("lng",station.lon()));
+            if (station == null && !kind.equals("fillup") && fix != null) {
+                row.put("point", new JSONObject().put("lat", Math.round(fix.getLatitude() * 10000) / 10000.0)
+                        .put("lng", Math.round(fix.getLongitude() * 10000) / 10000.0));
+            }
             rows.put(row);
             return storage(c).edit().putString(scope,rows.toString()).commit();
         } catch (JSONException badState) { return false; }

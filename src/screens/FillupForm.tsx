@@ -61,13 +61,14 @@ export function FillupForm() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { fillupId } = useParams();
+  const [openedAt] = useState(Date.now);
   const handoff = useLocation().state as {scope?:string;stop?:ParkedStop}|null;
   const [search] = useSearchParams();
   const opId = search.get("op");
   const { activeVehicle, fillups, loadingFillups, fillupsError, malformedFillups, outbox, outboxReady } = useData();
   const stop = !fillupId && !opId && search.get('parked') === '1' && handoff?.scope === user?.uid + '/' + activeVehicle?.id
     && handoff?.stop?.kind === 'fillup' && stopId(handoff.stop.id) && Number.isSafeInteger(handoff.stop.at)
-    && handoff.stop.at > 0 && handoff.stop.at <= Date.now() ? handoff.stop : undefined;
+    && handoff.stop.at > 0 && handoff.stop.at <= openedAt ? handoff.stop : undefined;
   // Bumped when the user chooses to reload a record another device changed.
   const [reloads, setReloads] = useState(0);
 
@@ -442,7 +443,7 @@ function FillupEditor({
   const [pumpTouched] = useState(restoredDraft?.pumpTouched ?? false);
   const [clearStoredPosted, setClearStoredPosted] = useState(() => (restoredDraft as { clearStoredPosted?: unknown } | null)?.clearStoredPosted === true);
   const [station, setStation] = useState<Station | null>(restoredDraft ? restoredDraft.station : initial?.station ?? stop?.station ?? null);
-  const [stationAuto, setStationAuto] = useState(restoredDraft?.stationAuto ?? false);
+  const [stationAuto, setStationAuto] = useState(restoredDraft?.stationAuto ?? !!stop?.station);
   const [notes, setNotes] = useState(restoredDraft?.notes ?? initial?.notes ?? "");
 
   const [stationSheetOpen, setStationSheetOpen] = useState(false);

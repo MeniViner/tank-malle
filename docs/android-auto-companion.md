@@ -6,7 +6,7 @@ An optional fuel estimate shows litres and distance **to the configured reserve*
 
 ## Recording a stop
 
-When the Android Auto host reports that the car is parked, the driver can mark a fill-up, expense or fault. This saves a timestamped draft for the active account and vehicle. A clear, recent position near a single station also supplies its name. Ambiguous or old fixes leave the station free to select. The host owns the parked gate, including on a phone projecting to a LEHX. A zero GPS speed does not unlock it.
+When the Android Auto host reports that the car is parked, the driver can mark a fill-up, expense or fault. This saves a timestamped draft for the active account and vehicle. When the projected home screen is open, a clear, recent position near one station also brings up a one-tap fill-up row with its name. It never records a purchase on proximity alone. Ambiguous or old fixes leave the station free to select. A marked expense or fault away from a known station can retain a single recent point on the device. The author can explicitly attach it to the editable note before saving. The host owns the parked gate, including on a phone projecting to a LEHX. A zero GPS speed does not unlock it.
 
 Open **חשבון → רישום בעצירה** in the phone app to complete a marked stop. A standalone installation on the LEHX can also open the entry forms, but each installation keeps its own pending drafts. For a fill-up, type the full odometer or enter three digits and confirm the complete reading, including any thousand-kilometre rollover. A saved full-to-full segment shows the measured consumption and a personal average when one is available. The monthly tyre-pressure shortcut creates a recurring maintenance plan through the existing reminder editor.
 

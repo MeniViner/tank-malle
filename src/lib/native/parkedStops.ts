@@ -1,6 +1,20 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { Station } from '../types';
-export interface ParkedStop { id:string; at:number; kind:'fillup'|'expense'|'issue'; station?:Station }
+export interface ParkedStop {
+  id: string;
+  at: number;
+  kind: 'fillup' | 'expense' | 'issue';
+  station?: Station;
+  point?: {lat: number; lng: number};
+  includePoint?: boolean;
+}
+export function stopLocationNote(stop?: ParkedStop): string {
+  if (stop?.station?.name) return stop.station.name;
+  const point = stop?.point;
+  if (!stop?.includePoint || !point || !Number.isFinite(point.lat) || Math.abs(point.lat) > 90 ||
+      !Number.isFinite(point.lng) || Math.abs(point.lng) > 180) return '';
+  return 'מיקום העצירה: ' + point.lat.toFixed(4) + ', ' + point.lng.toFixed(4);
+}
 const car = registerPlugin<{
   stops(args:{scope:string}):Promise<{items:ParkedStop[]}>;
   finishStop(args:{scope:string;id:string}):Promise<void>;
