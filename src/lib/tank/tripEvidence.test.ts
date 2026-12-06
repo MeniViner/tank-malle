@@ -36,7 +36,7 @@ describe('phone distance in a tank projection',()=>{
   it('keeps routine on a missing day and avoids subtracting the same commute twice',()=>{
     expect(distanceForDay(50,20,null)).toBe(50);
     expect(distanceForDay(50,0,1)).toBe(50);
-    expect(distanceForDay(50,20,1)).toBe(20);
+    expect(distanceForDay(50,20,1)).toBe(35);
     expect(project(drive(t+MIN,5),t+DAY).current.liters).toEqual(project([],t+DAY).current.liters);
   });
   it('requires three independent consistent odometer intervals to trust lower daily GPS',()=>{
@@ -73,7 +73,7 @@ describe('phone distance in a tank projection',()=>{
     const closed=fills.slice(0,-1).flatMap(f=>drive(f.date+MIN,100));
     const short=project([...closed,...drive(t+MIN,5)],t+12*60*MIN);
     expect(short.current.tripCoverage).toBe(1);
-    expect(short.current.forecastKmSinceOdometer).toBeCloseTo(5);
+    expect(short.current.forecastKmSinceOdometer).toBeCloseTo(15);
     expect(short.current.sd!).toBeGreaterThanOrEqual(2);
   });
   it('reports a sparse short-day replay even when GPS brings no improvement',()=>{
@@ -103,5 +103,28 @@ describe('phone distance in a tank projection',()=>{
     expect(score.meanAbsoluteKm!.withGps).toBeCloseTo(50/3);
     expect(run([...trips,...drive(t+DAY+MIN,70)])).toEqual(score);
     expect(run(trips,[...fills,{...target,continuityBreakBefore:true}]).samples).toBe(0);
+  });
+  it('retains the routine when GPS was lost and the remaining distance looks like a short day', () => {
+    const closed = fills.slice(0,-1).flatMap(f => drive(f.date+MIN,100));
+    const gap = {start:t+30*MIN, end:t+55*MIN, km:0, gap:true};
+    const now = t+12*60*MIN;
+    const habit = project([],now).current.forecastKmSinceOdometer!;
+    const undetected = project([...closed,...drive(t+MIN,5)],now).current.forecastKmSinceOdometer!;
+    expect(undetected).toBeCloseTo((habit+5)/2);
+    expect(project([...closed,...drive(t+MIN,5),gap],now).current.forecastKmSinceOdometer).toBeCloseTo(habit);
+  });
+  it('compares missed post-enrolment intervals in the same denominator', () => {
+    const targets = [fill(1,1360,6), fill(2,1420,6)];
+    const result = compareTripForecasts(car,[...fills,...targets],[],drive(t+MIN,60),t+3*DAY);
+    expect(result.samples).toBe(2);
+    expect(result.withCapture).toBe(1);
+    expect(result.distanceSamples).toBe(2);
+  });
+  it('does not start a comparison period from a malformed, future or unfinished bucket', () => {
+    const target = fill(1,1360,6);
+    for (const bad of [{start:1,end:2,km:900},{start:t,end:t+3*DAY,km:5},{start:t+DAY,end:t,km:5}]) {
+      const report = compareTripForecasts(car,[...fills,target],[],[bad],t+2*DAY);
+      expect(report.eligible).toBe(0);
+    }
   });
 });

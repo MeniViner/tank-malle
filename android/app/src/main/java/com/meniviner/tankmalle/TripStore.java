@@ -32,7 +32,8 @@ final class TripStore extends SQLiteOpenHelper {
                 if (c.moveToFirst()) {
                     long start = c.getLong(0), end = c.getLong(1);
                     if (end > segment.start()) return; // Duplicate callback or clock rollback.
-                    if (end == segment.start() && start / BUCKET_MS == segment.end() / BUCKET_MS) {
+                    if (end == segment.start() && c.getDouble(2) > 0 && segment.km() > 0
+                            && start / BUCKET_MS == segment.end() / BUCKET_MS) {
                         db.execSQL("UPDATE distance SET end=?,km=? WHERE scope=? AND start=?",
                                 new Object[]{segment.end(), c.getDouble(2) + segment.km(), scope, start});
                         db.setTransactionSuccessful();
@@ -53,7 +54,12 @@ final class TripStore extends SQLiteOpenHelper {
         JSONArray rows = new JSONArray();
         try (Cursor c = getReadableDatabase().rawQuery("SELECT start,end,km FROM distance WHERE scope=? AND end>=? ORDER BY start",
                 new String[]{scope, Long.toString(System.currentTimeMillis() - RETENTION_MS)})) {
-            while (c.moveToNext()) rows.put(new JSONObject().put("start", c.getLong(0)).put("end", c.getLong(1)).put("km", c.getDouble(2)));
+            while (c.moveToNext()) {
+                double km = c.getDouble(2);
+                JSONObject row = new JSONObject().put("start", c.getLong(0)).put("end", c.getLong(1)).put("km", km);
+                if (km == 0) row.put("gap", true);
+                rows.put(row);
+            }
         }
         return rows;
     }
