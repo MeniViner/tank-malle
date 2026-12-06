@@ -1,0 +1,14 @@
+.fillup-form[data-parked] input[inputmode="numeric"] {
+  min-height: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.fillup-form[data-parked] .fillup-warning label {
+  display: grid;
+  gap: 6px;
+}
+@media (min-width: 640px) and (orientation: landscape) {
+  .app-shell:has(.parked-entry),
+  .app-shell:has(.fillup-form[data-parked]) { max-width: 800px; }
+  .parked-entry .parked-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .parked-entry button, .fillup-form[data-parked] .tm-chip { min-height: 48px; }
+}

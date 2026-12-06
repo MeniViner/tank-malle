@@ -92,7 +92,7 @@ function quote(s,liters=plannedPurchase()){
  if(pump===undefined)return null;
  const discount=personalDiscount(s);
  const price=Number((pump-discount).toFixed(2));
- if(!known()||!gps())return {pump,discount,price,total:null};
+ if(!known()||!gps()||!(liters>0))return {pump,discount,price,total:null};
  const detour=kilometers(s)*2/economy*price;
  return {pump,discount,price,fill:price*liters,detour,total:price*liters+detour};
 }
@@ -108,8 +108,8 @@ const receiptByDate = new Map(receipts.map(r => [r.day,r]));
 const receiptPlaces = new Map([["1661","תל אביב"],["2554","תל אביב"],["950","תל אביב"],["1735","ירושלים"],["2430","חיפה"]]);
 const referenceFixture = {day:"2026-11-27", id:"1661", fuel:"95", service:"self", region:"mainland", price:7.36};
 const reserveLow = () => state.sample === "low";
-const level = () => reserveLow() ? .20 : .40;
-const spaceInTank = () => (1-level())*tank.capacity;
+const level = () => known() ? companion.trip().liters / tank.capacity : null;
+const spaceInTank = () => known() ? tank.capacity - companion.trip().liters : null;
 const distanceToReserve = () => Math.round(Math.max(0,level()-tank.reserve)*tank.capacity*economy/5)*5;
 function newestReference(r){
   if(!known() || !r || r !== localReceipts()[0] || daysAgo(r)>7 || daysAgo(r)<0) return null;
@@ -118,7 +118,7 @@ function newestReference(r){
   const paid=r.total/r.liters, perLiter=reference.price-paid, saving=reference.price*r.liters-r.total;
   return perLiter>=.01 && saving>=1 ? {reference:reference.price,paid,perLiter,saving} : null;
 }
-function plannedPurchase(){return Math.min(typical,Math.round(spaceInTank()));}
+function plannedPurchase(){return known() ? Math.min(typical,Math.round(spaceInTank())) : typical;}
 function rankedNearby(liters=plannedPurchase()){
   return areaPool().map(station => ({station,quote:quote(station,liters)}))
     .filter(record => record.quote?.total!=null)
@@ -126,6 +126,7 @@ function rankedNearby(liters=plannedPurchase()){
 }
 function newPair(){
   const primary=featured();
+  if(!primary||quote(primary)?.total==null)return null;
   const other=rankedNearby().find(record=>record.station[0]!==primary[0]);
   return other ? {kind:"pair", firstId:primary[0], otherId:other.station[0], amount:plannedPurchase()<typical?"fill":"usual", chosen:null} : null;
 }
@@ -177,7 +178,7 @@ const pages=[
  ["stations","תחנות","תחנות באזור"],["map","תחנות","מפת התחנות"],["search","תחנות","חיפוש בקטלוג"],["details","תחנות","פרטי תחנה"],["access","תחנות","כניסה לתחנה"],
  ["versus","תחנות","השוואת עצירות"],["alternative","תחנות","החלפת חלופה"],["estimate","תחנות","עלות עצירה"],["method","תחנות","אופן החישוב"],["offers","תחנות","הנחות בתחנות"],["handoff","תחנות","מסירת יעד לניווט"],
  ["consumption","תובנות","צריכת דלק"],["segment","תובנות","בין שני תדלוקים"],["prices","תובנות","מחירים ששילמתי"],["spending","תובנות","הוצאות לפי חודש"],["peers","תובנות","השוואת צריכה"],["market","תובנות","עדכון מחיר"],
- ["history","יומן","קבלות ויומן הרכב"],["receipt","יומן","קבלת תדלוק"],["month","יומן","סיכום תדלוקים חודשי"],["event","יומן","פרטי רישום"],
+ ["history","יומן","קבלות ויומן הרכב"],["parked","יומן","רישום בעצירה"],["receipt","יומן","קבלת תדלוק"],["month","יומן","סיכום תדלוקים חודשי"],["event","יומן","פרטי רישום"],
  ["vehicle","רכב","הרכב שלי"],["tank","רכב","המכל והטווח"],["travel","רכב","נסועה ומד אוץ"],["care","רכב","טיפולים ותזכורות"],["service-plan","רכב","פרטי הטיפול הבא"],["ownership","רכב","עלות החזקה"],["policy","רכב","פירוט עלות שנתית"],["issues","רכב","תקלות למעקב"],["documents","רכב","מסמכי הרכב"],["business","רכב","דוח חודשי לעסק"]
 ];
 const extraRecords=[
@@ -289,6 +290,9 @@ const noteLine=(i,t)=>`<p class="note-line">${ic(i)}<span>${esc(t)}</span></p>`;
 const meta=(...items)=>items.filter(Boolean).join(" · ");
 function scenarioNote(){
  const table={
+ "gps-gap":["route","קליטת GPS חלקית במסלול האחרון",'data-open="tank"'],
+ "after-fill":["receipt","התדלוק הושלם בטלפון · סיכום הצריכה",'data-open="consumption"'],
+ muted:["bell","התראות הכניסה בטלפון כבויות",'data-open="care"'],
  low:["fuel","המכל מתחת לסף הרזרבה",'data-tab="tank"'],
  change:["time","מחצות צפויה עלייה של 12 אג׳ לליטר בדוגמה",'data-act="change"'],
  desert:["here","החיפוש הורחב ל־25 ק״מ",'data-act="browse"'],
@@ -296,7 +300,9 @@ function scenarioNote(){
  offline:["gps-off","המיקום אינו זמין. אפשר לבחור תחנה מהקבלות",'data-tab="history"'],
  unknown:["tag","אין מחיר עדכני. המחיר בקבלה מוצג עם תאריך",'data-tab="history"']
  };
- const n=table[state.sample];return n?`<button class="scenario-note" ${n[2]}>${ic(n[0])}<span>${n[1]}</span>${ic("chev")}</button>`:"";
+ const n=table[state.sample];
+ const parked=companion.parkedButton();
+ return (parked?actions(parked):"")+(n?`<button class="scenario-note" ${n[2]}>${ic(n[0])}<span>${n[1]}</span>${ic("chev")}</button>`:"");
 }
 function pickedStops(){
  const s=featured(),other=rankedNearby().find(x=>x.station[0]!==s[0]);
@@ -314,8 +320,8 @@ function sortBar(){
 const selected=(list,id)=>list.find(s=>s[0]===id)||list[0];
 function stopRows(list,picked,{field="spot",prices=true,byCost=false}={}){
  return list.map((s,i)=>{
-  const q=quote(s),r=atStation(s)[0],value=byCost&&q?.total!=null?money(q.total):q?perLiter(q.price):r?perLiter(r.price):"";
-  const priceTag=byCost&&q?.total!=null?"אומדן לעצירה":q?"לליטר בדוגמה":r?"בקבלה · "+dateLabel(r.day):"";
+  const q=quote(s),r=atStation(s)[0],value=byCost&&q?.total!=null?money(q.total):r?perLiter(r.price):q?perLiter(q.price):"";
+  const priceTag=byCost&&q?.total!=null?"אומדן לעצירה":r?"שילמת · "+dateLabel(r.day):q?"לליטר בדוגמה":"";
   const line=gps()?meta(distance(s),s[8]||""):shortAddress(s);
   return `<button class="stop-row" data-${field}="${s[0]}" ${field!=="station"?`aria-pressed="${picked?.[0]===s[0]}"`:""}><span class="stop-no">${i+1}</span><span class="row-name"><b>${esc(s[1])}</b><small>${esc(line)}</small></span>${prices&&value?`<span class="row-value"><b>${value}</b><small>${esc(priceTag)}</small></span>`:""}${field==="station"?ic("chev"):""}</button>`;
  }).join("");
@@ -511,6 +517,7 @@ function costPage(s,method=false){
  const pair=state.stack.findLast(x=>x.kind==="pair"),v=pair?pairValues(pair):null;
  if(method&&v)s=v.selected;
  const liters=method&&v?v.liters:plannedPurchase(),q=quote(s,liters);
+ if(known()&&liters===0)return sheet(heading("עלות העצירה",s[1]),empty("המכל מלא לפי האומדן","אחרי הנסיעה הבאה תתעדכן הכמות המשוערת למילוי.",detail(s)));
  if(q?.total==null)return sheet(heading(method?"אופן החישוב":"עלות העצירה",s[1]),empty("אין אומדן מלא לעצירה הזו","נדרשים מחיר לתחנה, מיקום וצריכה שנמדדה.",detail(s)));
  const rkm=kilometers(s)*2;
  const facts=sectionTitle(method?"הנתונים לחישוב":"פירוט האומדן")+costSummary(q,liters);
@@ -576,7 +583,7 @@ function tankPage(){
  const s=featured();
  if(!known())return sheet(heading("המכל שלי","קורולה · בנזין 95"),split(layer("editorial-lead",empty("האומדן מחכה לנתוני צריכה","הטווח יחושב לאחר שיירשמו תדלוקים מלאים עם מד אוץ.",act("browse","תחנות באזור","pin","primary"))),geo([s],s),"tank-layout"));
  const liters=Math.round(level()*tank.capacity),range=distanceToReserve(),low=reserveLow();
- const gauges=`<div class="tank-instrument"><div>${label(low?"אומדן דלק שנותר":"טווח עד סף הרזרבה","fuel")}<div class="readout-lead">${low?numLit(liters):unit(range,"ק״מ")}</div>${source(low?"מתחת לסף שהוגדר לרכב.":"לפי הצריכה שנמדדה לקורולה.")}</div>${family==="cluster"?gaugeDial():""}</div>`;
+ const gauges=`<div class="tank-instrument"><div>${label(low?"אומדן דלק שנותר":"טווח עד סף הרזרבה","fuel")}<div class="readout-lead">${low?numLit(liters):unit(range,"ק״מ")}</div>${source(companion.trip().label)}</div>${family==="cluster"?gaugeDial():""}</div>`;
  const stats=`<div class="tank-stats">${readout("אומדן במכל",numLit(liters))}${readout("מקום למילוי",numLit(Math.round(spaceInTank())))}${readout("קיבולת",numLit(tank.capacity))}</div>`;
  const readings=layer("tank-readings",gauges+rangeGraphic()+stats+row("צריכה שנמדדה",unit(economy,"ק״מ/ל׳",1))+row("תדלוק טיפוסי",numLit(typical),"חציון ששת התדלוקים האחרונים"));
  const next=layer("tank-stop",sectionTitle("העצירה הקרובה",region())+placeIdentitySmall(s)+(family==="atlas"?geo([s],s,{caption:false}):row("מרחק בקו אווירי",nearText(s))+row("מרווח טיפוסי בין תדלוקים",unit(cadence,"ימים"),"מאז התדלוק האחרון עברו "+daysAgo(visits[0])+" ימים"))+actions(go(s,"ניווט לתחנה"),act("browse","עוד תחנות","pin")));
@@ -589,11 +596,16 @@ function handoff(s){
 }
 
 
+const companion = window.createCompanionPreview({
+ family, state, stationName:byId.get("1661")[1], segment:segments[0], average:safeNum(economy,1),
+ ui:{act,actions,empty,factLine,heading,layer,reading,routeBtn,sectionTitle,sheet,source,split}
+});
+
 function navBar(){
  const f=frame(),deep=state.stack.length>0;
  const nearby=["stations","map","station","search","pair","other","estimate","breakdown","template","offers"].includes(f.kind);
  const insight=["consumption","segment","prices","spending","peers","change"].includes(f.kind);
- const journal=["history","receipt","month","event"].includes(f.kind);
+ const journal=["history","receipt","month","event","parked"].includes(f.kind);
  const group=nearby?"stations":insight?"consumption":journal?"history":["tank","travel","care","plan","ownership","issues","policy","vehicle","documents","business"].includes(f.kind)?"vehicle":"drive";
  const all=isTank?[["drive","בית","t-home"],["history","יומן","t-journal"],["stations","תחנות","t-pump"],["consumption","תובנות","t-insights"],["vehicle","רכב","t-car"]]:[["drive","מפה","map"],["stations","תחנות","pin"],["consumption","תובנות","t-insights"],["history","קבלות","receipt"],["vehicle","הרכב","car"]];
  const top=deep?cmd('data-act="back" aria-label="חזרה למסך הקודם"',"חזרה","back","back-control"):`<button class="brand-home" data-tab="drive" aria-label="טנק מלא, מסך הבית"><img alt="" src="${assets.logo}"><span>טנק מלא</span></button>`;
@@ -760,7 +772,7 @@ function historyView(){
  const filter=tabset(Object.entries(groupLabels),group,"journal-group","סוגי רישומים");
  const clear=month?cmd('data-journal-month="all"',monthName(month)+" ×","","text-control"):"";
  const monthly=state.mode==="park"&&known()?routeBtn("month","סיכום התדלוקים","past"):"";
- const head=heading(isTank?"יומן הרכב":"קבלות ויומן",month?monthName(month)+" 2026":carName,clear||monthly?actions(clear,monthly):"");
+ const head=heading(isTank?"יומן הרכב":"קבלות ויומן",month?monthName(month)+" 2026":carName,state.mode==="park"||clear?actions(clear,monthly,companion.parkedButton()):"");
  const list=layer("journal-index",filter+`<div class="scroll records-list" data-scroll="records">${evs.map(x=>eventLine(x,true,sel?.id)).join('')||empty("אין רישומים בתצוגה הזו","אפשר לעבור לסוג רישום אחר.")}</div>`);
  if(!sel)return sheet(head,split(list,fullEmpty("היומן של הקורולה","הקבלות, הטיפולים וההוצאות יופיעו כאן עם פרטי המקור שלהם."),"record-spread"));
  const action=cmd(eventSelect(sel),sel.kind==="fuel"?"פתיחת הקבלה":"פרטי הרישום","chev","primary");
@@ -790,14 +802,14 @@ function homeVehicle(){
 function travelView(){
  if(!known())return sheet(heading("נסועה ומד אוץ"),fullEmpty("טרם נרשם מד אוץ","ממוצע הנסועה יחושב כשיהיו שתי קריאות מתוארכות."));
  const latest=visits[0],list=layer("analytic-list",sectionTitle("קריאות מהקבלות")+`<div class="scroll">${visits.map(r=>factLine(dateLabel(r.day),reading(r.odo,"ק״מ"),byId.get(r.id)[1],`data-receipt="${r.day}"`)).join("")}</div>`);
- const hero=layer("analytic-panel",bigNumber("קריאה אחרונה",reading(latest.odo,"ק״מ"),"לפי הקבלה מ־"+calendar(latest.day))+factLine("נסועה ממוצעת",reading(trackedKm/trackedDays,"ק״מ ביום"))+factLine("מרחק מתועד",reading(trackedKm,"ק״מ"),trackedDays+" ימים · 21 באוקטובר עד 27 בנובמבר")+receiptButton(latest,"לקבלה האחרונה","primary"));
+ const hero=layer("analytic-panel",bigNumber("קריאה אחרונה",reading(latest.odo,"ק״מ"),"לפי הקבלה מ־"+calendar(latest.day))+factLine("נסועה ממוצעת",reading(trackedKm/trackedDays,"ק״מ ביום"))+factLine("מרחק מתועד",reading(trackedKm,"ק״מ"),trackedDays+" ימים · 21 באוקטובר עד 27 בנובמבר")+companion.distanceRow()+receiptButton(latest,"לקבלה האחרונה","primary"));
  return sheet(heading("נסועה ומד אוץ",carName),split(hero,list,"report-spread"));
 }
 function careView(plan=false){
  const data=dataEvents().filter(x=>x.kind==="service");
  if(!known())return sheet(heading("טיפולים ותזכורות"),fullEmpty("אין עדיין תזכורת טיפול","תזכורות ורישומי טיפולים לרכב יופיעו כאן."));
  const lead=layer("analytic-panel",smallTag("wrench","הטיפול הבא")+bigNumber("טיפול תקופתי",reading(dueAt-latestKm(),"ק״מ נותרו"),"לפי מד האוץ האחרון · "+calendar(visits[0].day))+factLine("יעד קילומטראז׳",reading(dueAt,"ק״מ"))+factLine("יעד תאריך","20 בדצמבר 2026","המוקדם מביניהם")+(plan?factLine("תדירות","אחת לשנה או כל 15,000 ק״מ"):routeBtn("service-plan","לפרטי התזכורת","chev","primary")));
- const right=layer("analytic-list",sectionTitle(plan?"רישומי טיפול ברכב":"טיפולים אחרונים")+data.map(r=>eventLine(r)).join("")+cmd('data-open-ledger="care"',"ליומן הטיפולים","receipt"));
+ const right=layer("analytic-list",companion.reminderRow()+sectionTitle(plan?"רישומי טיפול ברכב":"טיפולים אחרונים")+data.map(r=>eventLine(r)).join("")+cmd('data-open-ledger="care"',"ליומן הטיפולים","receipt"));
  return sheet(heading(plan?"תזכורת לטיפול":"טיפולים ותזכורות",carName),split(lead,right,"report-spread"));
 }
 function issuesView(){
@@ -836,7 +848,7 @@ function businessView(){
 }
 
 
-const renderers={drive:()=>isTank?brandHome():atlasHome(),overview:overviewScreen,stations:stationDirectory,map:()=>mapPage(false),search:poiSearch,station:f=>stationDetail(byId.get(f.id)),pair:comparison,other:alternative,estimate:f=>costPage(byId.get(f.id)),breakdown:f=>costPage(byId.get(f.id)||featured(),true),tank:tankPage,history:historyView,receipt:f=>receiptScreen(receiptByDate.get(f.day)),month:monthScreen,event:eventView,change:marketPage,consumption:consumptionScreen,segment:segmentScreen,prices:pricesScreen,spending:spendScreen,peers:peersScreen,offers:discounts,vehicle:homeVehicle,travel:travelView,care:()=>careView(),plan:()=>careView(true),ownership:ownerView,policy:policyView,issues:issuesView,documents:documentView,business:businessView,template:()=>stationDetail(featured(),true)};
+const renderers={drive:()=>isTank?brandHome():atlasHome(),overview:overviewScreen,stations:stationDirectory,map:()=>mapPage(false),search:poiSearch,station:f=>stationDetail(byId.get(f.id)),pair:comparison,other:alternative,estimate:f=>costPage(byId.get(f.id)),breakdown:f=>costPage(byId.get(f.id)||featured(),true),tank:tankPage,history:historyView,parked:companion.parkedPage,receipt:f=>receiptScreen(receiptByDate.get(f.day)),month:monthScreen,event:eventView,change:marketPage,consumption:consumptionScreen,segment:segmentScreen,prices:pricesScreen,spending:spendScreen,peers:peersScreen,offers:discounts,vehicle:homeVehicle,travel:travelView,care:()=>careView(),plan:()=>careView(true),ownership:ownerView,policy:policyView,issues:issuesView,documents:documentView,business:businessView,template:()=>stationDetail(featured(),true)};
 const locks={station:"details",pair:"versus",other:"alternative",breakdown:"method",drive:"home",change:"market",plan:"service-plan"};
 const board=$("board"),mount=$("mount"),surface=$("surface"),tour=$("tour"),shape=$("shape"),embedded=sample.has("preview");
 const defaults={root:"drive",stack:[],spot:null,sort:"near",mode:"drive",sample:"city",night:false,modal:null,topic:isTank?"ownership":"consumption",measure:"km",segment:visits[0].day,priceId:"1661",period:"2026-11",ownerUnit:"month",costKey:"fuel",recordId:null,journalGroup:isTank?"all":"fuel",journalMonth:null,monthId:null,marketVolume:"usual",docId:"insurance"};
@@ -931,6 +943,9 @@ function mode(m){
 }
 function actOn(k){
  const f=frame();
+ if(k.startsWith("mark-") && f.kind==="parked"){
+  companion.mark(k.slice(5));redraw({keep:true,focus:'[data-act="'+k+'"]'});persist();return;
+ }
  if(k==="back"||k==="close-nav")return back();
  if(k==="search"||k==="map"||k==="change")return goRoute(k==="change"?"market":k);
  if(k==="pair")return goRoute("versus");
@@ -1002,11 +1017,18 @@ document.addEventListener("keydown",e=>{
  if(e.target.id==="query"&&e.key==="Enter"){e.preventDefault();actOn("done");}
 });
 function jump(raw,push=false){
- const k=raw||"home",night=state.night;Object.assign(state,structuredClone(defaults));state.night=night;
- state.mode=["month","paid"].includes(k)?"park":"drive";
+ const k=raw||"home",night=state.night,previousMode=state.mode,previousSample=state.sample;
+ Object.assign(state,structuredClone(defaults));state.night=night;
+ if(push)state.sample=previousSample;
+ state.mode=["month","paid"].includes(k)||(!push&&k==="parked"&&sample.get("park")==="1")?"park":push?previousMode:"drive";
  if(k==="market")state.sample="change";if(k==="business")state.sample="business";
  if(k==="wide"){shape.value="wide";document.body.dataset.shape="wide";}
- if(k==="alternative"||k==="method"){state.stack=[newPair(),{kind:k==="alternative"?"other":"breakdown"}];}
+ if(k==="alternative"||k==="method"){
+  const pair=newPair();
+  if(pair)state.stack=[pair,{kind:k==="alternative"?"other":"breakdown"}];
+  else if(k==="method")state.stack=[pageFrame("method")];
+  else state.root="stations";
+ }
  else if(k==="handoff"){state.root="stations";state.stack=[{kind:"station",id:"1661"}];state.modal="1661";}
  else if(k==="paid"){state.root="history";state.stack=[{kind:"receipt",day:visits[0].day}];}
  else{
@@ -1028,7 +1050,10 @@ function restore(e){
 window.addEventListener("popstate",restore);
 window.addEventListener("hashchange",()=>{if((location.hash.slice(1)||"home")!==atKey())restore();});
 tour.addEventListener("change",()=>{persist();jump(tour.value,true);});
-$("sample").addEventListener("change",e=>{const s=e.target.value,night=state.night;persist();Object.assign(state,structuredClone(defaults),{sample:s,night});redraw();persist(true);});
+$("sample").addEventListener("change",e=>{const s=e.target.value,night=state.night,mode=state.mode,current=frame().kind;
+ persist();Object.assign(state,structuredClone(defaults),{sample:s,night,mode});
+ if(["parked","tank","travel","care","plan","map"].includes(current))state.stack=[{kind:current}];
+ redraw();persist(true);});
 shape.addEventListener("change",()=>{document.body.dataset.shape=shape.value;fit();});
 if("ResizeObserver" in window)new ResizeObserver(fit).observe(mount);else window.addEventListener("resize",fit);
 document.querySelectorAll("[data-logo]").forEach(el=>el.src=assets.logo);restore();document.fonts.ready.then(fit);

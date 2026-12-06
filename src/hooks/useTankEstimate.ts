@@ -1,4 +1,5 @@
 import { useVehicleData } from "../context/VehicleDataContext";
+import { useTripSnapshot } from "../lib/native/trips";
 import { bridgeTankMileage } from "../lib/vehicle/tankMileage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
@@ -59,6 +60,7 @@ export function useTankEstimate(): TankEstimateHandle {
   const { user } = useAuth();
   const { activeVehicle, fillups, observations, plans, tankPreferences, tankInputScope } = useData();
   const uid = user?.uid ?? null;
+  const tripSnapshot = useTripSnapshot(uid && activeVehicle ? uid + "/" + activeVehicle.id : "");
   const { mileage } = useVehicleData();
   const mileageSignature = JSON.stringify(mileage);
 
@@ -157,12 +159,13 @@ export function useTankEstimate(): TankEstimateHandle {
         vehicle: activeVehicle,
         preferences: tankPreferences,
         plans,
-        now,
+        now: tripSnapshot.trips.length ? Math.max(now, tripSnapshot.capturedAt) : now,
+        trips: tripSnapshot.trips,
         dismissedPrompts: dismissals,
         inputSignature: signature,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature is part of the result
-    [fit, activeVehicle, tankPreferences, plans, now, dismissals, signature],
+    [fit, activeVehicle, tankPreferences, plans, now, dismissals, signature, tripSnapshot],
   );
 
   const dismissPrompt = useCallback(
@@ -178,5 +181,7 @@ export function useTankEstimate(): TankEstimateHandle {
     [storageKey],
   );
 
-  return { estimate, dismissPrompt, mileageNote: fit.note };
+  const distance = estimate.current.observedTripKm;
+  const note = distance ? `במדידה זו נכללו כ־${Math.round(distance)} ק״מ מהטלפון. כמות הדלק משוערת לפי צריכת הרכב.` : null;
+  return { estimate, dismissPrompt, mileageNote: [note, fit.note].filter(Boolean).join(" ") || null };
 }

@@ -18,6 +18,16 @@
     "ota_rolled_back": "חזרות אוטומטיות לגרסה המובנית",
     "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
   },
+  "driving": {
+    "car_entry_reminder_shown": "סנכרונים עם התראה בטלפון בכניסה לרכב",
+    "parked_journal_opened": "פתיחות רישום בעצירה",
+    "parked_record_saved": "תדלוקים שנשמרו במצב חניה",
+    "car_dashboard_seen": "סנכרונים עם פתיחת מסך הרכב",
+    "car_station_map_seen": "סנכרונים עם פתיחת מפת התחנות ברכב",
+    "car_station_navigated": "סנכרונים עם ניווט לתחנה",
+    "trip_measurement_armed": "הפעלות מדידת מרחק",
+    "trip_comparison_scored": "השוואות מול תדלוק מלא שהושלמו"
+  },
   "traffic": {
     "web_firestore_docs": "מסמכי Firestore במאזיני רכבים ותדלוקים · אומדן",
     "web_firestore_http": "בקשות רשת ל־Firestore שנצפו בדפדפן",

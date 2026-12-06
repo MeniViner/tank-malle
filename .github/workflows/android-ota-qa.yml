@@ -48,7 +48,7 @@ jobs:
           VITE_NATIVE_GOOGLE_WEB_CLIENT_ID=111111111111-qa.apps.googleusercontent.com
           EOF
           npm run native:ota:pack -- qa "$RUNNER_TEMP/channel"
-          (cd android && ./gradlew --no-daemon :app:assembleQaRelease)
+          (cd android && ./gradlew --no-daemon :app:testQaDebugUnitTest :app:assembleQaRelease)
           apk=android/app/build/outputs/apk/qa/release/app-qa-release.apk
           unzip -p "$apk" assets/capacitor.config.json | node -e '
             const config = JSON.parse(require("fs").readFileSync(0));

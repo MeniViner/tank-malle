@@ -1,0 +1,71 @@
+package com.meniviner.tankmalle;
+
+import android.content.Context;
+import java.io.*;
+import java.util.*;
+import org.json.*;
+
+/** Public catalog coordinates plus the selected driver's last paid price. */
+final class CarStations {
+    record Station(String id, String name, double lat, double lon, String paid, boolean visited) {
+        boolean located() { return Double.isFinite(lat) && Math.abs(lat) <= 90 && Double.isFinite(lon) && Math.abs(lon) <= 180; }
+        String key() { return id.isEmpty() ? name + "|" + lat + "|" + lon : id; }
+    }
+    record Match(Station station, double meters) {}
+    static List<Station> catalog(Context context) throws IOException, JSONException {
+        StringBuilder json = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(context.getAssets().open("public/fuel-stations.json"), "UTF-8"))) {
+            char[] chunk = new char[8192];
+            for (int n; (n=reader.read(chunk)) != -1;) json.append(chunk,0,n);
+        }
+        JSONArray rows = new JSONObject(json.toString()).getJSONArray("stations");
+        List<Station> result = new ArrayList<>();
+        for (int i=0;i<rows.length();i++) {
+            JSONObject s = rows.getJSONObject(i);
+            result.add(new Station(s.isNull("i") ? "" : s.optString("i"), s.optString("n"), s.optDouble("lat"), s.optDouble("lng"), "", false));
+        }
+        return result;
+    }
+    static List<Station> history(JSONArray rows) {
+        List<Station> result = new ArrayList<>();
+        if (rows != null) for (int i=0;i<rows.length();i++) {
+            JSONObject s = rows.optJSONObject(i);
+            if (s != null) result.add(new Station(s.optString("id"),s.optString("name"),s.optDouble("lat"),s.optDouble("lng"),s.optString("paid"),true));
+        }
+        return result;
+    }
+    static Station atPump(List<Match> candidates) {
+        Match closest = null, second = null;
+        for (Match m : candidates) {
+            if (!Double.isFinite(m.meters)) continue;
+            if (closest == null || m.meters < closest.meters) { second = closest; closest = m; }
+            else if (second == null || m.meters < second.meters) second = m;
+        }
+        return closest != null && closest.meters <= 120 && (second == null || second.meters - closest.meters >= 60) ? closest.station : null;
+    }
+    static List<Match> rank(List<Station> catalog, List<Station> history, Double lat, Double lon) {
+        Map<String,Station> official = new LinkedHashMap<>(), stations = new LinkedHashMap<>();
+        for (Station s: catalog) if (s.located()) official.putIfAbsent(s.key(),s);
+        // History is already newest-first. Preserve that order when location is unavailable.
+        for (Station s: history) {
+            Station known = s.id.isEmpty() ? null : official.get(s.key());
+            if (known != null) stations.putIfAbsent(s.key(),new Station(known.id,known.name,known.lat,known.lon,s.paid,true));
+            else if (s.located()) stations.putIfAbsent(s.key(),s);
+        }
+        official.forEach(stations::putIfAbsent);
+        List<Match> options = new ArrayList<>();
+        for (Station s: stations.values()) {
+            if (lat == null || lon == null) {
+                if (s.visited) options.add(new Match(s,Double.NaN));
+                continue;
+            }
+            double north = Math.toRadians(s.lat-lat), east = Math.toRadians(s.lon-lon);
+            double h = Math.pow(Math.sin(north/2),2) + Math.cos(Math.toRadians(s.lat))*Math.cos(Math.toRadians(lat))*Math.pow(Math.sin(east/2),2);
+            double meters = 12_742_000 * Math.asin(Math.sqrt(Math.min(1,h)));
+            if (meters <= 50_000) options.add(new Match(s,meters));
+        }
+        options.sort(Comparator.<Match>comparingInt(m -> m.station.visited && m.meters <= 5000 ? 0 : 1)
+                .thenComparingDouble(Match::meters));
+        return options;
+    }
+}

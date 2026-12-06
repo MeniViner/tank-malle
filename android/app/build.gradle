@@ -11,6 +11,7 @@ def buildInfo = buildInfoFile.exists() ? new groovy.json.JsonSlurper().parse(bui
 
 android {
     namespace = "com.meniviner.tankmalle"
+    testOptions { unitTests.includeAndroidResources = true }
     compileSdk = rootProject.ext.compileSdkVersion
     testBuildType project.hasProperty('playReleaseTest') ? 'release' : 'debug'
     defaultConfig {
@@ -71,6 +72,8 @@ repositories {
 }
 
 dependencies {
+    implementation "androidx.car.app:app:1.8.0-rc01"
+    implementation "androidx.car.app:app-projected:1.8.0-rc01"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "com.google.firebase:firebase-messaging:25.0.1"
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
@@ -78,6 +81,7 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.robolectric:robolectric:4.16.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')

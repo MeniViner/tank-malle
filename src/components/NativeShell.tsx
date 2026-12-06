@@ -11,6 +11,8 @@ import { loadReminderInputs } from '../lib/native/reminderSource';
 import { planReminders } from '../lib/native/reminderPlan';
 import { clearNativeReminders, reconcileNativeReminders, reminderCleanupPending, reminderOwner, REMINDERS_CHANGED } from '../lib/native/reminders';
 import { TankRemotePush, remotePushConfigured, refreshRemotePush, releaseRemotePush, type RemoteTap } from '../lib/native/remotePush';
+import { bindTrips, canCaptureTrips, refreshTrips } from '../lib/native/trips';
+import { NativeCarSync } from './NativeCarSync';
 import { startAndroidUpdates } from '../lib/native/androidUpdates';
 import { parseNotificationLink } from '../lib/push/link';
 
@@ -20,6 +22,16 @@ export default function NativeShell() {
   const vehicle = useVehicleData();
   const navigate = useNavigate();
   const uid = user?.uid;
+  const tripOwner = signingOut || data.accountDeletionPending || data.demo ? '' : uid ?? '';
+  const tripVehicle = data.activeVehicle?.id ?? '';
+  useEffect(() => {
+    if (!canCaptureTrips() || loading || (tripOwner && !data.ready)) return;
+    void bindTrips(tripOwner, tripVehicle).catch(() => {});
+    const changed = () => { if (!document.hidden) void refreshTrips().catch(() => {}); };
+    const timer = window.setInterval(changed, 30_000);
+    document.addEventListener('visibilitychange', changed);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', changed); };
+  }, [loading, tripOwner, tripVehicle, data.ready]);
   useEffect(() => { void startAndroidUpdates(); }, []);
   const [revision, setRevision] = useState(0);
   const pendingTap = useRef<{ uid: string; route: string; remote?: boolean } | null>(null);
@@ -120,5 +132,5 @@ export default function NativeShell() {
   }, [uid, loading, signingOut, data.ready, data.accountDeletionPending, data.fromCache, data.offline, data.outbox.length, data.writes.pending.length,
     data.activeVehicles, data.settings, vehicle.care.data, vehicle.extra.notificationStates, data.fillups, data.observations, revision]);
 
-  return null;
+  return canCaptureTrips() ? <NativeCarSync /> : null;
 }
