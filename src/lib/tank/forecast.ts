@@ -378,9 +378,14 @@ export function forecast(input: ForecastInput): ForecastResult {
 
   const currentLiters = reserveRun.centralCurrent;
   const rawLevel = currentLiters / capacity;
+  // A short recorded day after good historical coverage may also be a missed trip.
+  // Keep that alternative in the error budget even when the central estimate uses GPS.
+  const coverageGapKm = trips?.coverage
+    ? kmBetween(withoutPlans, forecastFrom, now, 1, { ...trips, coverage: null }) - centralKm : 0;
   const currentSd = Math.sqrt(
     anchor.sd ** 2 + ((measuredKm + centralKm) * consumptionSd) ** 2
-      + ((trips?.observedKm ?? 0) * litersPerKm * (trips?.coverage ? 0.08 : 0.2)) ** 2,
+      + ((trips?.observedKm ?? 0) * litersPerKm * (trips?.coverage ? 0.08 : 0.2)) ** 2
+      + (Math.max(0, coverageGapKm) * litersPerKm) ** 2,
   );
 
   // A stale projection that ran below zero is unknown, not "0%". The tank is

@@ -22,7 +22,7 @@ export function compareTripForecasts(vehicle: Vehicle, fillups: readonly Fillup[
   const history = [...fillups].filter(f => f.date <= asOf).sort((a,b) => a.date - b.date);
   const totals = { baseline: 0, withGps: 0 }, kmTotals = { baseline: 0, withGps: 0 };
   let distancePairs = 0;
-  const firstTrip = Math.min(...trips.map(t => t.start));
+  const firstTrip = trips.reduce((start,t) => Math.min(start,t.start), Infinity);
   for (const target of history.filter(f => f.date > firstTrip).slice(-40)) {
     if (target.fillEndState !== 'full' || target.fillEndStateSource !== 'user-confirmed'
       || target.tankSchemaVersion !== TANK_SCHEMA_VERSION || target.continuityBreakBefore || !(target.liters > 0)) continue;
