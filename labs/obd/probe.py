@@ -15,18 +15,42 @@ SIGNALS = {
 }
 
 
-def response(reply, pid, size):
-    """Headers and spaces are disabled during setup. Ambiguous ECU responses are unavailable."""
+ERROR_LINES = {"STOPPED", "BUFFER FULL", "CAN ERROR", "BUS ERROR", "UNABLE TO CONNECT", "BUS INIT: ERROR", "DATA ERROR", "NO DATA", "?"}
+MAX_REPLY = 4096
+
+
+def frame_values(reply, pid, size):
+    """Parse only the first exchange. A stopped batch may omit a disagreeing ECU."""
+    exchange = reply.partition(">")[0]
+    if len(exchange) > MAX_REPLY:
+        return set()
+    lines = [line.strip().upper().removeprefix("SEARCHING...").strip() for line in exchange.splitlines()]
+    if any(line in ERROR_LINES for line in lines):
+        return set()
     prefix = bytes([0x41, pid])
     values = set()
-    for line in reply.upper().replace(">", "").splitlines():
-        line = line.removeprefix("SEARCHING...").strip().replace(" ", "")
-        if not re.fullmatch("[0-9A-F]+", line) or len(line) % 2:
+    for line in lines:
+        line = "".join(line.split())
+        if len(line) != (size + 2) * 2 or not re.fullmatch("[0-9A-F]+", line):
             continue
         frame = bytes.fromhex(line)
-        if len(frame) == size + 2 and frame.startswith(prefix):
+        if frame.startswith(prefix):
             values.add(int.from_bytes(frame[2:], "big"))
+    return values
+
+
+def response(reply, pid, size):
+    values = frame_values(reply, pid, size)
     return values.pop() if len(values) == 1 else None
+
+
+def append_chunk(buffer, chunk):
+    """Wait for a prompt without accepting an oversized or partial transport frame."""
+    body, prompt, _ = chunk.partition(b">")
+    if len(buffer) + len(body) > MAX_REPLY:
+        raise ValueError("Adapter reply exceeded one bounded frame")
+    buffer.extend(body)
+    return buffer.decode("ascii", errors="replace") if prompt else None
 
 
 async def probe(command):
@@ -39,9 +63,14 @@ async def probe(command):
             raise ValueError("Adapter could not configure its read interface: " + setup)
     signals = {label: {"status": "unknown", "value": None} for label, _, _ in SIGNALS.values()}
     for base in range(0, 0xA1, 0x20):
-        bitmap = response(await command(f"01{base:02X}"), base, 4)
-        if bitmap is None:
+        maps = frame_values(await command(f"01{base:02X}"), base, 4)
+        if not maps:
             break
+        # Any responding controller can implement a PID. A measurement still
+        # needs matching values from all controllers that answered that request.
+        bitmap = 0
+        for supported in maps:
+            bitmap |= supported
         for pid, (name, size, convert) in SIGNALS.items():
             if not base < pid <= base + 32:
                 continue
@@ -68,10 +97,10 @@ def serial_probe(port, baud):
             stream.write((request + "\r").encode("ascii"))
             data = bytearray()
             until = monotonic() + 12
-            while monotonic() < until and len(data) < 4096:
-                data.extend(stream.read(max(1, min(stream.in_waiting, 256))))
-                if b">" in data:
-                    return data.partition(b">")[0].decode("ascii", errors="replace")
+            while monotonic() < until:
+                reply = append_chunk(data, stream.read(max(1, min(stream.in_waiting, 256))))
+                if reply is not None:
+                    return reply
             raise TimeoutError("No complete adapter response to " + request)
         return asyncio.run(probe(command))
 
@@ -89,18 +118,33 @@ async def ble(args):
         writer = client.services.get_characteristic(args.write)
         if writer is None or not {"write", "write-without-response"}.intersection(writer.properties):
             raise ValueError("Selected characteristic is not a command writer")
-        queue = asyncio.Queue()
-        await client.start_notify(args.notify, lambda _, data: queue.put_nowait(bytes(data)))
+        notifier = client.services.get_characteristic(args.notify)
+        if notifier is None or not {"notify", "indicate"}.intersection(notifier.properties):
+            raise ValueError("Selected characteristic cannot return diagnostic replies")
+        queue = asyncio.Queue(maxsize=128)
+        overflow = False
+
+        def receive(_, chunk):
+            nonlocal overflow
+            if queue.full():
+                overflow = True
+            else:
+                queue.put_nowait(bytes(chunk))
+
+        await client.start_notify(notifier, receive)
 
         async def command(request):
+            if overflow or not queue.empty():
+                raise ValueError("Unsolicited adapter data; start a fresh session")
             await client.write_gatt_char(writer, (request + "\r").encode("ascii"), response="write" in writer.properties)
             data = bytearray()
             until = asyncio.get_running_loop().time() + 12
-            while len(data) < 4096:
-                data.extend(await asyncio.wait_for(queue.get(), until - asyncio.get_running_loop().time()))
-                if b">" in data:
-                    return data.partition(b">")[0].decode("ascii", errors="replace")
-            raise ValueError("Adapter reply exceeded one bounded frame")
+            while not overflow:
+                chunk = await asyncio.wait_for(queue.get(), until - asyncio.get_running_loop().time())
+                reply = append_chunk(data, chunk)
+                if reply is not None:
+                    return reply
+            raise ValueError("Adapter sent more data than the reader could process")
         return await probe(command)
 
 
@@ -116,6 +160,10 @@ def main():
     parser.add_argument("--write", metavar="UUID")
     parser.add_argument("--baud", type=int, default=38400)
     args = parser.parse_args()
+    if (args.services or args.write or args.notify) and not args.ble:
+        parser.error("--services, --write and --notify require --ble")
+    if args.ble and (args.services and (args.write or args.notify) or not args.services and not (args.write and args.notify)):
+        parser.error("Use --ble with --services alone or with both --write and --notify")
     if args.replay:
         with open(args.replay, encoding="utf-8") as source:
             fixture = json.load(source)
