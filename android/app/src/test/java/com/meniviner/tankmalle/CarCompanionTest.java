@@ -23,6 +23,14 @@ public class CarCompanionTest {
         assertEquals(2,list.size());
         assertEquals(near,list.get(0).station());
     }
+    @Test public void nearestStationIsOnlySuggestedAtAnUnambiguousPump() {
+        var a=new CarStations.Station("a","A",31,35,"",false);
+        var b=new CarStations.Station("b","B",31,35.001,"",true);
+        assertNull(CarStations.atPump(List.of(new CarStations.Match(a,75),new CarStations.Match(b,100))));
+        assertNull(CarStations.atPump(List.of(new CarStations.Match(a,119),new CarStations.Match(b,121))));
+        assertNull(CarStations.atPump(List.of(new CarStations.Match(a,125))));
+        assertEquals(a,CarStations.atPump(List.of(new CarStations.Match(b,110),new CarStations.Match(a,15))));
+    }
     @Test public void liveRangePaysOnlyForDistanceAfterThePublishedProjection() {
         var r=CarRange.project(35,50,.1,10,40,25,0,45,false,0,0,1000,500);
         assertEquals(33,r.liters(),.0001);

@@ -17,6 +17,7 @@ import { notificationPreferences } from '../lib/vehicle/notificationPreferences'
 const EMPTY_DEMO_CARE: Readonly<Record<string, unknown[]>> = Object.freeze({});
 
 export interface EditingRecord {
+  stop?: import('../lib/native/parkedStops').ParkedStop;
   collection: VehicleCollection; record?: VehicleRecord; completePlan?: MaintenancePlan; initialJob?: Job; odometerIntent?: 'current';
   /** A new reminder prefilled from the service just saved. */
   planDefaults?: PlanDefaults;

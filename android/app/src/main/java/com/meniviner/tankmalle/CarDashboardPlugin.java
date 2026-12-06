@@ -20,6 +20,19 @@ public final class CarDashboardPlugin extends Plugin {
     static synchronized void record(Context c, String key) {
         if (dashboard(c).optBoolean("metrics")) state(c).edit().putBoolean(key, true).apply();
     }
+    @PluginMethod public void stops(PluginCall call) {
+        try {
+            JSObject result = new JSObject();
+            result.put("items",ParkedStops.list(getContext(),call.getString("scope","")));
+            call.resolve(result);
+        } catch (Exception e) { call.reject("Unable to read parked drafts"); }
+    }
+    @PluginMethod public void finishStop(PluginCall call) {
+        try {
+            if (ParkedStops.remove(getContext(),call.getString("scope",""),call.getString("id",""))) call.resolve();
+            else call.reject("Unable to remove parked draft");
+        } catch (Exception e) { call.reject("Unable to remove parked draft"); }
+    }
     @PluginMethod public void publish(PluginCall call) {
         String scope = call.getString("scope","");
         JSObject data = call.getObject("dashboard");

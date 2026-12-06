@@ -19,6 +19,8 @@
     "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
   },
   "driving": {
+    "parked_journal_opened": "פתיחות רישום בעצירה",
+    "parked_record_saved": "תדלוקים שנשמרו במצב חניה",
     "car_dashboard_seen": "סנכרונים עם פתיחת מסך הרכב",
     "car_station_navigated": "סנכרונים עם ניווט לתחנה",
     "trip_measurement_armed": "הפעלות מדידת מרחק",

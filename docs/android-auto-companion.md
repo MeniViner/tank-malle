@@ -4,6 +4,12 @@ The projected entry point is a point-of-interest Car App Library service. The ph
 
 An optional fuel estimate shows litres and distance **to the configured reserve**. While today's snapshot is recent, the car can apply new measured distance from the native recorder without reopening the phone. Older snapshots are labelled or suppressed. This is a consumption model, not an ECU reading. There is no station-specific “fuel quality” score: the route, traffic and fill endpoints confound it.
 
+## Recording a stop
+
+When the Android Auto host reports that the car is parked, the driver can mark a fill-up, expense or fault. This saves a timestamped draft for the active account and vehicle. When the projected home screen is open, a clear, recent position near one station also brings up a one-tap fill-up row with its name. It never records a purchase on proximity alone. Ambiguous or old fixes leave the station free to select. A marked expense or fault away from a known station can retain a single recent point on the device. The author can explicitly attach it to the editable note before saving. The host owns the parked gate, including on a phone projecting to a LEHX. A zero GPS speed does not unlock it.
+
+Open **חשבון → רישום בעצירה** in the phone app to complete a marked stop. A standalone installation on the LEHX can also open the entry forms, but each installation keeps its own pending drafts. For a fill-up, type the full odometer or enter three digits and confirm the complete reading, including any thousand-kilometre rollover. A saved full-to-full segment shows the measured consumption and a personal average when one is available. The monthly tyre-pressure shortcut creates a recurring maintenance plan through the existing reminder editor.
+
 ## Device verification
 
 1. Build the QA Android variant with the normal QA Firebase configuration. Native changes require a binary.
@@ -12,3 +18,5 @@ An optional fuel estimate shows litres and distance **to the configured reserve*
 4. Compare the car's range with the phone's estimate and the odometer diary. Check the next confirmed full fill in the comparison on the phone. Keep the feature in trial until road measurements and the relevant host/review checks are available.
 
 [POI app guide](https://developer.android.com/training/cars/apps/poi) · [Testing real vehicles](https://developer.android.com/training/cars/testing) · [Car app quality](https://developer.android.com/docs/quality-guidelines/car-app-quality)
+
+Parked flow: try tapping an action in driving mode and while parked, then mark a stop, disconnect Android Auto, reopen the phone offline, complete the draft and reconnect. Confirm one record after a retry and check that a second account or vehicle cannot see the draft.

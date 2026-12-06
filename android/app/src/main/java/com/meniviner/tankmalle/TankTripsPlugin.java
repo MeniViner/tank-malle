@@ -21,6 +21,7 @@ public final class TankTripsPlugin extends Plugin {
             p.edit().putString("scope", scope).remove("dashboard").remove("shown").remove("navigated").apply();
             getContext().stopService(intent());
             if (!owner.equals(p.getString("owner", ""))) {
+                ParkedStops.clearAccount(getContext());
                 try (TripStore db = new TripStore(getContext())) { db.clear(null); }
             }
             p.edit().putString("owner", owner).apply();
