@@ -45,23 +45,27 @@ test('imported layout, real values and logo assets fit phone, tablet and desktop
     {id:'a',date:new Date('2026-10-01T09:00:00Z'),odometer:100000,liters:40,stationName:'פז תל אביב'},
     {id:'b',date:new Date('2026-10-08T09:00:00Z'),odometer:100500,liters:40,stationName:'סונול רעננה'},
   ]});
+  const widths = [320,360,390,430,600,820,1024,1366,1440,1920];
   for (const theme of ['בהיר','כהה']) {
     await page.goto('/settings');
     await page.getByRole('button',{name:/^מראה/}).click();
     await page.getByRole('radio',{name:theme,exact:true}).click();
     await page.getByRole('dialog').getByRole('button',{name:'סגירה',exact:true}).click();
-    for (const width of [320,360,390,430,600,820,1024,1366,1440,1920]) {
-      await page.setViewportSize({width,height:844});
-      for (const path of ['/','/history','/stats','/fillup/new','/settings']) {
-        await page.goto(path);
+    // Cold-load Home at each width. Exercise live resizing on the other routes,
+    // entering them at opposite extremes in the light and dark passes.
+    const sizes = theme === 'בהיר' ? widths : [...widths].reverse();
+    for (const path of ['/','/history','/stats','/fillup/new','/settings']) {
+      for (const width of sizes) {
+        await page.setViewportSize({width,height:844});
+        if (path === '/' || width === sizes[0]) {
+          await page.goto(path);
+          if (path === '/stats') await page.getByTestId('insights-tab-spend').click();
+        }
         await expect(page.locator('main')).toBeVisible();
         // Assert populated surfaces, so a narrow loading skeleton cannot pass.
         if (path === '/') await expect(page.getByTestId('consumption-chart')).toBeVisible();
         if (path === '/history') await expect(page.getByRole('region', {name:'סיכום היומן המסונן'})).toContainText('560\u202F₪');
-        if (path === '/stats') {
-          await page.getByTestId('insights-tab-spend').click();
-          await expect(page.getByTestId('running-total')).toContainText('560\u202F₪');
-        }
+        if (path === '/stats') await expect(page.getByTestId('running-total')).toContainText('560\u202F₪');
         if (path === '/fillup/new') await expect(page.getByLabel('מחיר לליטר', {exact:true})).toHaveValue('7.77');
         if (path === '/settings') await expect(page.getByTestId('account-discount')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${theme} ${width} ${path}`).toBe(true);
