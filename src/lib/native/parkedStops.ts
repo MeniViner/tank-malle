@@ -1,4 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
+import { CarDashboard } from './carDashboardPlugin';
 import type { Station } from '../types';
 export interface ParkedStop {
   id: string;
@@ -15,10 +16,6 @@ export function stopLocationNote(stop?: ParkedStop): string {
       !Number.isFinite(point.lng) || Math.abs(point.lng) > 180) return '';
   return 'מיקום העצירה: ' + point.lat.toFixed(4) + ', ' + point.lng.toFixed(4);
 }
-const car = registerPlugin<{
-  stops(args:{scope:string}):Promise<{items:unknown}>;
-  finishStop(args:{scope:string;id:string}):Promise<void>;
-}>('CarDashboard');
 export const carStopsAvailable = () => Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('CarDashboard');
 export const stopId = (id:unknown):id is string => typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 function object(value: unknown): Record<string, unknown> | null {
@@ -46,14 +43,14 @@ export function decodeParkedStop(value: unknown, now: number): ParkedStop | unde
 
 export async function parkedStops(scope:string) {
   if (!carStopsAvailable() || !scope) return [];
-  const {items} = await car.stops({scope});
+  const {items} = await CarDashboard.stops({scope});
   if (!Array.isArray(items)) return [];
   const now = Date.now();
   return items.map(item => decodeParkedStop(item, now)).filter((item): item is ParkedStop => !!item);
 }
 export async function finishStop(scope:string,id:string) {
   if (!carStopsAvailable()) return;
-  await car.finishStop({scope,id});
+  await CarDashboard.finishStop({scope,id});
   window.dispatchEvent(new Event('parked-stops-changed'));
 }
 

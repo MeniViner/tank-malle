@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signedInWithData } from "./helpers/app";
-import { getDocument, listDocuments } from "./helpers/emulator";
+import { getDocument, listDocuments, seedFillups } from "./helpers/emulator";
 import { finishFillupSave, setFillupEndState } from "./helpers/fillup";
+import { journalOperations } from "./helpers/journal";
 
 const markerId = "8ec48cf8-d63d-4143-94b0-46fc6caa5454";
 const stationName = "תחנת העצירה שנשמרה";
@@ -70,4 +71,35 @@ test("a marked stop belongs to one vehicle and keeps its original station and du
   expect(await getDocument(path + "/stop-" + markerId)).toMatchObject({odometer:147220, liters:20});
   const records = await listDocuments(path);
   expect(records.map(r => r.id)).toEqual(["stop-" + markerId]);
+});
+
+test("an offline parked fill survives reopening and cannot overwrite another device's receipt", async ({page,context}) => {
+  const {uid,vehicleId}=await signedInWithData(page);
+  const at=Date.now()-120000, id="stop-"+markerId;
+  const path=`users/${uid}/vehicles/${vehicleId}/fillups`;
+  await openMarkedFillup(page,uid+"/"+vehicleId,at);
+  await expect(page.getByTestId("fillup-station")).toContainText(stationName);
+  await page.getByTestId("fillup-odometer").fill("147220");
+  await page.getByTestId("fillup-liters").fill("20");
+  await page.getByTestId("fillup-price").fill("7.5");
+  await setFillupEndState(page,"full");
+  await context.setOffline(true);
+  try {
+    await page.getByTestId("fillup-save").click();
+    await expect(page.getByTestId("fillup-saved")).toBeVisible();
+    await expect.poll(async ()=>(await journalOperations(page,uid)).find(row=>row.docId===id)?.payload?.liters).toBe(20);
+    expect(await listDocuments(path)).toHaveLength(0);
+    await seedFillups(uid,vehicleId,[{id,date:new Date(at),odometer:147220,liters:22,pricePerLiter:7.5,totalCost:165}]);
+    await page.close();
+  } finally { await context.setOffline(false); }
+  const reopened=await context.newPage();
+  await reopened.goto("/settings/unsynced");
+  const status=async ()=>(await journalOperations(reopened,uid)).find(op=>op.docId===id)?.status;
+  await expect.poll(status,{timeout:30000}).toMatch(/^(failed|conflict)$/);
+  if (await status() === "failed") await reopened.getByRole("button",{name:"ניסיון חוזר",exact:true}).first().click();
+  await expect.poll(status,{timeout:30000}).toBe("conflict");
+  const held=(await journalOperations(reopened,uid)).find(op=>op.docId===id);
+  expect(held?.payload).toMatchObject({liters:20,odometer:147220});
+  expect(await getDocument(path+"/"+id)).toMatchObject({liters:22,totalCost:165});
+  expect(await listDocuments(path)).toHaveLength(1);
 });

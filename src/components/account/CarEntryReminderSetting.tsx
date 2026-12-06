@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -9,9 +9,7 @@ import { Toggle } from '../Segmented';
 import { GroupRow } from '../DesignPrimitives';
 import { useAccountScope } from './useAccountScope';
 
-const car = registerPlugin<{
-  entryReminder(args: {scope: string; enabled?: boolean}): Promise<{enabled: boolean}>;
-}>('CarDashboard');
+import { CarDashboard } from '../../lib/native/carDashboardPlugin';
 
 export function CarEntryReminderSetting({ reminders }: {reminders: boolean}) {
   const { user } = useAuth();
@@ -31,7 +29,7 @@ function EntryToggle({scope, reminders}: {scope: string; reminders: boolean}) {
   useEffect(() => {
     if (!bound) return;
     const current = capture();
-    void car.entryReminder({scope}).then(result => {
+    void CarDashboard.entryReminder({scope}).then(result => {
       if (current()) setEnabled(result.enabled);
     }).catch(() => {
       if (current()) setError('כדי להגדיר תזכורת כניסה נדרשת גרסת Android שתומכת בה.');
@@ -51,7 +49,7 @@ function EntryToggle({scope, reminders}: {scope: string; reminders: boolean}) {
           return;
         }
       }
-      const result = await car.entryReminder({scope, enabled: checked});
+      const result = await CarDashboard.entryReminder({scope, enabled: checked});
       if (current()) setEnabled(result.enabled);
     } catch {
       if (current()) setError('ההעדפה לא נשמרה. אפשר לנסות שוב.');
