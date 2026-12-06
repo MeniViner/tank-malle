@@ -11,6 +11,7 @@ def buildInfo = buildInfoFile.exists() ? new groovy.json.JsonSlurper().parse(bui
 
 android {
     namespace = "com.meniviner.tankmalle"
+    testOptions { unitTests.includeAndroidResources = true }
     compileSdk = rootProject.ext.compileSdkVersion
     testBuildType project.hasProperty('playReleaseTest') ? 'release' : 'debug'
     defaultConfig {

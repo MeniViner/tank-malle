@@ -12,7 +12,7 @@ import { useTankEstimate } from '../hooks/useTankEstimate';
 import { carRange, carStations } from '../lib/native/carDashboard';
 import { useTripSnapshot } from '../lib/native/trips';
 import { measurementEnabled, trackUsage } from '../lib/monitoring/usage';
-import { pushDigest } from '../lib/push/digest';
+import { carReminderDays } from '../lib/native/carReminders';
 import { CarDashboard } from '../lib/native/carDashboardPlugin';
 
 export function NativeCarSync() {
@@ -42,15 +42,18 @@ export function NativeCarSync() {
     [data.fillups,car?.fuelType,data.fillupPriceKnown,vehicle.now]);
   useEffect(()=>{
     if (!Capacitor.isPluginAvailable('CarDashboard') || !scope || !car || !data.ready || signingOut || data.accountDeletionPending || data.demo) return;
-    const reminders = vehicle.incomplete ? [] : pushDigest({vehicle:car,care:vehicle.care.data,states:vehicle.extra.notificationStates,
-      fillups:data.fillups,observations:data.observations,settings:data.settings,today:vehicle.today,nameVehicle:false})
-      .sort((a,b)=>Number(b.urgent)-Number(a.urgent)).slice(0,3).map(item=>({title:item.title,body:item.body}));
+    const remindersByDay = vehicle.incomplete ? {} : carReminderDays({
+      vehicle: car, care: vehicle.care.data, states: vehicle.extra.notificationStates,
+      fillups: data.fillups, observations: data.observations, settings: data.settings,
+      today: vehicle.today, nameVehicle: false,
+    }, trips.trips, vehicle.now);
     const segment = stats.lastSegment;
     const lastResult = segment && segment.endId === estimate.lastRefuel?.fillupId && !vehicle.incomplete
       ? {at:segment.endDate, text:num(segment.kmPerLiter,1)+' ק״מ לליטר'+(stats.avgKmPerLiter ? ' · ממוצע '+num(stats.avgKmPerLiter,1) : '')} : null;
     const payload = {scope, dashboard:{scope,asOf:vehicle.now, day:vehicle.today,metrics:measurementEnabled(),name:car.nickname || [car.make,car.model].join(' '),
-      stations,reminders,lastResult,range: data.loadingFillups || data.fillupsError ? null : carRange(estimate,trips.trips)}};
+      stations,remindersByDay,lastResult,range: data.loadingFillups || data.fillupsError ? null : carRange(estimate,trips.trips)}};
     void CarDashboard.publish(payload).then(events => {
+      if (events.entryReminder) trackUsage('car_entry_reminder_shown');
       if (events.shown) trackUsage('car_dashboard_seen');
       if (events.navigated) trackUsage('car_station_navigated');
     }).catch(()=>{});

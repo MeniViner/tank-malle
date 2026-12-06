@@ -75,6 +75,7 @@ public final class TripCaptureService extends Service implements LocationListene
         String text = "ממתין לחיבור Android Auto";
         status = "waiting";
         if (active) {
+            CarEntryReminders.onEntry(this);
             try {
                 if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
                     throw new SecurityException();

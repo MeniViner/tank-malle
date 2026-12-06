@@ -41,7 +41,10 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     }
     @Override public void onStart(@NonNull LifecycleOwner owner) {
         visible = true;
-        if (page == Page.HOME) CarDashboardPlugin.record(getCarContext(),"shown");
+        if (page == Page.HOME) {
+            CarDashboardPlugin.record(getCarContext(),"shown");
+            CarEntryReminders.onEntry(getCarContext());
+        }
         prefs.registerOnSharedPreferenceChangeListener(changes);
         handler.postDelayed(tick,30_000);
         if (catalog == null) IO.execute(() -> {
@@ -166,8 +169,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
                 count++;
             }
             if (range != null && count < limit) { rows.addItem(new Row.Builder().setTitle("טווח דלק משוער").addText(range).build()); count++; }
-            String today = new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date(now));
-            JSONArray reminders = today.equals(data.optString("day")) ? data.optJSONArray("reminders") : null;
+            JSONArray reminders = CarEntryReminders.rows(data, now);
             if (reminders != null && count < limit) for (int i=0;i<Math.min(limit-count,reminders.length());i++) {
                 JSONObject reminder = reminders.optJSONObject(i);
                 if (reminder != null) rows.addItem(new Row.Builder().setTitle(reminder.optString("title")).addText(reminder.optString("body")).build());

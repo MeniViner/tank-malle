@@ -12,6 +12,7 @@ import { DeviceMeasurementSetting } from "../DeviceMeasurementSetting";
 import { NumericText } from "../Fmt";
 import { BellIcon, CameraIcon, CheckIcon, GaugeIcon, InfoIcon, MoonIcon, PaletteIcon, SlidersIcon, UsersIcon } from "../icons";
 import { PushNotificationsSection } from "../PushNotificationsSection";
+import { CarEntryReminderSetting } from './CarEntryReminderSetting';
 import { NotificationPreferences } from "../NotificationPreferences";
 import { Toggle } from "../Segmented";
 import { Sheet } from "../Sheet";
@@ -75,6 +76,7 @@ export function AccountPreferences() {
         <GroupRow testId="account-reminder-notifications" title="טסט, ביטוח וטיפולים">
           <Toggle checked={prefs.reminders} ariaLabel="טסט, ביטוח וטיפולים" onChange={reminderNotifications => save({ reminderNotifications })} />
         </GroupRow>
+        <CarEntryReminderSetting reminders={prefs.reminders} />
         <GroupRow testId="account-price-notifications" title="שינוי במחיר הדלק">
           <Toggle checked={prefs.prices} ariaLabel="שינוי במחיר הדלק" onChange={priceNotifications => save({ priceNotifications })} />
         </GroupRow>
