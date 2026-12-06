@@ -18,7 +18,7 @@ public final class TripCaptureService extends Service implements LocationListene
     private static final int ID = 91372;
     static volatile String runningScope = "";
     static volatile String status = "off";
-    private final TripMeter meter = new TripMeter();
+    private final TripSession session = new TripSession();
     private CarConnection connection;
     private LocationManager gps;
     private TripStore store;
@@ -39,6 +39,11 @@ public final class TripCaptureService extends Service implements LocationListene
             stopSelf(); return START_NOT_STICKY;
         }
         if (connection != null && requested.equals(scope)) return START_NOT_STICKY;
+        if (connection != null) {
+            connection.getType().removeObserver(observer);
+            gps.removeUpdates(this);
+            finishSession();
+        }
         scope = requested;
         try {
             startForeground(ID, notification("ממתין לחיבור Android Auto"));
@@ -60,8 +65,13 @@ public final class TripCaptureService extends Service implements LocationListene
                 .setContentIntent(open).addAction(0, "כיבוי", stop).build();
     }
     private void projected(boolean active) {
-        gps.removeUpdates(this);
-        meter.reset();
+        if (active == session.active()) return;
+        if (active) {
+            session.begin(System.currentTimeMillis(), SystemClock.elapsedRealtime());
+        } else {
+            gps.removeUpdates(this);
+            finishSession();
+        }
         String text = "ממתין לחיבור Android Auto";
         status = "waiting";
         if (active) {
@@ -77,21 +87,33 @@ public final class TripCaptureService extends Service implements LocationListene
         getSystemService(NotificationManager.class).notify(ID, notification(text));
     }
     @Override public void onLocationChanged(Location loc) {
-        if (!scope.equals(runningScope) || !scope.equals(getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("scope", ""))) { stopSelf(); return; }
+        if (!selected()) { stopSelf(); return; }
         long elapsed = loc.getElapsedRealtimeNanos() / 1_000_000;
         if (SystemClock.elapsedRealtime() - elapsed > 30_000 || elapsed > SystemClock.elapsedRealtime()
                 || Math.abs(System.currentTimeMillis() - loc.getTime()) > 30_000) return;
-        TripMeter.Segment segment = meter.accept(new TripMeter.Fix(loc.getTime(), elapsed, loc.getLatitude(), loc.getLongitude(),
+        TripMeter.Segment segment = session.accept(new TripMeter.Fix(loc.getTime(), elapsed, loc.getLatitude(), loc.getLongitude(),
                 loc.hasAccuracy() ? loc.getAccuracy() : -1, loc.hasSpeed() ? loc.getSpeed() : -1));
         if (segment != null) store.append(scope, segment);
     }
-    @Override public void onProviderDisabled(String provider) { meter.reset(); status = "no_gps"; }
-    @Override public void onProviderEnabled(String provider) { meter.reset(); status = "recording"; }
+    private boolean selected() {
+        return scope != null && scope.equals(runningScope)
+                && scope.equals(getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("scope", ""));
+    }
+    private void finishSession() {
+        TripMeter.Segment gap = session.end(System.currentTimeMillis(), SystemClock.elapsedRealtime());
+        if (gap != null && selected()) store.append(scope, gap);
+    }
+    @Override public void onProviderDisabled(String provider) {
+        if (session.active()) { session.resetFix(); status = "no_gps"; }
+    }
+    @Override public void onProviderEnabled(String provider) {
+        if (session.active()) { session.resetFix(); status = "recording"; }
+    }
     @Override public void onStatusChanged(String provider, int state, Bundle extras) {}
     @Override public void onDestroy() {
         if (connection != null) connection.getType().removeObserver(observer);
         gps.removeUpdates(this);
-        meter.reset();
+        finishSession();
         store.close();
         runningScope = ""; status = "off";
         stopForeground(true);

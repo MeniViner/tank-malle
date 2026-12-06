@@ -32,7 +32,8 @@ final class TripStore extends SQLiteOpenHelper {
                 if (c.moveToFirst()) {
                     long start = c.getLong(0), end = c.getLong(1);
                     if (end > segment.start()) return; // Duplicate callback or clock rollback.
-                    if (end == segment.start() && start / BUCKET_MS == segment.end() / BUCKET_MS) {
+                    if (end == segment.start() && c.getDouble(2) > 0 && segment.km() > 0
+                            && start / BUCKET_MS == segment.end() / BUCKET_MS) {
                         db.execSQL("UPDATE distance SET end=?,km=? WHERE scope=? AND start=?",
                                 new Object[]{segment.end(), c.getDouble(2) + segment.km(), scope, start});
                         db.setTransactionSuccessful();
@@ -48,11 +49,24 @@ final class TripStore extends SQLiteOpenHelper {
         } finally { db.endTransaction(); }
     }
 
-    double sum(String scope, long from, long through) {
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT SUM(km) FROM distance WHERE scope=? AND start>=? AND end<=?",
-                new String[]{scope, Long.toString(from), Long.toString(through)})) {
-            return c.moveToFirst() ? c.getDouble(0) : 0;
+    record Today(double km, boolean incomplete) {}
+    Today today(String scope, long anchor, long dayStart, long through) {
+        double km = 0;
+        boolean incomplete = false;
+        long cutoff = Math.max(anchor, dayStart);
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT start,end,km FROM distance WHERE scope=? AND end>? AND end<=?",
+                new String[]{scope, Long.toString(cutoff), Long.toString(through)})) {
+            while (c.moveToNext()) {
+                long start = c.getLong(0), end = c.getLong(1);
+                double distance = c.getDouble(2);
+                if (distance == 0) { incomplete = true; continue; }
+                if (start < anchor || end <= start || end - start > 360000 || distance < 0
+                        || distance > (end - start) * 220.0 / 3600000) continue;
+                km += distance * (end - Math.max(start, dayStart)) / (end - start);
+            }
         }
+        return new Today(km, incomplete);
     }
 
     JSONArray read(String scope) throws JSONException {
@@ -60,7 +74,12 @@ final class TripStore extends SQLiteOpenHelper {
         JSONArray rows = new JSONArray();
         try (Cursor c = getReadableDatabase().rawQuery("SELECT start,end,km FROM distance WHERE scope=? AND end>=? ORDER BY start",
                 new String[]{scope, Long.toString(System.currentTimeMillis() - RETENTION_MS)})) {
-            while (c.moveToNext()) rows.put(new JSONObject().put("start", c.getLong(0)).put("end", c.getLong(1)).put("km", c.getDouble(2)));
+            while (c.moveToNext()) {
+                double km = c.getDouble(2);
+                JSONObject row = new JSONObject().put("start", c.getLong(0)).put("end", c.getLong(1)).put("km", km);
+                if (km == 0) row.put("gap", true);
+                rows.put(row);
+            }
         }
         return rows;
     }

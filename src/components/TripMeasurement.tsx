@@ -38,7 +38,7 @@ export function TripMeasurement() {
       if (next.samples) trackUsage('trip_comparison_scored');
     }}>השוואה מול תדלוקים מלאים</button>
     <button type="button" className="tm-action" disabled={busy} onClick={()=>{if(window.confirm('למחוק את מדידות הנסיעה של הרכב מהמכשיר?'))void handle('clear');}}>מחיקת מדידות</button></>}
-    {report && <p role="status">{report.meanAbsoluteLiters ? <>שגיאה ממוצעת ב־{report.samples} תדלוקים עם מדידה מתוך {report.eligible} מתאימים. לפי ההרגלים {num(report.meanAbsoluteLiters.baseline,1)} ל׳, עם GPS {num(report.meanAbsoluteLiters.withGps,1)} ל׳. הערכת יתר לפי ההרגלים ב־{report.optimistic.baseline} תדלוקים ועם GPS ב־{report.optimistic.withGps}. {report.meanAbsoluteKm && <>טעות המרחק הייתה {num(report.meanAbsoluteKm.baseline,1)} ק״מ לפי ההרגלים ו־{num(report.meanAbsoluteKm.withGps,1)} ק״מ עם GPS.</>}</> : 'עדיין אין תדלוק מלא מתאים להשוואה אחרי נסיעה שנמדדה.'}</p>}
+    {report && <p role="status">{report.meanAbsoluteLiters ? <>שגיאה ממוצעת ב־{report.samples} תדלוקים מתאימים. ב־{report.withCapture} מהם נקלט מרחק GPS. לפי ההרגלים {num(report.meanAbsoluteLiters.baseline,1)} ל׳, עם GPS {num(report.meanAbsoluteLiters.withGps,1)} ל׳. הערכת יתר לפי ההרגלים ב־{report.optimistic.baseline} תדלוקים ועם GPS ב־{report.optimistic.withGps}. {report.meanAbsoluteKm && <>טעות המרחק הייתה {num(report.meanAbsoluteKm.baseline,1)} ק״מ לפי ההרגלים ו־{num(report.meanAbsoluteKm.withGps,1)} ק״מ עם GPS.</>}</> : 'עדיין אין תדלוק מלא מתאים להשוואה אחרי נסיעה שנמדדה.'}</p>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

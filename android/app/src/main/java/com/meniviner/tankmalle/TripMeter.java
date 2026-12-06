@@ -4,13 +4,18 @@ package com.meniviner.tankmalle;
 final class TripMeter {
     record Fix(long time, long elapsed, double lat, double lon, double accuracy, double speed) {}
     record Segment(long start, long end, double km) {}
+    static final long MAX_INTERVAL = 90_000;
     private Fix last;
 
     void reset() { last = null; }
 
+    static boolean credible(Fix fix) {
+        return Double.isFinite(fix.lat) && Math.abs(fix.lat) <= 90 && Double.isFinite(fix.lon)
+                && Math.abs(fix.lon) <= 180 && fix.accuracy > 0 && fix.accuracy <= 35;
+    }
+
     Segment accept(Fix fix) {
-        if (!Double.isFinite(fix.lat) || Math.abs(fix.lat) > 90 || !Double.isFinite(fix.lon)
-                || Math.abs(fix.lon) > 180 || !(fix.accuracy > 0 && fix.accuracy <= 35)) {
+        if (!credible(fix)) {
             reset();
             return null;
         }
@@ -18,7 +23,7 @@ final class TripMeter {
         if (previous == null) { last = fix; return null; }
         long dt = fix.elapsed - previous.elapsed;
         if (dt <= 0) return null;
-        if (dt > 90_000 || Math.abs(fix.time - previous.time - dt) > 2_000 || fix.time <= previous.time) {
+        if (dt > MAX_INTERVAL || Math.abs(fix.time - previous.time - dt) > 2_000 || fix.time <= previous.time) {
             last = fix;
             return null;
         }

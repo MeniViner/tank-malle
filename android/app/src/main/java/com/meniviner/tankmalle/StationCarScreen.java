@@ -108,13 +108,17 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         if (!(r.optDouble("rate") > 0) || end <= start) return null;
         double liters = r.optDouble("liters"), km = Math.max(0,(liters-r.optDouble("reserve"))/r.optDouble("rate"));
         String prefix = "עדכון אחרון · ";
-        if (now < end && now - r.optLong("asOf") <= 8*3_600_000) {
+        if (r.optDouble("capacity") > 0 && Double.isFinite(r.optDouble("rawLiters"))
+                && now < end && now - r.optLong("asOf") <= 8*3_600_000) {
             try (TripStore store = new TripStore(getCarContext())) {
-                double captured = store.sum(data.optString("scope"),r.optLong("gpsFrom"),now);
-                CarRange.Projection live = CarRange.project(liters,r.optDouble("rate"),r.optDouble("reserve"),
-                    r.optDouble("dailyKm"),r.optDouble("dayKm"),r.optDouble("coverage",0),captured,
-                    r.optLong("from"),start,end,now);
-                liters = live.liters(); km = live.kmToReserve(); prefix = "";
+                TripStore.Today captured = store.today(data.optString("scope"),r.optLong("gpsFrom"),start,now);
+                if (captured.km() + .000001 >= r.optDouble("todayGps",0)) {
+                    CarRange.Projection live = CarRange.project(r.optDouble("rawLiters"),r.optDouble("capacity"),r.optDouble("rate"),r.optDouble("reserve"),
+                        r.optDouble("dailyKm"),r.optDouble("dayKm"),r.optDouble("coverage",0),captured.km(),captured.incomplete(),
+                        r.optLong("from"),start,end,now);
+                    if (live == null) return null;
+                    liters = live.liters(); km = live.kmToReserve(); prefix = "";
+                }
             }
         }
         return prefix + "כ־" + Math.round(liters) + " ל׳ · כ־" + Math.round(km) + " ק״מ עד הרזרבה";

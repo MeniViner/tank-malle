@@ -10,16 +10,37 @@ import org.json.*;
 final class ParkedStops {
     private static SharedPreferences storage(Context c) { return c.getSharedPreferences("parked-stops",0); }
     static synchronized void clearAccount(Context c) { storage(c).edit().clear().commit(); }
+    private static boolean current(Context c, String scope) {
+        return !scope.isEmpty() && scope.equals(CarDashboardPlugin.state(c).getString("scope",""));
+    }
+    private static boolean validKind(String kind) {
+        return "fillup".equals(kind) || "expense".equals(kind) || "issue".equals(kind);
+    }
     static synchronized JSONArray list(Context c, String scope) throws JSONException {
-        if (scope.isEmpty() || !scope.equals(CarDashboardPlugin.state(c).getString("scope",""))) return new JSONArray();
-        return new JSONArray(storage(c).getString(scope,"[]"));
+        if (!current(c,scope)) return new JSONArray();
+        JSONArray stored = new JSONArray(storage(c).getString(scope,"[]")), rows = new JSONArray();
+        for (int i=0;i<stored.length();i++) {
+            JSONObject row = stored.optJSONObject(i);
+            if (row == null || !validKind(row.optString("kind")) || row.optLong("at") <= 0) continue;
+            String id = row.optString("id");
+            try {
+                if (UUID.fromString(id).toString().equalsIgnoreCase(id)) rows.put(row);
+            } catch (IllegalArgumentException ignored) { }
+        }
+        return rows;
     }
     static synchronized boolean mark(Context c, String scope, String kind, CarStations.Station station, Location fix, long now) {
-        if (scope.isEmpty() || !scope.equals(CarDashboardPlugin.state(c).getString("scope",""))) return false;
+        if (!current(c,scope) || !validKind(kind) || now <= 0) return false;
         try {
             JSONArray rows = list(c,scope);
             JSONObject last = rows.optJSONObject(rows.length()-1);
-            if (last != null && kind.equals(last.optString("kind")) && now-last.optLong("at") >= 0 && now-last.optLong("at") < 10_000) return true;
+            JSONObject previousStation = last == null ? null : last.optJSONObject("station");
+            boolean sameStation = station == null ? previousStation == null : previousStation != null
+                    && (station.id().isEmpty() ? station.name().equals(previousStation.optString("name"))
+                            && station.lat() == previousStation.optDouble("lat") && station.lon() == previousStation.optDouble("lng")
+                            : station.id().equals(previousStation.optString("stationId")));
+            if (sameStation && last != null && kind.equals(last.optString("kind"))
+                    && now-last.optLong("at") >= 0 && now-last.optLong("at") < 10_000) return true;
             if (rows.length() >= 64) return false;
             JSONObject row = new JSONObject().put("id",UUID.randomUUID().toString()).put("at",now).put("kind",kind);
             if (station != null) row.put("station",new JSONObject().put("name",station.name()).put("stationId",station.id())
@@ -33,6 +54,7 @@ final class ParkedStops {
         } catch (JSONException badState) { return false; }
     }
     static synchronized boolean remove(Context c, String scope, String id) throws JSONException {
+        if (!current(c,scope)) return false;
         JSONArray rows = list(c,scope);
         for (int i=0;i<rows.length();i++) if (id.equals(rows.getJSONObject(i).optString("id"))) {
             rows.remove(i);

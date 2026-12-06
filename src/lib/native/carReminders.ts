@@ -19,9 +19,14 @@ export interface CarReminder {
 export function carReminderDays(input: PushDigestInput, trips: readonly TripDistance[], now: number) {
   const days: Record<string, CarReminder[]> = {};
   if (input.settings.reminderNotifications === false) return days;
-  const evidence = mileageEvidence(input.fillups as Fillup[], input.observations as TankObservation[], input.care);
-  const reading = currentMileage(evidence.filter(row => row.at === null || row.at <= now), input.today);
-  let projected: PushDigestInput['observations'] = input.observations;
+  const snapshot: PushDigestInput = { ...input,
+    fillups: input.fillups.filter(row => row.date <= now),
+    observations: input.observations.filter(row => row.observedAt <= now),
+    care: {...input.care, serviceEvents: input.care.serviceEvents.filter(row => row.day <= input.today),
+      odometerReadings: input.care.odometerReadings.filter(row => row.day <= input.today)} };
+  const evidence = mileageEvidence(snapshot.fillups as Fillup[], snapshot.observations as TankObservation[], snapshot.care);
+  const reading = currentMileage(evidence, input.today);
+  let projected = snapshot.observations;
   let odometer = 0;
   if (reading && !reading.ambiguous && trips.length) {
     // A day-only garage reading can overlap any drive on that date.
@@ -29,13 +34,13 @@ export function carReminderDays(input: PushDigestInput, trips: readonly TripDist
     const km = prepareTripEvidence(trips, [], from, now, Intl.DateTimeFormat().resolvedOptions().timeZone).observedKm;
     if (km >= 1) {
       odometer = reading.odometer + Math.floor(km);
-      projected = [...input.observations, { id: 'temporary-car-distance', observedAt: now, odometer }];
+      projected = [...snapshot.observations, { id: 'temporary-car-distance', observedAt: now, odometer }];
     }
   }
   for (let offset = 0; offset < 7; offset++) {
     const today = addCivilDays(input.today, offset);
-    const actual = pushDigest({ ...input, today });
-    const items = projected === input.observations ? actual : pushDigest({ ...input, today, observations: projected });
+    const actual = pushDigest({ ...snapshot, today });
+    const items = projected === snapshot.observations ? actual : pushDigest({ ...snapshot, today, observations: projected });
     days[today] = items.sort((a,b) => Number(b.urgent) - Number(a.urgent)).map(item => {
       const estimated = item.category === 'maintenance' && !actual.some(row =>
         row.occurrence === item.occurrence && row.stage === item.stage);

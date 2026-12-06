@@ -50,16 +50,15 @@ public final class CarDashboardPlugin extends Plugin {
         JSObject data = call.getObject("dashboard");
         JSObject events = new JSObject();
         synchronized (CarDashboardPlugin.class) {
-        if (!scope.isEmpty() && scope.equals(state(getContext()).getString("scope","")) && data != null && scope.equals(data.optString("scope"))) {
-            SharedPreferences prefs = state(getContext());
-            events.put("entryReminder",data.optBoolean("metrics") && prefs.getBoolean("entryReminder",false));
-            events.put("shown",data.optBoolean("metrics") && prefs.getBoolean("shown",false));
-            events.put("navigated",data.optBoolean("metrics") && prefs.getBoolean("navigated",false));
-            prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("navigated").remove("entryReminder").apply();
-            org.json.JSONArray available = CarEntryReminders.rows(data, System.currentTimeMillis());
-            if (available == null || available.length() == 0) CarEntryReminders.cancel(getContext());
+            if (!scope.isEmpty() && scope.equals(state(getContext()).getString("scope","")) && data != null && scope.equals(data.optString("scope"))) {
+                SharedPreferences prefs = state(getContext());
+                events.put("entryReminder",data.optBoolean("metrics") && prefs.getBoolean("entryReminder",false));
+                events.put("shown",data.optBoolean("metrics") && prefs.getBoolean("shown",false));
+                events.put("navigated",data.optBoolean("metrics") && prefs.getBoolean("navigated",false));
+                prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("navigated").remove("entryReminder").apply();
+            }
         }
-        }
+        CarEntryReminders.reconcile(getContext());
         call.resolve(events);
     }
 }

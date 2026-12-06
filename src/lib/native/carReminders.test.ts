@@ -41,3 +41,21 @@ describe('Android Auto reminder calendar', () => {
     expect(days['2026-11-13']).toHaveLength(1);
   });
 });
+
+it('freezes odometer evidence at publication while future calendar deadlines keep progressing', () => {
+  const tomorrow = '2026-11-12';
+  const future: PushDigestInput = {...kmInput,
+    fillups:[...kmInput.fillups,{id:'future-pump',date:now+10000,odometer:200000}],
+    observations:[{id:'future-observation',observedAt:now+20000,odometer:210000}],
+    care:{...kmInput.care,odometerReadings:[{id:'garage',schemaVersion:1,version:1,day:tomorrow,odometer:220000,notes:''}],
+      serviceEvents:[{id:'appointment',schemaVersion:1,version:1,day:tomorrow,title:'טיפול',jobs:['oil'],odometer:230000,costAgorot:null,
+        garage:'',notes:'',completedPlanIds:['oil']}]},
+    vehicle:{id:'v',docs:{test:{due:tomorrow}}}};
+  const days=carReminderDays(future,[],now);
+  for (const rows of Object.values(days)) {
+    const oil=rows.find(row=>row.category==='maintenance');
+    expect(oil?.body).toBe('הטיפול מתקרב');
+    expect(oil?.occurrence).toContain('initial');
+  }
+  expect(days[tomorrow].find(row=>row.category==='inspection')?.title).toContain('היום');
+});
