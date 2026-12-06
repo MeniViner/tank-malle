@@ -69,6 +69,30 @@ describe('phone distance in a tank projection',()=>{
     expect(project(rows,t+DAY+MIN,[...fills,partial])).toEqual(project([],t+DAY+MIN,[...fills,partial]));
     expect(project(rows,t+DAY,[]).current.liters).toBeNull();
   });
+  it('keeps the uncertainty of a missed trip on a short day after consistently good capture',()=>{
+    const closed=fills.slice(0,-1).flatMap(f=>drive(f.date+MIN,100));
+    const short=project([...closed,...drive(t+MIN,5)],t+12*60*MIN);
+    expect(short.current.tripCoverage).toBe(1);
+    expect(short.current.forecastKmSinceOdometer).toBeCloseTo(5);
+    expect(short.current.sd!).toBeGreaterThanOrEqual(2);
+  });
+  it('reports a sparse short-day replay even when GPS brings no improvement',()=>{
+    const target=fill(1,1305,.5);
+    const result=compareTripForecasts(car,[...fills,target],[],drive(t+MIN,5),t+2*DAY);
+    expect(result.samples).toBe(1);
+    expect(result.meanAbsoluteLiters!.baseline).toBeCloseTo(4.5);
+    expect(result.meanAbsoluteLiters!.withGps).toBeCloseTo(4.5);
+  });
+  it('can report more optimistic fuel predictions when the phone misses part of a trip',()=>{
+    const closed=fills.slice(0,-1).flatMap(f=>drive(f.date+MIN,100));
+    const target=fill(1,1360,6);
+    const result=compareTripForecasts(car,[...fills,target],[],[...closed,...drive(t+MIN,5)],t+2*DAY);
+    // The three closed training intervals may also be scorable. Isolate the final prediction.
+    const input={vehicle:car,fillups:fills,observations:[],now:target.date-1,preferences:DEFAULT_TANK_PREFERENCES};
+    const a=estimateTank(input), b=estimateTank({...input,trips:[...closed,...drive(t+MIN,5)]});
+    expect(Math.abs(b.current.liters!-44)).toBeGreaterThan(Math.abs(a.current.liters!-44));
+    expect(result.optimistic.withGps).toBeGreaterThan(0);
+  });
   it('scores both algorithms on the same held-out full fill and ignores future distance',()=>{
     const target=fill(1,1420,12), trips=drive(t+MIN,120);
     const run=(rows:TripDistance[], events=fills.concat(target))=>compareTripForecasts(car,events,[],rows,t+2*DAY);
