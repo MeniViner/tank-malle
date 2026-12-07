@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { dayMonthShort, int } from "../lib/format";
+import { dayMonthShort, int, num } from "../lib/format";
 import { fillupEndLabel, observationLevelLabel } from "../lib/journal/presentation";
 import { resolveEndState } from "../lib/tank/observations";
 import type { TankObservation } from "../lib/tank/types";
@@ -44,11 +44,11 @@ export function JournalEntryRow({ row, units, kmPerLiter, ev = false, pending = 
       </span>}
     <span className="tm-journal-main">
       <strong className="tm-journal-title"><NumericText>{row.title}</NumericText></strong>
-      <span className="tm-journal-meta">{fuel ? ev ? <>טעינה{fuelEndNote(fuel)}</> : <FuelMeta fillup={fuel} value={kmPerLiter} units={units} /> : <>
+      <span className="tm-journal-meta">{fuel ? ev || fuel.energyUnit === "kWh" ? <>טעינה{fuel.energyUnit === "kWh" ? <> · <NumRun>{num(fuel.liters, 1)}</NumRun> קוט״ש</> : null}</> : <FuelMeta fillup={fuel} value={kmPerLiter} units={units} /> : <>
         {row.kind === "service" ? "טיפול" : row.kind === "issue" ? "תקלה" : refund ? "החזר" : "הוצאה"}
         {row.odometer !== null ? <> · <Distance value={row.odometer} /></> : null}
       </>}</span>
-      {fuel?.continuityBreakBefore ? <span className="tm-journal-state">אחרי תדלוקים שלא נרשמו</span> : null}
+      {fuel?.continuityBreakBefore ? <span className="tm-journal-state">{ev || fuel.energyUnit === "kWh" ? "אחרי טעינות שלא נרשמו" : "אחרי תדלוקים שלא נרשמו"}</span> : null}
       {state ? <span className="tm-journal-state">{state}</span> : null}
       {flagged ? <span className="tm-journal-state tm-journal-flag"><WarningIcon size={13} />כדאי לבדוק</span> : null}
       {row.excluded ? <span className="tm-journal-state tm-journal-excluded" data-testid="journal-excluded-tag">{EXCLUDED_LABEL}</span> : null}

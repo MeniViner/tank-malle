@@ -7,7 +7,10 @@ import org.json.*;
 
 /** Public catalog coordinates plus the selected driver's last paid price. */
 final class CarStations {
-    record Station(String id, String name, double lat, double lon, String paid, boolean visited) {
+    record Station(String id, String name, double lat, double lon, String paid, boolean visited, String address, String brand) {
+        Station(String id, String name, double lat, double lon, String paid, boolean visited) {
+            this(id, name, lat, lon, paid, visited, "", "");
+        }
         boolean located() { return Double.isFinite(lat) && Math.abs(lat) <= 90 && Double.isFinite(lon) && Math.abs(lon) <= 180; }
         String key() { return id.isEmpty() ? name + "|" + lat + "|" + lon : id; }
     }
@@ -22,7 +25,7 @@ final class CarStations {
         List<Station> result = new ArrayList<>();
         for (int i=0;i<rows.length();i++) {
             JSONObject s = rows.getJSONObject(i);
-            result.add(new Station(s.isNull("i") ? "" : s.optString("i"), s.optString("n"), s.optDouble("lat"), s.optDouble("lng"), "", false));
+            result.add(new Station(s.isNull("i") ? "" : s.optString("i"), s.optString("n"), s.optDouble("lat"), s.optDouble("lng"), "", false, s.optString("a"), s.optString("c")));
         }
         return result;
     }
@@ -43,25 +46,51 @@ final class CarStations {
         }
         return closest != null && closest.meters <= 120 && (second == null || second.meters - closest.meters >= 60) ? closest.station : null;
     }
-    static List<Match> rank(List<Station> catalog, List<Station> history, Double lat, Double lon) {
+    private static Collection<Station> directory(List<Station> catalog, List<Station> history) {
         Map<String,Station> official = new LinkedHashMap<>(), stations = new LinkedHashMap<>();
         for (Station s: catalog) if (s.located()) official.putIfAbsent(s.key(),s);
         // History is already newest-first. Preserve that order when location is unavailable.
         for (Station s: history) {
             Station known = s.id.isEmpty() ? null : official.get(s.key());
-            if (known != null) stations.putIfAbsent(s.key(),new Station(known.id,known.name,known.lat,known.lon,s.paid,true));
+            if (known != null) stations.putIfAbsent(s.key(),new Station(known.id,known.name,known.lat,known.lon,s.paid,true,known.address,known.brand));
             else if (s.located()) stations.putIfAbsent(s.key(),s);
         }
         official.forEach(stations::putIfAbsent);
+        return stations.values();
+    }
+    static Station find(List<Station> catalog, List<Station> history, String key) {
+        for (Station station : directory(catalog, history)) if (station.key().equals(key)) return station;
+        return null;
+    }
+    static double metersFrom(double latitude, double longitude, Station station) {
+        double north = Math.toRadians(station.lat - latitude), east = Math.toRadians(station.lon - longitude);
+        double h = Math.pow(Math.sin(north / 2), 2) + Math.cos(Math.toRadians(station.lat))
+                * Math.cos(Math.toRadians(latitude)) * Math.pow(Math.sin(east / 2), 2);
+        return 12_742_000 * Math.asin(Math.sqrt(Math.min(1, h)));
+    }
+    static List<Station> search(List<Station> catalog, List<Station> history, String query, int maximum) {
+        List<Station> results = new ArrayList<>();
+        String trimmed = query.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty() || maximum <= 0) return results;
+        String[] words = trimmed.split("\\s+");
+        for (Station station : directory(catalog, history)) {
+            String text = (station.name + " " + station.brand + " " + station.address).toLowerCase(Locale.ROOT);
+            boolean matches = true;
+            for (String word : words) if (!text.contains(word)) { matches = false; break; }
+            if (!matches) continue;
+            results.add(station);
+            if (results.size() == maximum) break;
+        }
+        return results;
+    }
+    static List<Match> rank(List<Station> catalog, List<Station> history, Double lat, Double lon) {
         List<Match> options = new ArrayList<>();
-        for (Station s: stations.values()) {
+        for (Station s: directory(catalog, history)) {
             if (lat == null || lon == null) {
                 if (s.visited) options.add(new Match(s,Double.NaN));
                 continue;
             }
-            double north = Math.toRadians(s.lat-lat), east = Math.toRadians(s.lon-lon);
-            double h = Math.pow(Math.sin(north/2),2) + Math.cos(Math.toRadians(s.lat))*Math.cos(Math.toRadians(lat))*Math.pow(Math.sin(east/2),2);
-            double meters = 12_742_000 * Math.asin(Math.sqrt(Math.min(1,h)));
+            double meters = metersFrom(lat, lon, s);
             if (meters <= 50_000) options.add(new Match(s,meters));
         }
         options.sort(Comparator.<Match>comparingInt(m -> m.station.visited && m.meters <= 5000 ? 0 : 1)

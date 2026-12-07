@@ -25,6 +25,7 @@ export const FILLUP_KEYS = [
   "date",
   "odometer",
   "liters",
+  "energyUnit",
   "pricePerLiter",
   "totalCost",
   "isFullTank",
@@ -220,10 +221,11 @@ export function parseFillupDocument(id: string, data: Record<string, unknown>): 
     date,
     odometer,
     liters,
+    ...(data.energyUnit === "kWh" ? { energyUnit: "kWh" as const } : {}),
     pricePerLiter: numberOrNull(data.pricePerLiter) ?? 0,
     totalCost: numberOrNull(data.totalCost) ?? 0,
     ...(numberOrNull(data.totalCost) === null ? { totalCostUnknown: true } : {}),
-    isFullTank: data.isFullTank !== false,
+    isFullTank: data.energyUnit === "kWh" ? data.isFullTank === true : data.isFullTank !== false,
     station: sanitizeStation(data.station),
     notes: typeof data.notes === "string" ? data.notes : null,
     createdAt: toEpochMillis(data.createdAt) ?? undefined,
@@ -426,6 +428,9 @@ export function validateFillupPayload(payload: OutboxPayload): FieldError[] {
     errors.push({ field: "tank", message: "מצב המיכל אינו תקין — נקו את הסעיף ונסו שוב" });
   }
 
+  if (payload.energyUnit !== undefined && payload.energyUnit !== "kWh") {
+    errors.push({ field: "liters", message: "יחידת האנרגיה אינה מוכרת" });
+  }
   const version = payload.version;
   if (version != null && !(typeof version === "number" && Number.isInteger(version) && version >= 1)) {
     errors.push({ field: "tank", message: "גרסת הרשומה אינה תקינה" });

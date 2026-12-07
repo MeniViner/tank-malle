@@ -6,7 +6,7 @@
  * Offline transactions fail safely: the already-journaled input remains in the
  * durable outbox for explicit retry. Never fall back to an unconditional write.
  */
-import { runTransaction, type DocumentReference, type Firestore } from "firebase/firestore";
+import { getDocFromCache, getDocFromServer, runTransaction, type DocumentReference, type Firestore } from "firebase/firestore";
 import { fillupBaseMatches } from "./writesBase";
 export { fillupBaseMatches } from "./writesBase";
 import type { OutboxOpType, OutboxPayload } from "./outbox";
@@ -18,6 +18,25 @@ export class FillupConflictError extends Error {
   constructor(serverImage: OutboxPayload | null) {
     super("הרשומה השתנתה בשרת — הנתונים שלך נשמרו במכשיר להשוואה ולניסיון חוזר");
     this.serverImage = serverImage;
+  }
+}
+
+/** The vehicle history listener may still be loading when a marked stop is reopened. */
+export async function parkedFillupExists(ref: DocumentReference): Promise<boolean> {
+  const cached = await getDocFromCache(ref).catch(() => null);
+  if (cached?.exists()) return true;
+  if (!navigator.onLine) return false;
+
+  // A slow connection must still allow the guarded creation to enter the offline journal.
+  // Its transaction checks the document again before writing.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      getDocFromServer(ref).then(snapshot => snapshot.exists(), () => false),
+      new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 1500); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -1,7 +1,6 @@
 package com.meniviner.tankmalle;
 
 import android.os.Looper;
-import android.text.Spanned;
 import androidx.car.app.OnDoneCallback;
 import androidx.car.app.model.*;
 import java.util.List;
@@ -21,27 +20,19 @@ public class CarStationMapDeviceTest {
     private final CarStations.Station other = new CarStations.Station("2","תחנה אחרת",31.2,34.6,"",false);
     private final List<CarStations.Match> matches = List.of(new CarStations.Match(home,0),new CarStations.Match(other,1500));
 
-    private Distance distance(Row row) {
-        Spanned text = (Spanned) row.getTexts().get(0).toCharSequence();
-        DistanceSpan[] spans = text.getSpans(0,text.length(),DistanceSpan.class);
-        assertEquals(1,spans.length);
-        return spans[0].getDistance();
-    }
-
     @Test public void hostRowsExposeDistancePinsPersonalPriceAndTheSelectedNavigationTarget() {
         AtomicReference<CarStations.Station> target = new AtomicReference<>();
         PlaceListMapTemplate map = CarStationMap.build(matches,6,true,target::set);
-        assertTrue(map.isCurrentLocationEnabled());
+        assertFalse(map.isCurrentLocationEnabled());
         assertEquals(Action.BACK,map.getHeaderAction());
         List<Item> rows = map.getItemList().getItems();
         assertEquals(2,rows.size());
         Row first = (Row) rows.get(0), second = (Row) rows.get(1);
         assertEquals(home.paid(),first.getTexts().get(1).toString());
         assertEquals(1,second.getTexts().size());
-        assertEquals(Distance.UNIT_METERS,distance(first).getDisplayUnit());
-        assertEquals(0,distance(first).getDisplayDistance(),0);
-        assertEquals(Distance.UNIT_KILOMETERS_P1,distance(second).getDisplayUnit());
-        assertEquals(1.5,distance(second).getDisplayDistance(),0);
+        assertTrue(first.isBrowsable());
+        assertEquals("0 מ׳ בקו אווירי",first.getTexts().get(0).toString());
+        assertEquals("1.5 ק״מ בקו אווירי",second.getTexts().get(0).toString());
         Place place = first.getMetadata().getPlace();
         assertEquals(home.lat(),place.getLocation().getLatitude(),0);
         assertEquals(home.lon(),place.getLocation().getLongitude(),0);

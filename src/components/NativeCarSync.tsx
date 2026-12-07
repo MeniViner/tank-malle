@@ -9,7 +9,7 @@ import { parkedStops } from '../lib/native/parkedStops';
 import { useStats } from '../hooks/useStats';
 import { num } from '../lib/format';
 import { useTankEstimate } from '../hooks/useTankEstimate';
-import { carRange, carStations } from '../lib/native/carDashboard';
+import { carRange, carReceipts, carStations } from '../lib/native/carDashboard';
 import { useTripSnapshot } from '../lib/native/trips';
 import { measurementEnabled, trackUsage } from '../lib/monitoring/usage';
 import { carReminderDays } from '../lib/native/carReminders';
@@ -51,10 +51,11 @@ export function NativeCarSync() {
     const lastResult = segment && segment.endId === estimate.lastRefuel?.fillupId && !vehicle.incomplete
       ? {at:segment.endDate, text:num(segment.kmPerLiter,1)+' ק״מ לליטר'+(stats.avgKmPerLiter ? ' · ממוצע '+num(stats.avgKmPerLiter,1) : '')} : null;
     const payload = {scope, dashboard:{scope,asOf:vehicle.now, day:vehicle.today,metrics:measurementEnabled(),name:car.nickname || [car.make,car.model].join(' '),
-      stations,remindersByDay,lastResult,range: data.loadingFillups || data.fillupsError ? null : carRange(estimate,trips.trips)}};
+      stations, remindersByDay, lastResult, receipts: data.loadingFillups || data.fillupsError ? null : carReceipts(data.fillups, vehicle.now), range: data.loadingFillups || data.fillupsError ? null : carRange(estimate,trips.trips)}};
     void CarDashboard.publish(payload).then(events => {
       if (events.entryReminder) trackUsage('car_entry_reminder_shown');
       if (events.shown) trackUsage('car_dashboard_seen');
+      if (events.vehicleShown) trackUsage('car_vehicle_seen');
       if (events.mapShown) trackUsage('car_station_map_seen');
       if (events.navigated) trackUsage('car_station_navigated');
     }).catch(()=>{});

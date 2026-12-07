@@ -8,6 +8,8 @@ import { CheckIcon, ChevronDown } from "../components/icons";
 import { SegmentSheet } from "../components/home/SegmentSheet";
 import { CommunityInsights } from "../components/insights/CommunityInsights";
 import { ConsumptionInsights } from "../components/insights/ConsumptionInsights";
+import { ChargingConsumption, ChargingPrices } from "../components/insights/ChargingInsights";
+import { chargingConsumption } from "../lib/vehicle/charging";
 import { PriceInsights } from "../components/insights/PriceInsights";
 import { SpendingInsights } from "../components/insights/SpendingInsights";
 import { INSIGHT_PERIODS, INSIGHT_TABS, consumptionSummary, insightRange, insightTab, knownFillCost, priceSummary, type InsightTab } from "../components/insights/presentation";
@@ -45,15 +47,17 @@ function InsightsSession() {
   const consumption = useMemo(() => consumptionSummary(stats, selected.range), [stats, selected.range]);
   const prices = useMemo(() => priceSummary(stats, data.activeVehicle, data.prices, selected.range),
     [stats, data.activeVehicle, data.prices, selected.range]);
+  const ev = isEv(data.activeVehicle);
   const unavailableFillups = !!data.fillupsError || data.malformedFillups.length > 0;
   const unresolvedFillups = data.outbox.some(operation => operation.vehicleId === vehicle.vehicleId && operation.path.includes("/fillups/"));
   const historyReady = !data.loadingFillups && !data.fillupsFromCache && !unavailableFillups && !unresolvedFillups;
-  const historyLabel = data.loadingFillups ? "טוענים את היסטוריית התדלוקים"
-    : unavailableFillups ? "חלק מהתדלוקים אינם זמינים לקריאה"
-      : data.fillupsFromCache ? "נתוני התדלוקים עוד לא אומתו בענן"
-        : unresolvedFillups ? "יש תדלוקים שממתינים לאישור או לבדיקה" : "";
+  const historyLabel = data.loadingFillups ? (ev ? "טוענים את היסטוריית הטעינות" : "טוענים את היסטוריית התדלוקים")
+    : unavailableFillups ? (ev ? "חלק מהטעינות אינן זמינות לקריאה" : "חלק מהתדלוקים אינם זמינים לקריאה")
+      : data.fillupsFromCache ? (ev ? "נתוני הטעינות עוד לא אומתו בענן" : "נתוני התדלוקים עוד לא אומתו בענן")
+        : unresolvedFillups ? (ev ? "יש טעינות שממתינות לאישור או לבדיקה" : "יש תדלוקים שממתינים לאישור או לבדיקה") : "";
   // The published benchmark and fetched cohort never receive a range-filtered Stats object.
-  const { comparison, loading: loadingComparison } = useBenchmark(stats, historyReady);
+  const charge = useMemo(() => ev ? chargingConsumption(unavailableFillups ? [] : stats.fillups, selected.range) : null, [ev, unavailableFillups, stats.fillups, selected.range]);
+  const { comparison, loading: loadingComparison } = useBenchmark(stats, historyReady && !ev);
   const selectedFillups = stats.fillups.filter(fill => inRange(fill.date, selected.range)).length;
   const periods = [...INSIGHT_PERIODS, ...(selected.month ? [{ value: "selected-month", label: monthYear(selected.month) }] : [])];
   const units = data.settings.units;
@@ -81,7 +85,7 @@ function InsightsSession() {
           onClick={() => selectTab(tab.value)}>{tab.label}</button>)}</nav>
       <div className="insights-period-summary" data-testid="insights-period-summary">
         {section === "community" ? <span>ההשוואה מבוססת על כל ההיסטוריה</span> : <>
-          <span><NumRun>{int(selectedFillups)}</NumRun> {energyCopy(isEv(data.activeVehicle)).fills} · <NumRun>{int(consumption.segments.length)}</NumRun> מקטעים</span>
+          <span><NumRun>{int(selectedFillups)}</NumRun> {energyCopy(isEv(data.activeVehicle)).fills} · <NumRun>{int(charge?.segments.length ?? consumption.segments.length)}</NumRun> מקטעים</span>
           <span><NumericText>{rangeDates(selected.range).replace("מהתדלוק הראשון", "מהרשומה הראשונה")}</NumericText></span>
         </>}
       </div>
@@ -89,11 +93,14 @@ function InsightsSession() {
       {data.loadingFillups && (section === "cons" || section === "price") ? <div className="insights-stack" aria-label="טוענים תובנות" role="status">
         <Skeleton className="h-[280px] rounded-lg" /><Skeleton className="h-[180px] rounded-lg" />
       </div> : <>
-        {section === "cons" ? <ConsumptionInsights stats={stats} summary={consumption} vehicle={data.activeVehicle} units={units}
+        {section === "cons" && charge ? <ChargingConsumption measurement={charge} period={selected.range.compactLabel} /> : section === "cons" ? <ConsumptionInsights stats={stats} summary={consumption} vehicle={data.activeVehicle} units={units}
           range={selected.range} historyReady={historyReady} onSelect={selectSegment} /> : null}
-        {section === "price" ? <PriceInsights summary={prices} vehicle={data.activeVehicle} range={selected.range} historyReady={historyReady} /> : null}
+        {section === "price" && ev ? <ChargingPrices fills={stats.fillups.filter(f => inRange(f.date, selected.range))} period={selected.range.compactLabel} /> : section === "price" ? <PriceInsights summary={prices} vehicle={data.activeVehicle} range={selected.range} historyReady={historyReady} /> : null}
         {section === "spend" ? <SpendingInsights month={selected.month} stats={stats} consumption={consumption} range={selected.range} from={selected.fromDay} to={selected.toDay} historyReady={historyReady} /> : null}
-        {section === "community" ? <CommunityInsights comparison={comparison} loading={loadingComparison} units={units}
+        {section === "community" && ev ? <div className="insights-stack"><section className="insights-empty">
+          <h2>השוואת צריכה בין טעינות</h2><p>אפשר להשוות את המדידות האחרונות של הרכב בקוט״ש לכל מאה ק״מ.</p>
+          <button type="button" className="insights-text-action" onClick={() => selectTab("cons")}>למדידות שלי</button>
+        </section></div> : section === "community" ? <CommunityInsights comparison={comparison} loading={loadingComparison} units={units}
           sharing={data.settings.shareBenchmarks !== false} hasOwnFigure={stats.segments.length >= 2 && stats.avgKmPerLiter !== null} ownPriceKnown={ownPriceKnown}
           historyReady={historyReady} historyLoading={data.loadingFillups} historyLabel={historyLabel} /> : null}
       </>}

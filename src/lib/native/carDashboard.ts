@@ -1,4 +1,4 @@
-import { price, dayMonthShort } from '../format';
+import { price, dayMonthShort, fullDate, num, shekel } from '../format';
 import type { Fillup, FuelType } from '../stats';
 import type { TankEstimate } from '../tank';
 import { addLocalDays, localWeekday, startOfLocalDay } from '../tank/calendar';
@@ -10,7 +10,7 @@ export function carStations(fillups: readonly Fillup[], fuel: FuelType, known: R
   const stations = new Map<string,{id:string;name:string;lat?:number;lng?:number;paid:string}>();
   for (const fill of [...fillups].sort((a,b)=>b.date-a.date)) {
     const s = fill.station;
-    if (!s?.name || fill.date > now) continue;
+    if (fill.energyUnit === "kWh" || !s?.name || fill.date > now) continue;
     const id = s.stationId || '';
     const located = Number.isFinite(s.lat) && Number.isFinite(s.lng) && Math.abs(s.lat!) <= 90 && Math.abs(s.lng!) <= 180;
     if (!id && !located) continue;
@@ -23,6 +23,17 @@ export function carStations(fillups: readonly Fillup[], fuel: FuelType, known: R
     stations.set(key, entry);
   }
   return [...stations.values()].slice(0,100);
+}
+
+/** Short, read-only receipts for the parked car screen. Keep unknown amounts distinct from zero. */
+export function carReceipts(fillups: readonly Fillup[], now: number) {
+  return fillups.filter(fill => Number.isFinite(fill.date) && fill.date <= now)
+    .sort((a, b) => b.date - a.date).slice(0, 12).map(fill => {
+      const parts = [fullDate(fill.date)];
+      if (Number.isFinite(fill.liters) && fill.liters > 0) parts.push(num(fill.liters, 1) + (fill.energyUnit === 'kWh' ? ' קוט״ש' : ' ליטר'));
+      if (!fill.totalCostUnknown && Number.isFinite(fill.totalCost)) parts.push(shekel(fill.totalCost));
+      return {title: fill.station?.name || (fill.energyUnit === 'kWh' ? 'טעינה' : 'תדלוק'), body: parts.join(' · ')};
+    });
 }
 
 /** Enough to update today's estimate on the host even while the phone WebView is suspended. */

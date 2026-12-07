@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useData } from "../context/DataContext";
 import { useVehicleData } from "../context/VehicleDataContext";
@@ -15,7 +15,7 @@ import { displayTankLevel } from "../lib/tank/display";
 import type { PassageResult } from "../lib/tank/types";
 import type { LedgerRow } from "../lib/vehicle/derived";
 import { isEv } from "../lib/vehicle/v3Fields";
-import { EV_MEASUREMENT_PENDING } from "../lib/vehicle/energyCopy";
+import { chargingConsumption } from "../lib/vehicle/charging";
 import { AppHeader } from "../components/AppHeader";
 import { Button } from "../components/Button";
 import { Skeleton } from "../components/Card";
@@ -67,6 +67,7 @@ function HomeBody({ stats, tank, enriching }: { stats: Stats; tank: TankEstimate
   const loading = data.loadingFillups || data.observationsStatus === "loading";
   const hasFillups = data.fillups.length > 0;
   const incompleteHistory = !!data.fillupsError || data.malformedFillups.length > 0;
+  const charge = useMemo(() => ev && !incompleteHistory ? chargingConsumption(data.fillups) : null, [ev, incompleteHistory, data.fillups]);
   const recent = vehicle.ledger.filter(row => row.day <= vehicle.today).slice(0, HOME_RECENT_ROWS);
   const kmPerDay = tank.estimate.mobility.kmPerDay;
   const tco = useTco(kmPerDay);
@@ -106,12 +107,12 @@ function HomeBody({ stats, tank, enriching }: { stats: Stats; tank: TankEstimate
       <h2>בוחרים רכב וממשיכים</h2><p>אפשר לשחזר רכב מהארכיון או להוסיף רכב.</p>
       <Button onClick={() => navigate("/vehicle")}>לרכב שלי</Button>
     </section> : loading ? <HomeSkeleton /> : <>
-      {incompleteHistory ? <p className="home-history-status" role="status" data-testid="home-history-incomplete">חלק מהיסטוריית התדלוקים אינו זמין.</p> : null}
+      {incompleteHistory ? <p className="home-history-status" role="status" data-testid="home-history-incomplete">{ev ? "חלק מהיסטוריית הטעינות אינו זמין." : "חלק מהיסטוריית התדלוקים אינו זמין."}</p> : null}
       {!hasFillups && !incompleteHistory ? <section className="home-empty" data-testid="home-first-fillup">
         <span className="home-label"><NumericText>{vehicleLabel(active)}</NumericText></span>
-        <h2>מתחילים מהתדלוק הבא</h2>
-        <p>שני תדלוקים עד הסוף ייתנו נקודת התחלה למדידת הצריכה.</p>
-        <Button full data-testid="first-fillup" onClick={() => navigate("/fillup/new")}><PumpIcon size={22} />רישום התדלוק הראשון</Button>
+        <h2>{ev ? "מתחילים מהטעינה הבאה" : "מתחילים מהתדלוק הבא"}</h2>
+        <p>{ev ? "רושמים כמה חשמל נוסף, כמה שילמתם ומה הראה מד המרחק." : "שני תדלוקים עד הסוף ייתנו נקודת התחלה למדידת הצריכה."}</p>
+        <Button full data-testid="first-fillup" onClick={() => navigate("/fillup/new")}><PumpIcon size={22} />{ev ? "רישום הטעינה הראשונה" : "רישום התדלוק הראשון"}</Button>
         {tank.estimate.available ? <button type="button" className="home-text-action" onClick={() => setTankEntry("gauge")}>עדכון המחוון</button> : null}
       </section> : null}
       <FactsStrip label="הרכב במספרים" testId="home-facts" layout="tiles">
@@ -128,10 +129,12 @@ function HomeBody({ stats, tank, enriching }: { stats: Stats; tank: TankEstimate
       </FactsStrip>
       <TcoBlock tco={tco} />
       {hasFillups && ev ? <section className="home-consumption" data-testid="consumption-summary" data-powertrain="ev">
-        {/* Stage 7 D2: an EV's records are litres-shaped; a km-per-litre reading would be meaningless. */}
-        <div className="home-consumption-heading"><span className="home-label">צריכה</span></div>
-        <span className="home-consumption-value"><NumRun>—</NumRun></span>
-        <p className="home-comparison" data-testid="home-ev-consumption-note">{EV_MEASUREMENT_PENDING}</p>
+        <div className="home-consumption-heading"><span className="home-label">צריכת החשמל הממוצעת</span></div>
+        {charge?.per100 != null ? <button type="button" className="home-consumption-reading" onClick={() => navigate("/stats?tab=cons")}>
+          <span className="home-consumption-value"><NumRun>{num(charge.per100, 1)}</NumRun> <small>קוט״ש ל־<bdi>100</bdi> ק״מ</small></span>
+          <span className="home-comparison">לפי <NumRun>{int(charge.km)}</NumRun> ק״מ שנמדדו · לכל המדידות</span></button>
+          : <><p className="home-comparison">הצריכה תחושב בין שתי טעינות מלאות עם כמות חשמל ומד מרחק.</p>
+            <Link className="home-text-action" to="/fillup/new">רישום טעינה</Link></>}
       </section> : hasFillups ? <section className="home-consumption" data-testid="consumption-summary">
         <div className="home-consumption-heading">
           <span className="home-label">{stats.lastSegment ? "צריכה בתדלוק האחרון" : "צריכה"}</span>

@@ -118,3 +118,15 @@ button.insights-kpi { cursor: pointer; }
   .insights-ranking li { gap: 7px; grid-template-columns: minmax(0,1.2fr) minmax(20px,.8fr) auto; }
   .insights-cost-value { font-size: 56px; }
 }
+
+[data-powertrain="ev"] .insights-headline small, .home-consumption-value small { font: 600 1rem/1.5 var(--font-body, sans-serif); }
+[data-powertrain="ev"] .insights-headline [data-testid] > .tm-number { font-size: 2.5rem; }
+.charge-series { margin-block: 18px 10px; }
+.charge-series h3 { font-size: .86rem; font-weight: 700; }
+.charge-series ol { list-style: none; padding: 0; margin: 4px 0; }
+.charge-series a { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) 3em; gap: 12px; min-height: 44px; align-items: center; font-size: .9rem; text-decoration: none; }
+.charge-series a:focus-visible { outline: 2px solid var(--ink); }
+.charge-bar { display: flex; height: 7px; border-radius: 4px; background: var(--line); }
+.charge-bar i { display: block; border-radius: inherit; background: var(--ink-2); }
+.charge-series li:first-child .charge-bar i { background: var(--accent); }
+.charge-series bdi { text-align: end; font-variant-numeric: tabular-nums; }

@@ -37,6 +37,7 @@ import { CameraIcon, ClockIcon, CloseIcon, DocumentIcon, PinIcon, TrashIcon } fr
 import { isEv } from "../lib/vehicle/v3Fields";
 import { FillupEssentials } from "../components/fillup/FillupEssentials";
 import { FillupMore } from "../components/fillup/FillupMore";
+import { ChargeFields } from "../components/fillup/ChargeFields";
 import { FillupSaved, type PumpWriteState, type SavedFillupResult, type SavedWriteState } from "../components/fillup/FillupSaved";
 import { StationSheet } from "../components/fillup/StationSheet";
 import { DateSheet } from "../components/fillup/DateSheet";
@@ -256,6 +257,7 @@ function malformedAsFillup(id: string, raw: Record<string, unknown>): Fillup {
     liters: number(raw.liters, 0),
     pricePerLiter: number(raw.pricePerLiter, 0),
     totalCost: number(raw.totalCost, 0),
+    ...(raw.energyUnit === "kWh" ? { energyUnit: "kWh" as const } : {}),
     isFullTank: raw.isFullTank !== false,
     station: (raw.station as Station | null | undefined) ?? null,
     notes: typeof raw.notes === "string" ? raw.notes : null,
@@ -320,8 +322,18 @@ function FillupEditor({
 
   const { user } = useAuth();
   const captureUi = useAccountScope(`${user?.uid ?? "none"}:${activeVehicle?.id ?? "none"}`);
-  const draftKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", operation?.opId ?? initial?.id ?? (stop ? "stop-"+stop.id : "new"));
-  const [restoredDraft] = useState(() => readFillupDraft(draftKey));
+  const electric = initial?.energyUnit === "kWh" || isEv(activeVehicle);
+  const [{ key: draftKey, draft: restoredDraft, metered }] = useState(() => {
+    const id = operation?.opId ?? initial?.id ?? (stop ? "stop-" + stop.id : "new");
+    const originalKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", id);
+    const originalDraft = readFillupDraft(originalKey);
+    if (!electric || initial || operation) return { key: originalKey, draft: originalDraft, metered: initial?.energyUnit === "kWh" };
+    // A draft from a previous version may contain litres. Let its owner finish it in the original unit.
+    const chargeKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", id + "-charge");
+    const chargeDraft = readFillupDraft(chargeKey);
+    return originalDraft && !chargeDraft ? { key: originalKey, draft: originalDraft, metered: false }
+      : { key: chargeKey, draft: chargeDraft, metered: true };
+  });
   const measureNewFillup = mode === 'new' && !operation && !!activeVehicle && !isDemoVehicleId(activeVehicle.id);
   const opened = useRef(false);
   useEffect(() => {
@@ -334,7 +346,7 @@ function FillupEditor({
   const [scanParams] = useSearchParams();
   const parked = mode === "new" && !operation && scanParams.get("parked") === "1";
   const [suffix,setSuffix] = useState("");
-  const [scanOpen, setScanOpen] = useState(() => mode === "new" && !operation && !initial && !parked && (settings.quickEntry === true || scanParams.get("scan") === "1"));
+  const [scanOpen, setScanOpen] = useState(() => !electric && mode === "new" && !operation && !initial && !parked && (settings.quickEntry === true || scanParams.get("scan") === "1"));
   const [scanCompleted,setScanCompleted] = useState(false);
   const [importOpen,setImportOpen] = useState(false);
   const [receiptImport,setReceiptImport] = useState<ImportIdentity|null>(restoredDraft?.receiptImport ?? null);
@@ -416,9 +428,12 @@ function FillupEditor({
     };
   });
 
-  const [tankDraft, setTankDraft] = useState<TankStateDraft>(() =>
-    selectTankDraft(tankOriginal, restoredDraft?.tankDraft),
-  );
+  const [tankDraft, setTankDraft] = useState<TankStateDraft>(() => {
+    const draft = selectTankDraft(tankOriginal, restoredDraft?.tankDraft);
+    return initial?.energyUnit === "kWh" && !restoredDraft
+      ? withEndChoice(draft, initial.isFullTank ? "full" : initial.fillEndState === "partial" ? "partial" : null)
+      : draft;
+  });
 
   const [continuityBreak, setContinuityBreak] = useState(
     restoredDraft?.continuityBreak ?? initial?.continuityBreakBefore === true,
@@ -555,13 +570,13 @@ function FillupEditor({
     stationId: publicPriceStationId(station), fuelType: activeVehicle?.fuelType ?? "95",
     regulated: adaptLegacyConfig(prices), now: date,
   }), [station, activeVehicle?.fuelType, prices, date]);
-  const resolved = useMemo(() => activeVehicle ? suggestFillupPrice({
+  const resolved = useMemo(() => electric ? { price: null, label: "" } : activeVehicle ? suggestFillupPrice({
     publicResolved: publicPrice, date, now: Date.now(), vehicle: activeVehicle, station,
     config: prices, scope: priceScope, eligibleRules: eligiblePriceRules,
     lastPaid: others.filter(fill => fill.pricePerLiter > 0 || fill.pricePerLiter === 0 && fillupPriceKnown.get(fill.id) === true)
       .map(fill => ({ ...fill, vehicleId: activeVehicle.id })),
   }) : { price: null, label: "בחרו רכב כדי להמשיך" },
-  [publicPrice, date, activeVehicle, station, prices, priceScope, eligiblePriceRules, others, fillupPriceKnown]);
+  [electric, publicPrice, date, activeVehicle, station, prices, priceScope, eligiblePriceRules, others, fillupPriceKnown]);
 
   useEffect(() => {
     if (!openedRecord || openedRecord.pricePerLiter !== 0 || !originalPriceKnown || priceInteracted.current) return;
@@ -576,6 +591,7 @@ function FillupEditor({
   // moves to a different effective price or a late price arrives.
   useEffect(() => {
     setReceipt(current => {
+      if (metered) return current;
       // A normalized legacy zero is not evidence of a price. Await raw proof or explicit typing.
       if (openedRecord?.pricePerLiter === 0) return current;
       if (resolved.price === 0 && !current.authored.includes("pricePerLiter") &&
@@ -587,10 +603,10 @@ function FillupEditor({
       if (resolved.price !== null) return suggestReceiptPrice(current, resolved.price);
       return clearReceiptPriceSuggestion(current);
     });
-  }, [resolved.price, openedRecord?.pricePerLiter]);
+  }, [resolved.price, openedRecord?.pricePerLiter, metered]);
 
-  const { liters: litersValue, pricePerLiter: priceValue, totalCost: totalValue } =
-    receiptNumbers(receipt);
+  const { liters: litersValue, pricePerLiter: receiptPrice, totalCost: totalValue } = receiptNumbers(receipt);
+  const priceValue = metered && litersValue > 0 && Number.isFinite(totalValue) ? totalValue / litersValue : receiptPrice;
   const conflict = receiptConflict(receipt);
 
   /* ---------- geolocation → station suggestion ---------- */
@@ -733,13 +749,13 @@ function FillupEditor({
   // Suggest a station automatically only when location permission already exists.
   // The station picker explains the use of location before the first request.
   useEffect(() => {
-    if (isEdit || station || operation || stop || !activeVehicle) return;
+    if (electric || isEdit || station || operation || stop || !activeVehicle) return;
     let active = true;
     void navigator.permissions?.query({ name: "geolocation" }).then(permission => {
       if (active && permission.state === "granted") void detectStation();
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [isEdit, station, operation, stop, detectStation, activeVehicle]);
+  }, [electric, isEdit, station, operation, stop, detectStation, activeVehicle]);
 
   /* ---------- validation ---------- */
 
@@ -780,7 +796,7 @@ function FillupEditor({
   const effectiveFillEndState = tankState.endState;
 
   const warnings = useMemo(() => {
-    if (!odometer || !receipt.liters) return [];
+    if (electric || !odometer || !receipt.liters) return [];
     return softWarnings(
       {
         date,
@@ -797,6 +813,7 @@ function FillupEditor({
       capacity,
     );
   }, [
+    electric,
     odometer,
     receipt.liters,
     date,
@@ -861,7 +878,12 @@ function FillupEditor({
       // provenance lives in the tank fields. An edit keeps what was stored.
       fullTankSource: openedRecord?.fullTankSource ?? "user",
       continuityBreakBefore: continuityBreak,
-      ...tankState.fields,
+      ...(metered ? {
+        energyUnit: "kWh" as const,
+        isFullTank: endChoice === "full",
+        fillEndState: endChoice === "full" ? "full" as const : endChoice === "partial" ? "partial" as const : "unknown" as const,
+        fillEndStateSource: endChoice === "full" || endChoice === "partial" ? "user-confirmed" as const : "unknown" as const,
+      } : tankState.fields),
       // Only ever set from an explicit answer; an untouched question on an
       // edit keeps the stored pump price exactly, including a distinct one.
       postedPricePerLiter: clearStoredPosted ? null : openedRecord?.postedPricePerLiter ?? null,
@@ -887,6 +909,8 @@ function FillupEditor({
     openedRecord,
     continuityBreak,
     tankState.fields,
+    metered,
+    endChoice,
     clearStoredPosted,
     station,
     notes,
@@ -1232,16 +1256,14 @@ function FillupEditor({
     onSamePrice={() => void confirmSamePrice()} onDifferentPrice={showDifferentPrice} onSavePumpPrice={() => void confirmDifferentPrice()}
     pumpWriteState={pumpWriteState} pumpError={pumpError} pumpScopeKind={pumpScopeKind} ruleStatus={priceRulesStatus} />;
 
-  // DESIGN-V3 §7.4: an EV has no tank — no end state, gauges or capacity (EV-AUDIT.md).
-  const electric = isEv(activeVehicle);
   return <main className="fillup-form" data-parked={parked || undefined} data-testid="fillup-form" data-powertrain={electric ? "ev" : undefined}>
     <header className="fillup-header">
       <button type="button" className="tm-icon-button" aria-label="סגירה" onClick={() => { if (canLeaveDraft()) navigate(-1); }}><CloseIcon size={20} /></button>
-      <h1>{operation ? "תיקון תדלוק" : isEdit ? "עריכת תדלוק" : "תדלוק חדש"}</h1>
+      <h1>{operation ? (electric ? "תיקון טעינה" : "תיקון תדלוק") : isEdit ? (electric ? "עריכת טעינה" : "עריכת תדלוק") : stop ? (electric ? "טעינה מהעצירה" : "תדלוק מהעצירה") : electric ? "טעינה חדשה" : "תדלוק חדש"}</h1>
       <div className="fillup-header-actions">
-        {!isEdit && !operation ? <button type="button" className="tm-icon-button" data-testid="fillup-import-receipt"
+        {!electric && !isEdit && !operation ? <button type="button" className="tm-icon-button" data-testid="fillup-import-receipt"
           aria-label="ייבוא קבלה מקובץ או טקסט" aria-haspopup="dialog" onClick={() => setImportOpen(true)}><DocumentIcon size={20} /></button> : null}
-        <button type="button" className="tm-icon-button" aria-label="צילום המשאבה ולוח הקילומטרים" data-testid="fillup-camera" onClick={() => setScanOpen(true)}><CameraIcon size={21} /></button>
+        {!electric && <button type="button" className="tm-icon-button" aria-label="צילום המשאבה ולוח הקילומטרים" data-testid="fillup-camera" onClick={() => setScanOpen(true)}><CameraIcon size={21} /></button>}
       </div>
     </header>
     <div className="fillup-content" data-testid="fillup-scroll">
@@ -1249,13 +1271,14 @@ function FillupEditor({
         <button type="button" className="tm-chip" data-testid="fillup-date" onClick={openDate}
           aria-invalid={submitAttempted && !dateConfirmed ? true : undefined}
           aria-describedby={submitAttempted && !dateConfirmed ? "fillup-date-error" : undefined}>
-          <ClockIcon size={16} />{dateConfirmed ? <><NumericText>{relativeDate(date)}</NumericText>, <NumRun>{time(date)}</NumRun>{dateFromPhoto ? <small> · לפי התמונה</small> : null}</> : "בחירת תאריך"}
+          <ClockIcon size={16} /><span className="fillup-meta-value">{parked && <small>מועד העצירה</small>}{dateConfirmed ? <><NumericText>{relativeDate(date)}</NumericText>, <NumRun>{time(date)}</NumRun>{dateFromPhoto ? <small> · לפי התמונה</small> : null}</> : "בחירת תאריך"}</span>
         </button>
-        <button type="button" className="tm-chip" data-testid="fillup-station" onClick={() => setStationSheetOpen(true)}
+        {!metered && <button type="button" className="tm-chip" data-testid="fillup-station" onClick={() => setStationSheetOpen(true)}
           aria-invalid={visibleErrors.station ? true : undefined}
           aria-describedby={visibleErrors.station ? "fillup-station-error" : undefined}>
-          <PinIcon size={16} /><span><NumericText>{station?.name ?? "בחירת תחנה"}</NumericText>{stationAuto ? <small> · לפי מיקום</small> : null}</span>
-        </button>
+          <PinIcon size={16} /><span className="fillup-meta-value">{parked && <small>{stationAuto && stop?.station?.name === station?.name ? "התחנה שסומנה ברכב" : "תחנת דלק"}</small>}
+            <NumericText>{station?.name ?? "בחירת תחנה"}</NumericText>{stationAuto && !parked ? <small> · לפי מיקום</small> : null}</span>
+        </button>}
       </div>
       {restoredDraft || draftStorageFailed ? <div className="fillup-draft-status" role="status" data-testid="fillup-draft-status"
         data-draft-state={draftStorageFailed ? "failed" : "restored"}>
@@ -1276,23 +1299,32 @@ function FillupEditor({
         </div> : null}
       {scanCompleted ? <p role="status" className="fillup-small-status">הנתונים מהצילום נוספו לטופס.</p> : null}
       {receiptImport ? <p role="status" className="fillup-small-status">הקבלה הועברה לבדיקה. השלימו קילומטראז׳ ובחרו מצב מיכל.</p> : null}
-      {parked && !odometer && bounds.min !== null && <section className="fillup-warning" aria-label="השלמת מד המרחק">
-        <label>שלוש ספרות אחרונות במד המרחק
-          <input inputMode="numeric" autoComplete="off" maxLength={3} dir="ltr" value={suffix}
-            onChange={e=>setSuffix(e.target.value.replace(/[^0-9]/g,""))} placeholder="000" />
+      {parked && !odometer && bounds.min !== null && <section className="parked-meter" aria-labelledby="parked-meter-heading">
+        <div><h2 id="parked-meter-heading">השלמת מד המרחק</h2>
+          <p>בפעם הקודמת <bdi>{bounds.min.toLocaleString("he-IL")}</bdi> ק״מ</p></div>
+        <label className="parked-suffix"><span>שלוש הספרות האחרונות</span>
+          <input aria-label="שלוש ספרות אחרונות במד המרחק" inputMode="numeric" autoComplete="off" maxLength={3} dir="ltr" value={suffix}
+            onChange={e => setSuffix(e.target.value.replace(/[^0-9]/g, ""))} placeholder="···" />
         </label>
-        {suggestedOdometer !== null && <button type="button" className="tm-chip" onClick={()=>setOdometer(String(suggestedOdometer))}>
-          אישור {suggestedOdometer.toLocaleString("he-IL")} ק״מ</button>}
-        <small>אם נסעת יותר מ־999 ק״מ או שהמספר המלא שונה מהלוח, מזינים קריאה מלאה.</small>
+        {suggestedOdometer !== null ? <button type="button" className="parked-meter-confirm" onClick={() => setOdometer(String(suggestedOdometer))}>
+          אישור <bdi>{suggestedOdometer.toLocaleString("he-IL")}</bdi> ק״מ</button>
+          : <small>נסעתם אלף ק״מ או יותר? הזינו את הקריאה המלאה בשדה הקילומטראז׳.</small>}
       </section>}
-      <FillupEssentials receipt={receipt} onReceiptChange={(field, value) => { if (field === "pricePerLiter") priceInteracted.current = true; setReceipt(current => typeReceiptField(current, field, value)); }}
+      {electric && !metered && <p className="fillup-small-status">ברישום הישן הזה לא צוינה יחידת אנרגיה. הוא נשמר ביומן ההוצאות.</p>}
+      {metered ? <ChargeFields kwh={receipt.liters} total={receipt.totalCost} odometer={odometer}
+        onKwh={liters => setReceipt(current => ({ ...current, liters, authored: ["liters", "totalCost"] }))}
+        onTotal={totalCost => setReceipt(current => ({ ...current, totalCost, authored: ["liters", "totalCost"] }))}
+        onOdometer={setOdometer} previous={bounds.min} station={station?.name ?? ""}
+        onStation={name => setStation(name ? { name } : null)} full={endChoice === "full"}
+        onFull={full => setTankDraft(current => withEndChoice(current, full ? "full" : "partial"))}
+        gap={continuityBreak} onGap={setContinuityBreak} errors={visibleErrors} odometerError={blockMessage} /> : <FillupEssentials receipt={receipt} onReceiptChange={(field, value) => { if (field === "pricePerLiter") priceInteracted.current = true; setReceipt(current => typeReceiptField(current, field, value)); }}
         odometer={odometer} odometerValue={odometerValue} onOdometerChange={setOdometer} bounds={bounds}
         errors={visibleErrors} odometerError={blockMessage} priceCaption={<NumericText>{resolved.label}</NumericText>} priceValue={priceValue}
         conflict={conflict} receiptBlocked={fieldErrors.some(error => ["totalCost", "pricePerLiter", "liters"].includes(error.field))} warnings={warnings} evaluation={draftEvaluation} units={settings.units} endChoice={endChoice}
         onEndChoice={choice => setTankDraft(current => withEndChoice(current, choice))}
         shaking={shaking} totalRef={totalInput} autoFocus={!scanOpen && !isEdit && !parked} historyComplete={historyComplete} tankFields={!electric}
         continuityBreak={continuityBreak} onContinuityChange={setContinuityBreak}
-        onReviewCapacity={() => { if (canLeaveDraft()) navigate("/vehicle?tab=details"); }} />
+        onReviewCapacity={() => { if (canLeaveDraft()) navigate("/vehicle?tab=details"); }} />}
       {(odometerParsed.ambiguous && odometerParsed.interpretation) || (litersParsed.ambiguous && litersParsed.interpretation) || (priceParsed.ambiguous && priceParsed.interpretation)
         ? <p className="fillup-small-status"><NumericText>{[odometerParsed.interpretation, litersParsed.interpretation, priceParsed.interpretation].filter(Boolean).join(" · ")}</NumericText></p> : null}
       <FillupMore open={moreOpen} onOpenChange={setMoreOpen} notes={notes} onNotesChange={setNotes}
@@ -1313,7 +1345,7 @@ function FillupEditor({
     </div>
     <footer className="fillup-bottom-bar">
       <Button full onClick={() => void save()} loading={saving} data-testid="fillup-save">
-        {operation ? "שמירה ושליחה מחדש" : isEdit ? "שמירת שינויים" : "שמירת תדלוק"}
+        {operation ? "שמירה ושליחה מחדש" : isEdit ? "שמירת שינויים" : electric ? "שמירת טעינה" : "שמירת תדלוק"}
       </Button>
     </footer>
     <StationSheet fuelType={activeVehicle.fuelType} kmPerLiter={vehicleStats.avgKmPerLiter}

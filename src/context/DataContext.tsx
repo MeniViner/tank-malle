@@ -108,7 +108,7 @@ import {
   type FillupWrite,
 } from "../lib/fillupSerializer";
 import { genericPayloadMatches } from "../lib/writesPayload";
-import { conditionalFillupWrite, fillupBaseMatches, FillupConflictError } from "../lib/writesConditional";
+import { conditionalFillupWrite, fillupBaseMatches, FillupConflictError, parkedFillupExists } from "../lib/writesConditional";
 import { APP_VERSION } from "../lib/version";
 import { missingProfileFields, type LoginProfile } from "../lib/profileBootstrap";
 import { useAuth } from "./AuthContext";
@@ -1993,8 +1993,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const parkedId = options.parkedStopId;
       if (parkedId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(parkedId)) throw new Error('מזהה העצירה אינו תקין');
       const parkedDoc = parkedId ? 'stop-' + parkedId : null;
-      if (parkedDoc && (scopedFillups.some(f => f.id === parkedDoc) || (await outbox.list()).some(op => op.vehicleId === vehicleId && op.docId === parkedDoc))) {
-        throw new Error('העצירה כבר נרשמה. אפשר לפתוח אותה ביומן או לבדוק את הסנכרון.');
+      if (parkedDoc && !replaced) {
+        const alreadySaved = scopedFillups.some(f => f.id === parkedDoc)
+          || (await outbox.list()).some(op => op.vehicleId === vehicleId && op.docId === parkedDoc)
+          || await parkedFillupExists(refFor(fillupPath(vehicleId, parkedDoc)));
+        assertMutationScope(stillCurrent);
+        if (alreadySaved) throw new Error('העצירה כבר נרשמה. אפשר לפתוח אותה ביומן או לבדוק את הסנכרון.');
       }
       const docId = replaced ? replaced.docId : parkedDoc ?? receiptId ?? doc(collection(db, 'users', uid, 'vehicles', vehicleId, 'fillups')).id;
       const path = fillupPath(vehicleId, docId);

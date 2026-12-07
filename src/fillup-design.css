@@ -127,3 +127,10 @@
 .fillup-field-heading, .fillup-reasons legend { font-weight: 500; }
 .fillup-continuity-row b { font-weight: 500; }
 @media (max-width: 360px) { .fillup-header { grid-template-columns: 92px minmax(0,1fr) 92px; } }
+
+.charge-fields { display: grid; gap: 18px; background: var(--surface); padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); }
+.charge-fields .v3-toggle-row { align-items: center; gap: 12px; padding-block: 8px; }
+.charge-fields .v3-toggle-row small { display: block; color: var(--ink-2); font-size: .82rem; }
+.charge-options { border-top: 1px solid var(--line); }
+.charge-options summary { cursor: pointer; padding-block: 14px; font-weight: 600; }
+.charge-options[open] .v3-toggle-row { margin-top: 8px; }

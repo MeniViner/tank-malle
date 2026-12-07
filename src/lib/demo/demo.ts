@@ -183,7 +183,7 @@ function evCharges(now: number): Fillup[] {
     const pricePerLiter = fast ? 1.79 : 0.64;
     odometer += km;
     list.push({
-      id: `demo-e-${index}`, date: date + (fast ? 13 : 22) * 3_600_000, odometer, liters: kwh, pricePerLiter,
+      id: `demo-e-${index}`, date: date + (fast ? 13 : 22) * 3_600_000, odometer, liters: kwh, energyUnit: "kWh", pricePerLiter,
       totalCost: round(kwh * pricePerLiter, 2), isFullTank: true, station: { ...charger },
       notes: null, createdAt: date, continuityBreakBefore: false, fullTankSource: "user", fuelType: "other",
       fillEndState: "full", fillEndStateSource: "user-confirmed", tankSchemaVersion: TANK_SCHEMA_VERSION,
