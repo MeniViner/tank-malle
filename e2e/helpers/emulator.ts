@@ -7,6 +7,8 @@
  * production even by accident.
  */
 
+import { setTimeout as delay } from "node:timers/promises";
+
 export const PROJECT_ID = "demo-tankmaleh";
 export const AUTH_HOST = `http://127.0.0.1:${process.env.CARE_AUTH_PORT ?? '9099'}`;
 export const FIRESTORE_HOST = `http://127.0.0.1:${process.env.CARE_FIRESTORE_PORT ?? '8080'}`;
@@ -17,9 +19,14 @@ function assertLocal(url: string): void {
   }
 }
 
-async function call(url: string, init?: RequestInit): Promise<Response> {
+async function call(url: string, init?: RequestInit, conflictRetries = 0): Promise<Response> {
   assertLocal(url);
-  const response = await fetch(url, init);
+  let response = await fetch(url, init);
+  for (let retry = 0; response.status === 409 && retry < conflictRetries; retry++) {
+    await response.body?.cancel();
+    await delay(200 * 2 ** retry);
+    response = await fetch(url, init);
+  }
   if (!response.ok) {
     throw new Error(`${init?.method ?? "GET"} ${url} → ${response.status}`);
   }
@@ -31,6 +38,8 @@ export async function clearFirestore(): Promise<void> {
   await call(
     `${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`,
     { method: "DELETE" },
+    // A closing browser can still hold a transaction during this idempotent reset.
+    5,
   );
 }
 
