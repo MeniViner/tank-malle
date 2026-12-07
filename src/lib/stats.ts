@@ -37,6 +37,8 @@ export interface Fillup extends FillupTankFields {
   date: number;
   /** Odometer reading in km at the moment of filling. */
   odometer: number;
+  /** Explicit unit for metered charging. Older records have no recorded energy unit. */
+  energyUnit?: "kWh";
   liters: number;
   pricePerLiter: number;
   totalCost: number;

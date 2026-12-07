@@ -1,7 +1,5 @@
 import { useMemo, useRef } from "react";
 import { Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
-import { EV_MEASUREMENT_PENDING } from "../../lib/vehicle/energyCopy";
-import { isEv } from "../../lib/vehicle/v3Fields";
 import { consumptionComparison } from "../../lib/consumptionPresentation";
 import { consumption, dayMonthShort, int, num } from "../../lib/format";
 import type { DateRange } from "../../lib/periods";
@@ -27,17 +25,6 @@ export function ConsumptionInsights({ stats, summary, vehicle, units, range, his
       ? [...root.querySelectorAll<HTMLButtonElement>(".insights-point")].find(point => point.dataset.segmentEndId === endId) ?? null
       : null);
   };
-  if (isEv(vehicle)) return <div ref={rootRef} className="insights-stack" data-testid="insights-panel-cons" data-powertrain="ev">
-    {/* Stage 7 D2: EV records are litres-shaped (no charge model yet), so no km-per-litre figure is shown. */}
-    <InsightCard label={<>צריכה ממוצעת · <NumericText>{range.compactLabel}</NumericText></>}
-      title={<span data-testid="insights-consumption-average"><NumRun>—</NumRun></span>}>
-      <p className="insights-note" data-testid="insights-ev-pending">{EV_MEASUREMENT_PENDING}</p>
-    </InsightCard>
-    {summary.segments.length ? <FactsStrip label="מדדי הנסיעה בתקופה" testId="insights-consumption-facts">
-      <Fact testId="insights-measured-km" label="מרחק שנמדד" value={int(summary.km)} unit="ק״מ"
-        sub={<>ב־<NumRun>{int(summary.segments.length)}</NumRun> מקטעים סגורים</>} />
-    </FactsStrip> : null}
-  </div>;
   const unit = consumption(summary.average, units).unit;
   const declared = vehicle?.declaredKmPerLiter;
   const declaredComparison = consumptionComparison(summary.average, declared ?? null);

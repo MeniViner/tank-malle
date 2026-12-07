@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useData, type ObservationDeletionSnapshot } from "../../context/DataContext";
 import { useVehicleData } from "../../context/VehicleDataContext";
-import { fullDate, price, time } from "../../lib/format";
+import { fullDate, num, price, time } from "../../lib/format";
+import { isEv } from "../../lib/vehicle/v3Fields";
 import { fillupEndLabel, observationLevelLabel, serviceMileageWarning } from "../../lib/journal/presentation";
 import { EXPENSES, serviceJobs, type ServiceEvent, type VehicleExpense } from "../../lib/maintenance/model";
 import type { Stats } from "../../lib/stats";
@@ -45,11 +46,12 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
   }));
   const entry = opened.row;
   const fuel = entry.collection === "fillups" ? entry.record as Fillup : null;
+  const electric = isEv(data.activeVehicle) || fuel?.energyUnit === "kWh";
   const service = entry.collection === "serviceEvents" ? entry.record as ServiceEvent : null;
   const expense = entry.collection === "vehicleExpenses" ? entry.record as VehicleExpense : null;
   const observation = entry.collection === "observations" ? entry.record as TankObservation : null;
   const refund = expense?.category === "refund";
-  const segment = fuel ? stats.segments.find(item => item.endId === fuel.id) : null;
+  const segment = fuel && !electric ? stats.segments.find(item => item.endId === fuel.id) : null;
   const changed = JSON.stringify(row.record) !== JSON.stringify(entry.record);
   const mileageWarning = serviceMileageWarning(entry, vehicle.mileage);
   const stamp = entry.at === null ? vehicleDay(entry.day) : fullDate(entry.at) + ", " + time(entry.at);
@@ -79,7 +81,12 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
       </div>
       <div className="tm-group">
         <GroupRow title="מתי" value={<NumericText>{stamp}</NumericText>} subtitle={entry.at === null ? "שעת האירוע לא תועדה" : undefined} testId="journal-entry-date" />
-        {fuel ? <>
+        {fuel && electric ? <>
+          {fuel.energyUnit === "kWh" ? <>
+            <GroupRow title="אנרגיה שנוספה" value={<><NumRun>{num(fuel.liters, 1)}</NumRun> קוט״ש</>} />
+            {!fuel.totalCostUnknown && fuel.liters > 0 && <GroupRow title="מחיר לקוט״ש" value={<><NumRun>{num(fuel.totalCost / fuel.liters, 2)}</NumRun> ₪</>} />}
+          </> : <GroupRow title="כמות החשמל" subtitle="ברישום הזה לא צוינה יחידת אנרגיה." />}
+        </> : fuel ? <>
           <GroupRow title="ליטרים" value={<Quantity value={fuel.liters} digits={2} align="trailing" />} subtitle={fillupEndLabel(fuel)} testId="journal-entry-liters" />
           <GroupRow title="מחיר לליטר" value={<NumRun align="trailing">{opened.paidPriceKnown ? price(fuel.pricePerLiter) : "—"}</NumRun>}
             subtitle={fuel.postedPricePerLiter != null ? <span>מחיר משאבה שנרשם: <NumRun>{price(fuel.postedPricePerLiter)}</NumRun> לליטר</span> : undefined}
@@ -90,7 +97,7 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
         {entry.odometer !== null ? <GroupRow title="קילומטראז׳ שנרשם" value={<Distance value={entry.odometer} align="trailing" />} testId="entry-odometer" /> : null}
         {observation?.level != null ? <GroupRow title="מחוון הדלק"
           value={<Percent value={observation.level * 100} align="trailing" />} subtitle={observationLevelLabel(observation)} testId="entry-gauge" /> : null}
-        {fuel?.continuityBreakBefore ? <GroupRow title="אחרי תדלוקים שלא נרשמו" subtitle="הצריכה אינה מחושבת דרך הפער הזה." /> : null}
+        {fuel?.continuityBreakBefore ? <GroupRow title={electric ? "אחרי טעינות שלא נרשמו" : "אחרי תדלוקים שלא נרשמו"} subtitle="הצריכה אינה מחושבת דרך הפער הזה." /> : null}
         {fuel?.refuelReason ? <GroupRow title="סיבה" value={REASONS[fuel.refuelReason]} /> : null}
         {service?.garage ? <GroupRow title="מוסך" value={<NumericText>{service.garage}</NumericText>} /> : null}
         {service?.completedPlanIds.length ? <GroupRow title="תזכורות שקושרו לטיפול"

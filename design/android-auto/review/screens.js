@@ -265,7 +265,13 @@ window.screenReview = {
     {
       "id": "fillup-filled",
       "title": "טופס עם נתונים",
-      "group": "רישום תדלוק וסריקה"
+      "group": "רישום תדלוק וסריקה",
+      "links": [
+        [
+          "parked-saved",
+          "שמירת תדלוק"
+        ]
+      ]
     },
     {
       "id": "fillup-more",
@@ -300,16 +306,181 @@ window.screenReview = {
     {
       "id": "drive-stop",
       "title": "רישום בעצירה",
-      "group": "רישום תדלוק וסריקה"
+      "group": "רישום תדלוק וסריקה",
+      "links": [
+        [
+          "parked-fill",
+          "תדלוק חדש"
+        ],
+        [
+          "sheet-expense",
+          "רישום הוצאה"
+        ],
+        [
+          "sheet-issue-new",
+          "רישום תקלה"
+        ],
+        [
+          "tire-plan",
+          "תזכורת לחץ אוויר"
+        ],
+        [
+          "parked-marks",
+          "כשיש סימון מהרכב"
+        ]
+      ],
+      "targets": {
+        "parked-fill": [
+          8.46,
+          27.09,
+          83.08,
+          8.28
+        ],
+        "sheet-expense": [
+          8.46,
+          35.37,
+          83.08,
+          8.28
+        ],
+        "sheet-issue-new": [
+          8.46,
+          43.65,
+          83.08,
+          8.28
+        ],
+        "tire-plan": [
+          8.46,
+          51.93,
+          83.08,
+          8.16
+        ]
+      }
+    },
+    {
+      "id": "parked-marks",
+      "title": "סימונים שמחכים להשלמה",
+      "group": "רישום תדלוק וסריקה",
+      "links": [
+        [
+          "parked-fill",
+          "השלמת התדלוק שסומן"
+        ],
+        [
+          "sheet-issue-new",
+          "השלמת התקלה שסומנה"
+        ]
+      ],
+      "targets": {
+        "parked-fill": [
+          65.52,
+          38.7,
+          25.51,
+          5.21
+        ],
+        "sheet-issue-new": [
+          66.39,
+          54.29,
+          24.63,
+          5.21
+        ]
+      }
     },
     {
       "id": "parked-fill",
       "title": "השלמת תדלוק מהעצירה",
-      "group": "רישום תדלוק וסריקה"
+      "group": "רישום תדלוק וסריקה",
+      "links": [
+        [
+          "parked-confirm",
+          "הקלדת שלוש הספרות"
+        ],
+        [
+          "fillup-filled",
+          "הזנת קריאה מלאה"
+        ]
+      ],
+      "targets": {
+        "parked-confirm": [
+          9.49,
+          26.09,
+          26.15,
+          5.45
+        ]
+      }
+    },
+    {
+      "id": "parked-confirm",
+      "title": "אישור קריאת מד המרחק",
+      "group": "רישום תדלוק וסריקה",
+      "links": [
+        [
+          "parked-filled",
+          "אישור הקריאה והשלמת הסכום"
+        ]
+      ],
+      "targets": {
+        "parked-filled": [
+          47.13,
+          32.72,
+          43.38,
+          5.21
+        ]
+      }
+    },
+    {
+      "id": "parked-filled",
+      "title": "פרטי התדלוק לפני שמירה",
+      "group": "רישום תדלוק וסריקה",
+      "links": [
+        [
+          "parked-saved",
+          "שמירת התדלוק"
+        ]
+      ],
+      "targets": {
+        "parked-saved": [
+          5.13,
+          90.76,
+          89.74,
+          6.64
+        ]
+      }
+    },
+    {
+      "id": "parked-saved",
+      "title": "התדלוק נשמר ביומן",
+      "group": "רישום תדלוק וסריקה",
+      "links": [
+        [
+          "drive-stop",
+          "חזרה לאפשרויות העצירה"
+        ]
+      ]
     },
     {
       "id": "tire-plan",
       "title": "תזכורת ללחץ אוויר",
+      "group": "רישום תדלוק וסריקה",
+      "links": [
+        [
+          "parked-tire-saved",
+          "פתיחת התזכורת שנשמרה"
+        ]
+      ]
+    },
+    {
+      "id": "parked-tire-saved",
+      "title": "תזכורת לחץ האוויר שנשמרה",
+      "group": "רישום תדלוק וסריקה"
+    },
+    {
+      "id": "parked-expense-saved",
+      "title": "החניה שנרשמה ביומן",
+      "group": "רישום תדלוק וסריקה"
+    },
+    {
+      "id": "parked-issue-saved",
+      "title": "מעקב אחרי התקלה שנרשמה",
       "group": "רישום תדלוק וסריקה"
     },
     {
@@ -415,22 +586,51 @@ window.screenReview = {
     {
       "id": "sheet-issue-new",
       "title": "דיווח על תקלה",
-      "group": "טיפולים, עלויות ומסמכים"
+      "group": "טיפולים, עלויות ומסמכים",
+      "links": [
+        [
+          "parked-issue-saved",
+          "צפייה בתקלה שנשמרה"
+        ]
+      ]
     },
     {
       "id": "sheet-service",
       "title": "הוספת טיפול",
+      "group": "טיפולים, עלויות ומסמכים",
+      "links": [
+        [
+          "service-details",
+          "בחירת עבודות והמשך"
+        ]
+      ]
+    },
+    {
+      "id": "service-details",
+      "title": "פרטי הטיפול שנבחר",
       "group": "טיפולים, עלויות ומסמכים"
     },
     {
       "id": "sheet-expense",
       "title": "הוספת הוצאה",
-      "group": "טיפולים, עלויות ומסמכים"
+      "group": "טיפולים, עלויות ומסמכים",
+      "links": [
+        [
+          "sheet-expense-details",
+          "בחירת סוג הוצאה"
+        ]
+      ]
     },
     {
       "id": "sheet-expense-details",
       "title": "פרטי ההוצאה",
-      "group": "טיפולים, עלויות ומסמכים"
+      "group": "טיפולים, עלויות ומסמכים",
+      "links": [
+        [
+          "parked-expense-saved",
+          "הוצאה שנשמרה ביומן"
+        ]
+      ]
     },
     {
       "id": "sheet-exclude-info",
@@ -570,6 +770,19 @@ window.screenReview = {
     {
       "id": "signin",
       "title": "כניסה",
+      "group": "כניסה והוספת רכב",
+      "thumb": "full",
+      "links": [
+        [
+          "signin-consent",
+          "קריאת שורת ההסכמה"
+        ]
+      ]
+    },
+    {
+      "id": "signin-consent",
+      "title": "הסכמה לשיתוף נתוני שימוש",
+      "thumb": "full",
       "group": "כניסה והוספת רכב"
     },
     {
@@ -590,12 +803,88 @@ window.screenReview = {
     {
       "id": "ev-home",
       "title": "בית הרכב החשמלי",
-      "group": "רכב חשמלי"
+      "group": "רכב חשמלי",
+      "links": [
+        [
+          "ev-insights",
+          "למדידות הצריכה"
+        ],
+        [
+          "ev-charge",
+          "רישום טעינה"
+        ]
+      ]
     },
     {
       "id": "ev-insights",
       "title": "תובנות לרכב חשמלי",
-      "group": "רכב חשמלי"
+      "group": "רכב חשמלי",
+      "links": [
+        [
+          "ev-price",
+          "למחירי החשמל"
+        ],
+        [
+          "ev-charge",
+          "רישום טעינה"
+        ],
+        [
+          "ev-no-measurement",
+          "כשעוד אין מדידה"
+        ]
+      ]
+    },
+    {
+      "id": "ev-price",
+      "title": "מחיר החשמל לקוט״ש",
+      "group": "רכב חשמלי",
+      "links": [
+        [
+          "ev-charge",
+          "רישום טעינה"
+        ]
+      ]
+    },
+    {
+      "id": "ev-charge",
+      "title": "רישום טעינה",
+      "group": "רכב חשמלי",
+      "links": [
+        [
+          "ev-charge-saved",
+          "צפייה בטעינה שנשמרה"
+        ]
+      ],
+      "targets": {
+        "ev-charge-saved": [
+          5.13,
+          90.76,
+          89.74,
+          6.64
+        ]
+      }
+    },
+    {
+      "id": "ev-charge-saved",
+      "title": "סיכום טעינה שנשמרה",
+      "group": "רכב חשמלי",
+      "links": [
+        [
+          "ev-insights",
+          "למדידות הצריכה"
+        ]
+      ]
+    },
+    {
+      "id": "ev-no-measurement",
+      "title": "לפני המדידה הראשונה",
+      "group": "רכב חשמלי",
+      "links": [
+        [
+          "ev-charge",
+          "רישום טעינה"
+        ]
+      ]
     },
     {
       "id": "ev-journal",

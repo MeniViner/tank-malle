@@ -240,8 +240,8 @@ function HistorySession() {
     {rows.length > limit ? <Button variant="line" onClick={() => setLimit(value => value + 50)}>הצגת רשומות נוספות</Button> : null}
     <Sheet open={addOpen} title="מה להוסיף?" onClose={() => setAddOpen(false)}>
       <div className="tm-group" data-testid="journal-add-menu">
-        <GroupRow icon={<PumpIcon size={24} />} title="תדלוק" subtitle="סכום, ליטרים וקילומטראז׳" testId="journal-add-fuel"
-          ariaLabel="הוספת תדלוק" onClick={() => { setAddOpen(false); navigate("/fillup/new"); }} />
+        <GroupRow icon={<PumpIcon size={24} />} title={isEv(data.activeVehicle) ? "טעינה" : "תדלוק"} subtitle={isEv(data.activeVehicle) ? "אנרגיה, עלות ומד מרחק" : "סכום, ליטרים וקילומטראז׳"} testId="journal-add-fuel"
+          ariaLabel={isEv(data.activeVehicle) ? "הוספת טעינה" : "הוספת תדלוק"} onClick={() => { setAddOpen(false); navigate("/fillup/new"); }} />
         <GroupRow icon={<WrenchIcon size={24} />} title="טיפול" subtitle="מוסך, צמיגים או תיקון" testId="journal-add-service"
           ariaLabel="הוספת טיפול" onClick={() => openCare("serviceEvents")} />
         <GroupRow icon={<CoinIcon size={24} />} title="הוצאה" subtitle="ביטוח, טסט, חניה או החזר" testId="journal-add-expense"

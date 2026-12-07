@@ -21,13 +21,15 @@
     <main class="wrap">
       <nav id="views" aria-label="בחירת תצוגה">
         <button data-view="house">בית הרכב</button
-        ><button data-view="native">גרסת הרכב</button
+        ><button data-view="native">מה זמין ברכב</button
         ><button data-view="phone">אפליקציית הטלפון</button>
       </nav>
       <header class="heading">
         <div>
           <h1 id="title"></h1>
           <p id="description"></p>
+          <a class="launch" id="launch-house" href="../tank.html?preview=1&amp;scenario=city&amp;night=0#home">פתיחת הדמיית בית הרכב</a>
+          <a class="launch" id="launch-phone" href="https://tank-malle.web.app/" hidden>פתיחת אפליקציית טנק מלא</a>
         </div>
         <span id="count"></span>
       </header>
@@ -47,7 +49,7 @@
         <header class="viewer-head">
           <div>
             <small id="origin"></small>
-            <h2 id="screen-name"></h2>
+            <h2 id="screen-name" tabindex="-1"></h2>
           </div>
           <div class="viewer-actions">
             <select id="phone-light" aria-label="תאורת צילום">
@@ -77,7 +79,10 @@
             </select></label
           >
         </div>
-        <div id="stage"></div>
+        <div class="viewer-body">
+          <nav id="flow" aria-label="מסכי המשך" hidden></nav>
+          <div id="stage"></div>
+        </div>
         <div class="viewer-foot">
           <button id="prev">הקודם</button
           ><span id="position" aria-live="polite"></span

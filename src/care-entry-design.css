@@ -174,3 +174,19 @@
 .tm-next-reminder-card > span:last-child { display: grid; gap: 3px; min-width: 0; }
 .tm-next-reminder-card small { color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }
 .tm-next-reminder-card b { font-size: 16px; font-weight: 600; line-height: 1.4; }
+
+.care-v2-editor .care-choice-grid:has(.care-choice-multi) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
+  gap: 8px;
+}
+.care-v2-editor .care-choice-multi {
+  display: grid;
+  grid-template-columns: 1.125em minmax(0, 1fr) 1em;
+  align-items: center;
+  padding: 10px;
+  gap: 5px;
+  min-height: 58px;
+  line-height: 1.35;
+}
+.care-v2-editor .care-choice-multi > svg:first-child { width: 1.125em; height: 1.125em; }
+.care-v2-editor .care-choice-multi > .care-choice-box { width: 1em; height: 1em; margin: 0; }

@@ -1,9 +1,11 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import type { ReactElement } from "react";
 import { useVehicleData } from "../context/VehicleDataContext";
+import { useData } from "../context/DataContext";
+import { isEv } from "../lib/vehicle/v3Fields";
 import { int } from "../lib/format";
 import { NumRun } from "./Fmt";
-import { TabCarIcon, TabHomeIcon, TabInsightsIcon, TabJournalIcon, TabPumpIcon } from "./icons";
+import { BatteryIcon, TabCarIcon, TabHomeIcon, TabInsightsIcon, TabJournalIcon, TabPumpIcon } from "./icons";
 
 const TABS = [
   { to: "/", label: "בית", Icon: TabHomeIcon },
@@ -16,6 +18,9 @@ const TABS = [
 export function TabBar({ canAddFillup }: { canAddFillup: boolean }) {
   const navigate = useNavigate();
   const vehicle = useVehicleData();
+  const electric = isEv(useData().activeVehicle);
+  const action = electric ? "טענתי" : "תדלקתי";
+  const EntryIcon = electric ? BatteryIcon : TabPumpIcon;
   const careCount = vehicle.notifications.reminders
     ? vehicle.reminders.filter(row => row.plan.active && ["due", "soon"].includes(row.status)).length : 0;
   const issueCount = vehicle.notifications.issues
@@ -24,8 +29,8 @@ export function TabBar({ canAddFillup }: { canAddFillup: boolean }) {
   return <nav aria-label="ניווט ראשי" className="tm-tabbar" data-testid="tab-bar">
     {TABS.slice(0, 2).map(tab => <Tab key={tab.to} {...tab} />)}
     <button type="button" className="tm-refuel-fab" data-testid="refuel-fab"
-      aria-label="תדלקתי" disabled={!canAddFillup} onClick={() => navigate("/fillup/new")}>
-      <TabPumpIcon size={26} /><span>תדלקתי</span>
+      aria-label={action} disabled={!canAddFillup} onClick={() => navigate("/fillup/new")}>
+      <EntryIcon size={26} /><span>{action}</span>
     </button>
     {TABS.slice(2).map(tab => <Tab key={tab.to} {...tab} badge={tab.to === "/vehicle" ? careCount + issueCount : 0} />)}
   </nav>;

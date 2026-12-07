@@ -88,7 +88,11 @@ export function FillupSaved({ result, units, deadline, secondsLeft, writeState, 
           ? <button type="button" onClick={onReviewWrite}>השמירה דורשת בדיקה</button> : ""}
       </div>
 
-      {segment ? <>
+      {result.written.energyUnit === "kWh" ? <section className="fillup-saved-hero">
+        <p>האנרגיה שנוספה בטעינה</p>
+        <strong><NumRun>{num(result.written.liters, 1)}</NumRun> קוט״ש</strong>
+        <p><Money value={result.written.totalCost} /> · מד מרחק <Distance value={result.written.odometer} /></p>
+      </section> : segment ? <>
         <section className="fillup-saved-hero" data-testid="fillup-saved-segment">
           <NumRun block className="fillup-saved-number">{shown.value}</NumRun>
           <p className="fillup-saved-unit"><NumericText>{units === "kmPerLiter" ? "ק״מ לליטר במקטע שנסגר" : "ל׳ ל-100 ק״מ במקטע שנסגר"}</NumericText></p>
@@ -114,7 +118,7 @@ export function FillupSaved({ result, units, deadline, secondsLeft, writeState, 
                 : "תדלוק חלקי נשמר. הליטרים יצטרפו לחישוב במילוי המלא הבא."}</p>
       </section>}
 
-      {!retainedPosted ? <section className="fillup-pump-question" data-testid="fillup-pump-question" data-state={pumpWriteState} aria-label="מחיר המשאבה"
+      {result.written.energyUnit !== "kWh" && !retainedPosted ? <section className="fillup-pump-question" data-testid="fillup-pump-question" data-state={pumpWriteState} aria-label="מחיר המשאבה"
         onFocusCapture={() => { pumpHadFocus.current = true; }}
         onBlurCapture={event => {
           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) pumpHadFocus.current = false;

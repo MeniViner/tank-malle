@@ -30,7 +30,8 @@ button {
   background: none;
 }
 button:focus-visible,
-select:focus-visible {
+select:focus-visible,
+a:focus-visible {
   outline: 3px solid #9c6818;
   outline-offset: 3px;
 }
@@ -108,6 +109,21 @@ h1 {
   margin-top: 8px;
   line-height: 1.55;
   max-width: 72ch;
+}
+.launch {
+  display: inline-flex;
+  align-items: center;
+  margin-block-start: 13px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: #f5c653;
+  color: #31250e;
+  font-weight: 700;
+  text-decoration: none;
+}
+.launch:hover {
+  background: #efbc40;
 }
 .heading > span {
   color: var(--gold);
@@ -203,31 +219,35 @@ select {
 .phone .caption {
   font-size: 0.91rem;
 }
-.native .thumb {
-  background: #242829;
-  color: white;
-  display: grid;
-  place-items: center;
-  padding: 12px;
+.native .cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 0 28px;
 }
-.minibar {
-  display: grid;
-  gap: 4px;
-  width: 76%;
+.native .card {
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 72px;
+  padding: 12px 4px;
+  background: transparent;
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  border-radius: 0;
 }
-.minibar i {
-  font-style: normal;
-  border-radius: 6px;
-  background: #3a4040;
-  padding: 4px 7px;
-  font-size: 0.78rem;
+.native .card:hover {
+  background: #f1eee5;
+  box-shadow: none;
 }
-.minibar.grid-icon {
-  grid-template-columns: 1fr 1fr;
+.native .caption {
+  min-height: 0;
+  padding: 0;
+  font-size: 1rem;
 }
-.minibar.grid-icon i {
-  text-align: center;
-  padding: 12px 0;
+.native .summary {
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  text-align: start;
 }
 dialog {
   color: var(--ink);
@@ -327,8 +347,8 @@ button:disabled {
 }
 .native-panel {
   width: min(100%, 760px);
-  background: #25282a;
-  color: white;
+  background: #fff;
+  border: 1px solid var(--line);
   border-radius: 14px;
   padding: clamp(16px, 4vw, 32px);
   margin: auto;
@@ -338,33 +358,30 @@ button:disabled {
   margin-bottom: 0.65em;
 }
 .tpl {
-  color: #e8cf8f;
+  color: var(--muted);
   font-size: 0.86rem;
   margin-bottom: 12px;
 }
 .native-rows {
   display: grid;
-  gap: 8px;
-}
-.native-rows.icon-grid {
-  grid-template-columns: 1fr 1fr;
 }
 .native-rows > * {
-  background: #373d3f;
-  border-radius: 12px;
-  padding: 14px;
+  border-block-start: 1px solid var(--line);
+  padding: 14px 4px;
   text-align: start;
-  color: white;
   line-height: 1.4;
+}
+.native-rows button:hover {
+  background: var(--paper);
 }
 .native-rows small {
   display: block;
-  color: #d8dedc;
+  color: var(--muted);
 }
 .native-rows button::after {
   content: "‹";
   float: left;
-  color: #e8cf8f;
+  color: var(--gold);
 }
 .native-panel p {
   line-height: 1.55;
@@ -378,6 +395,7 @@ button:disabled {
   }
   .heading {
     align-items: start;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 18px;
   }
@@ -444,12 +462,6 @@ button:disabled {
     max-width: 135px;
     min-height: 36px;
   }
-  .minibar {
-    width: 100%;
-  }
-  .minibar i {
-    font-size: 0.65rem;
-  }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   dialog {
@@ -505,3 +517,22 @@ button:disabled {
 .phone-shot {
   flex: none;
 }
+
+.viewer-body { display: flex; flex: 1; min-height: 0; }
+#flow { flex: 0 0 198px; padding: 14px; border-inline-end: 1px solid var(--line); overflow: auto; background: var(--paper, #faf8f2); }
+#flow h3 { margin: 0 0 10px; font-size: .92rem; }
+#flow button { display: block; width: 100%; min-height: 44px; padding: 8px; text-align: start; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+#flow button:hover, #flow button:focus-visible { background: #eeeadf; }
+#stage .phone-shot { flex: none; }
+.phone .thumb .thumb-full { object-fit: contain; border: 0; border-radius: 0; }
+@media (max-width: 700px) {
+  .viewer-body { flex-direction: column; }
+  #flow { flex: none; display: flex; align-items: center; overflow-x: auto; gap: 8px; padding: 5px 10px; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  #flow h3 { flex: none; margin: 0; font-size: .78rem; }
+  #flow button { width: auto; flex: none; border: 1px solid var(--line); border-radius: 8px; }
+}
+
+#stage .phone-frame { flex: none; position: relative; width: min(100%, 430px); }
+#stage .phone-frame .phone-shot { width: 100%; }
+.photo-target { position: absolute; padding: 0; background: transparent; border-radius: 8px; }
+.photo-target:hover, .photo-target:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; background: #ffc24719; }

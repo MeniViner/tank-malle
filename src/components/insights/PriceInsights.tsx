@@ -1,8 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
-import { FUEL_TYPE_SHORT, dayMonthShort, int, num, price, shekel } from "../../lib/format";
-import { EV_PRICE_PENDING } from "../../lib/vehicle/energyCopy";
-import { isEv } from "../../lib/vehicle/v3Fields";
+import { FUEL_TYPE_SHORT, dayMonthShort, int, num, price } from "../../lib/format";
 import type { DateRange } from "../../lib/periods";
 import type { Vehicle } from "../../lib/stats";
 import { Money, NumericText, NumRun, PricePerLiter } from "../Fmt";
@@ -21,18 +19,6 @@ export function PriceInsights({ summary, vehicle, range, historyReady }: { summa
   const hasReference = summary.kinds.length > 0;
   const rankingMax = Math.max(...summary.stations.map(station => station.average), 1);
   const navigate = useNavigate();
-  if (isEv(vehicle)) return <div className="insights-stack" data-testid="insights-panel-price" data-powertrain="ev">
-    {/* Stage 7 D2: a per-litre price is meaningless for an EV recorded in litres; whole-shekel totals stay valid. */}
-    <InsightCard label={<>מחיר ממוצע ששילמתם · <NumericText>{range.compactLabel}</NumericText></>}
-      title={<span data-testid="insights-paid-average"><NumRun>—</NumRun></span>}>
-      <p className="insights-note" data-testid="insights-ev-pending">{EV_PRICE_PENDING}</p>
-      {summary.fills.length ? <p className="insights-note"><NumRun>{int(summary.knownCount)}</NumRun> טעינות עם סכום ידוע · הסכומים בלשונית ההוצאות</p> : null}
-    </InsightCard>
-    {summary.mostExpensive ? <FactsStrip label="הטעינה היקרה בתקופה" testId="insights-price-facts">
-      <Fact testId="insights-price-dearest-total" label="הטעינה היקרה ביותר" value={shekel(summary.mostExpensive.totalCost)}
-        sub={<NumericText>{`${summary.mostExpensive.station?.name?.trim() || "ללא מיקום"} · ${dayMonthShort(summary.mostExpensive.date)}`}</NumericText>} />
-    </FactsStrip> : null}
-  </div>;
   const extremes = priceExtremes(summary.points);
   const extremeSub = (extreme: PriceExtreme) => <NumericText>{`${summary.fills.find(fill => fill.id === extreme.fillId)?.station?.name?.trim() || "ללא מיקום"} · ${dayMonthShort(extreme.date)}`}</NumericText>;
   const openFill = (extreme: PriceExtreme) => navigate(`/fillup/${encodeURIComponent(extreme.fillId)}`);

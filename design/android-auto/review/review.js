@@ -7,12 +7,12 @@
       "העיצוב הנבחר ב־Open Design. פותחים מסך כדי ללחוץ על הכפתורים ולנסות תרחיש, חניה או נסיעה.",
     ],
     native: [
-      "גרסת Android Auto",
-      "תוכן התבניות בבנייה 27, עם נתוני דוגמה. מערכת הרכב קובעת את הגודל, הצבעים ופריסת המפה.",
+      "מה זמין ב־Android Auto",
+      "כאן מפורטות הפעולות בעשרת המסכים של גרסת בדיקה 27, עם נתוני דוגמה. ברכב, Android Auto מתאים את התפריטים והמפה למסך.",
     ],
     phone: [
       "האפליקציה בטלפון",
-      "צילומים מתוך האפליקציה ברוחב 390 פיקסלים, עם חשבון בדיקה. אפשר לפתוח כל צילום ולגלול לאורכו.",
+      "צילומים מתוך האפליקציה ברוחב 390 פיקסלים, עם חשבון בדיקה. לכל צילום יש מצב יום ולילה. במסכים עם המשך אפשר לבחור פעולה ולראות את השלב הבא.",
     ],
   };
   const dialog = byId("viewer"),
@@ -39,13 +39,12 @@
     (view === "house" ? "car-" + item.id : item.id + "-390-" + scheme()) +
     ".webp";
   const url = () => new URL(location.href);
-  function setURL(item, replace = false) {
+  function setURL(item, replace = false, depth) {
     const address = url();
     address.searchParams.set("view", view);
     address.hash = item ? item.id : "";
     const entry = {
-      backToCatalog:
-        !!item && (replace ? history.state?.backToCatalog === true : true),
+      depth: depth ?? (item ? (replace ? (history.state?.depth || 0) : 1) : 0),
     };
     if (location.protocol === "file:") {
       address.search = location.search;
@@ -58,37 +57,35 @@
     catalog.replaceChildren();
     catalog.className = view;
     const list = visible();
-    byId("count").textContent = list.length + " מסכים";
+    byId("count").textContent =
+      list.length + (view === "house" ? " מסכים" : " מסכים ומצבים");
     for (const category of new Set(list.map((item) => item.group))) {
       const section = create("section", undefined, "section"),
         cards = create("div", undefined, "cards");
       section.append(create("h2", category), cards);
       catalog.append(section);
       for (const item of list.filter((item) => item.group === category)) {
-        const button = create("button", undefined, "card"),
-          thumb = create("span", undefined, "thumb");
-        thumb.setAttribute("aria-hidden", "true");
-        if (view === "native") {
-          const bar = create(
-            "span",
-            undefined,
-            "minibar" + (item.type === "GridTemplate" ? " grid-icon" : ""),
-          );
-          for (const row of item.rows.slice(0, 4))
-            bar.append(create("i", row[0]));
-          thumb.append(bar);
-        } else {
+        const button = create("button", undefined, "card");
+        if (view !== "native") {
+          const thumb = create("span", undefined, "thumb");
           const img = create("img");
           img.loading = "lazy";
           img.alt = "";
+          if (item.thumb) img.className = "thumb-" + item.thumb;
           img.src = photo(item);
           thumb.append(img);
+          button.append(thumb);
         }
         const caption = create("span", item.title, "caption"),
           arrow = create("span", "‹", "arr");
         arrow.setAttribute("aria-hidden", "true");
         caption.append(arrow);
-        button.append(thumb, caption);
+        button.append(caption);
+        if (view === "native") {
+          const summary = create("span", item.rows.map(([title]) => title).join(" · "), "summary");
+          button.setAttribute("aria-label", item.title);
+          button.append(summary);
+        }
         button.addEventListener("click", () => openItem(item));
         cards.append(button);
       }
@@ -99,6 +96,8 @@
     group = "";
     byId("title").textContent = views[view][0];
     byId("description").textContent = views[view][1];
+    byId("launch-house").hidden = view === "phone";
+    byId("launch-phone").hidden = view !== "phone";
     byId("scheme-label").hidden = view !== "phone";
     for (const btn of document.querySelectorAll("[data-view]")) {
       if (btn.dataset.view === view) btn.setAttribute("aria-current", "page");
@@ -118,8 +117,32 @@
     PlaceListMapTemplate: "תחנות לצד מפת המערכת",
     MessageTemplate: "הודעה",
   };
+  function follow(target) {
+    if (!history.state?.depth) {
+      setURL(null, true, 0);
+      setURL(current, false, 1);
+    }
+    setURL(target, false, history.state.depth + 1);
+    openItem(target, false);
+    byId("screen-name").focus({ preventScroll: true });
+  }
   function renderStage() {
     stage.replaceChildren();
+    stage.scrollTop = 0;
+    const flow = byId("flow");
+    flow.replaceChildren();
+    flow.hidden = view !== "phone" || !current.links?.length;
+    if (!flow.hidden) {
+      flow.append(create("h3", "המשך הפעולה"));
+      for (const [id, label] of current.links) {
+        const target = all().find(item => item.id === id);
+        if (!target) continue;
+        const action = create("button", label);
+        action.type = "button";
+        action.onclick = () => follow(target);
+        flow.append(action);
+      }
+    }
     stage.classList.remove("zoom");
     byId("zoom").hidden = view !== "house";
     byId("settings").hidden = view !== "house";
@@ -136,7 +159,22 @@
       const img = create("img", undefined, "phone-shot");
       img.src = photo(current);
       img.alt = current.title;
-      stage.append(img);
+      const frame = create("div", undefined, "phone-frame");
+      frame.append(img);
+      for (const [id, box] of Object.entries(current.targets || {})) {
+        const target = all().find(item => item.id === id);
+        const label = current.links?.find(([key]) => key === id)?.[1];
+        if (!target || !label) continue;
+        const button = create("button", undefined, "photo-target");
+        button.type = "button";
+        button.setAttribute("aria-label", label);
+        button.title = label;
+        const [x, y, w, h] = box;
+        Object.assign(button.style, { left: x + "%", top: y + "%", width: w + "%", height: h + "%" });
+        button.onclick = () => follow(target);
+        frame.append(button);
+      }
+      stage.append(frame);
     } else if (view === "house") {
       const frame = create("iframe");
       const params = new URLSearchParams({
@@ -153,15 +191,10 @@
       byId("zoom").setAttribute("aria-pressed", String(zoom));
     } else {
       const panel = create("section", undefined, "native-panel");
-      panel.append(
-        create("p", "תבנית מהקוד · " + nativeLabels[current.type], "tpl"),
-        create("h3", current.heading || current.title),
-      );
-      const rows = create(
-        "div",
-        undefined,
-        "native-rows" + (current.type === "GridTemplate" ? " icon-grid" : ""),
-      );
+      panel.append(create("p", "פירוט התוכן · " + nativeLabels[current.type], "tpl"));
+      if (current.heading && current.heading !== current.title)
+        panel.append(create("h3", current.heading));
+      const rows = create("div", undefined, "native-rows");
       for (const [title, body, target] of current.rows) {
         const next = data.native.find((item) => item.id === target);
         const row = create(next ? "button" : "div", title);
@@ -183,6 +216,11 @@
   function openItem(item, write = true) {
     if (!item) return;
     const wasOpen = dialog.open;
+    if (group && group !== item.group) {
+      group = "";
+      byId("group").value = "";
+      renderCatalog();
+    }
     current = item;
     if (write) setURL(item, wasOpen);
     renderStage();
@@ -207,7 +245,7 @@
     }
   }
   function closeViewer() {
-    if (history.state?.backToCatalog) history.back();
+    if (history.state?.depth) history.go(-history.state.depth);
     else {
       current = null;
       setURL(null, true);

@@ -1,3 +1,4 @@
+import { isEv } from "./vehicle/v3Fields";
 import type { Stats, Vehicle } from "./stats";
 import type { LedgerRow } from './vehicle/derived';
 import { financialTotals } from './vehicle/financial';
@@ -62,18 +63,20 @@ function round(value: number, digits: number): number {
 
 /** Build the summary for one vehicle from statistics already computed. */
 export function summariseVehicle(
-  vehicle: Pick<Vehicle, "fuelType">,
+  vehicle: Pick<Vehicle, "fuelType" | "powertrain">,
   stats: Stats,
   now: number = Date.now(),
 ): VehicleSummary {
   const dates = stats.fillups.map((fillup) => fillup.date);
+  const electric = isEv(vehicle);
+  const chargeEnergy = stats.fillups.reduce((sum, fill) => sum + (fill.energyUnit === "kWh" ? fill.liters : 0), 0);
   return {
     fuelType: vehicle.fuelType,
     fillups: stats.records.fillupCount,
     trackedKm: Math.round(stats.totalKm),
-    liters: round(stats.records.totalLiters, 1),
+    liters: electric ? 0 : round(Math.max(0, stats.records.totalLiters - chargeEnergy), 1),
     cost: round(stats.records.totalCost, 2),
-    kmPerLiter: stats.avgKmPerLiter === null ? null : round(stats.avgKmPerLiter, 2),
+    kmPerLiter: electric || chargeEnergy > 0 || stats.avgKmPerLiter === null ? null : round(stats.avgKmPerLiter, 2),
     segments: stats.segments.length,
     lastFillupAt: dates.length > 0 ? Math.max(...dates) : null,
     updatedAt: now,

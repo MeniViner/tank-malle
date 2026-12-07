@@ -173,7 +173,7 @@ service cloud.firestore {
     // nested data into a user's records.
     function validFillup(data) {
       return data.keys().hasOnly([
-             'date', 'odometer', 'liters', 'pricePerLiter', 'totalCost',
+             'date', 'odometer', 'liters', 'pricePerLiter', 'totalCost', 'energyUnit',
              'isFullTank', 'station', 'notes', 'createdAt',
              'continuityBreakBefore', 'fullTankSource', 'postedPricePerLiter',
              'fuelType', 'importSource', 'importBatchId', 'importRowHash',
@@ -201,6 +201,7 @@ service cloud.firestore {
         && isNonNaNNumber(data.liters) && data.liters > 0 && data.liters <= 500
         && isNonNaNNumber(data.pricePerLiter) && data.pricePerLiter >= 0 && data.pricePerLiter <= 100
         && isNonNaNNumber(data.totalCost) && data.totalCost >= 0 && data.totalCost <= 50000
+        && data.get('energyUnit', 'kWh') == 'kWh'
         && data.isFullTank is bool
         && data.date is timestamp
         && costReconciles(data.totalCost, data.liters * data.pricePerLiter)
