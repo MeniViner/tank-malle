@@ -14,7 +14,7 @@ android {
     testOptions {
         unitTests.includeAndroidResources = true
         unitTests.all {
-            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+            systemProperty 'robolectric.dependency.repo.url', rootProject.ext.robolectricRepository
         }
     }
     compileSdk = rootProject.ext.compileSdkVersion

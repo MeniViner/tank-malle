@@ -21,9 +21,16 @@ buildscript {
 
 apply from: "variables.gradle"
 
+// The Android test images are large. Use Google's Maven Central mirror for Robolectric.
+ext.robolectricRepository = 'https://maven-central.storage-download.googleapis.com/maven2'
+
 allprojects {
     repositories {
         google()
+        maven {
+            url = uri(rootProject.ext.robolectricRepository)
+            content { includeGroup 'org.robolectric' }
+        }
         mavenCentral()
     }
 }
