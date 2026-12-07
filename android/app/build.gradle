@@ -11,7 +11,12 @@ def buildInfo = buildInfoFile.exists() ? new groovy.json.JsonSlurper().parse(bui
 
 android {
     namespace = "com.meniviner.tankmalle"
-    testOptions { unitTests.includeAndroidResources = true }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+        }
+    }
     compileSdk = rootProject.ext.compileSdkVersion
     testBuildType project.hasProperty('playReleaseTest') ? 'release' : 'debug'
     defaultConfig {
