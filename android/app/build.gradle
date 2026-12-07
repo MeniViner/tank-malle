@@ -18,7 +18,7 @@ android {
         applicationId "com.meniviner.tankmalle"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode = Integer.parseInt(System.getenv('TANK_MALLE_BUILD_NUMBER') ?: '26')
+        versionCode = Integer.parseInt(System.getenv('TANK_MALLE_BUILD_NUMBER') ?: '27')
         versionName = buildInfo.version ?: "1.10.0"
         testInstrumentationRunner project.hasProperty('playReleaseTest')
             ? "com.meniviner.tankmalle.ReleaseSmokeInstrumentation"
@@ -81,6 +81,7 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    testImplementation "androidx.car.app:app-testing:1.8.0-rc01"
     testImplementation "org.robolectric:robolectric:4.16.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

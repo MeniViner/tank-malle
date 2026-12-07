@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { carRange, carStations } from './carDashboard';
+import { carRange, carReceipts, carStations } from './carDashboard';
 import { estimateTank } from '../tank';
 import { DEFAULT_TANK_PREFERENCES } from '../tank/types';
 import type { Fillup } from '../stats';
@@ -42,4 +42,13 @@ it('publishes only GPS evidence after the real odometer and before the snapshot'
   expect(carRange(estimate,[measured])).toMatchObject({hasGps:true,partialGps:false,todayGps:0});
   expect(carRange(estimate,[measured,gap(anchor+4*minute)])).toMatchObject({hasGps:true,partialGps:true,todayGps:0});
   expect(carRange(estimate,[gap(now-minute)])).toMatchObject({hasGps:false,partialGps:true});
+});
+
+it('keeps the parked receipt list ordered, skips future entries and preserves unknown amounts', () => {
+  const old = {...visit('old', 1, 7), totalCostUnknown: true};
+  const free = {...visit('free', 3, 0), totalCost: 0};
+  const rows = carReceipts([old, visit('future', 5, 7), free], 4);
+  expect(rows).toHaveLength(2);
+  expect(rows[0].body).toContain('0 ₪');
+  expect(rows[1].body).not.toContain('₪');
 });

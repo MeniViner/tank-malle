@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f8f6f0" />
+    <title>בית הרכב · מסכי טנק מלא</title>
+    <link rel="stylesheet" href="review.css" />
+    <script defer src="screens.js"></script>
+    <script defer src="review.js"></script>
+  </head>
+  <body>
+    <header class="mast">
+      <div class="mark" aria-hidden="true">מ</div>
+      <strong>טנק מלא</strong><span class="divider"></span
+      ><span>סקירת מסכים</span>
+    </header>
+    <main class="wrap">
+      <nav id="views" aria-label="בחירת תצוגה">
+        <button data-view="house">בית הרכב</button
+        ><button data-view="native">גרסת הרכב</button
+        ><button data-view="phone">אפליקציית הטלפון</button>
+      </nav>
+      <header class="heading">
+        <div>
+          <h1 id="title"></h1>
+          <p id="description"></p>
+        </div>
+        <span id="count"></span>
+      </header>
+      <div class="tools">
+        <label>מדור<select id="group"></select></label
+        ><label id="scheme-label"
+          >תאורה<select id="scheme">
+            <option value="light">יום</option>
+            <option value="dark">לילה</option>
+          </select></label
+        >
+      </div>
+      <div id="catalog"></div>
+    </main>
+    <dialog id="viewer" aria-labelledby="screen-name">
+      <div class="dialog-shell">
+        <header class="viewer-head">
+          <div>
+            <small id="origin"></small>
+            <h2 id="screen-name"></h2>
+          </div>
+          <div class="viewer-actions">
+            <select id="phone-light" aria-label="תאורת צילום">
+              <option value="light">יום</option>
+              <option value="dark">לילה</option></select
+            ><span id="read-mode"
+              ><button id="zoom" aria-pressed="false">הגדלה</button></span
+            ><button id="close" aria-label="סגירת התצוגה">סגירה ×</button>
+          </div>
+        </header>
+        <div id="settings">
+          <label>תרחיש<select id="scenario"></select></label
+          ><label
+            >מצב הרכב<select id="motion">
+              <option value="drive">נסיעה</option>
+              <option value="park">חניה</option>
+            </select></label
+          ><label
+            >תאורה<select id="lighting">
+              <option value="light">יום</option>
+              <option value="dark">לילה</option>
+            </select></label
+          ><label
+            >יחס מסך<select id="ratio">
+              <option value="wide">16:9</option>
+              <option value="tablet">4:3</option>
+            </select></label
+          >
+        </div>
+        <div id="stage"></div>
+        <div class="viewer-foot">
+          <button id="prev">הקודם</button
+          ><span id="position" aria-live="polite"></span
+          ><button id="next">הבא</button>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>

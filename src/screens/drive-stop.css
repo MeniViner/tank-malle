@@ -12,3 +12,17 @@
   .parked-entry .parked-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .parked-entry button, .fillup-form[data-parked] .tm-chip { min-height: 48px; }
 }
+
+.parked-entry { flex:1; min-width:0; }
+.parked-content { display:grid; gap:16px; padding:4px 20px calc(28px + env(safe-area-inset-bottom)); }
+.parked-vehicle { display:flex; gap:7px; align-items:center; color:var(--ink-2); }
+.parked-actions { display:grid; gap:0; }
+.parked-actions > :first-child { margin-bottom:12px; }
+.parked-actions .tm-group-row { padding-inline:12px; background:var(--surface); }
+.parked-actions .tm-group-row:nth-child(2) { border-start-start-radius:var(--r-md); border-start-end-radius:var(--r-md); }
+.parked-actions .tm-group-row:last-child { border-end-start-radius:var(--r-md); border-end-end-radius:var(--r-md); }
+@media (min-width:640px) and (orientation:landscape) {
+  .parked-entry .parked-actions { gap:8px 12px; }
+  .parked-actions > :first-child { margin:0; }
+  .parked-actions .tm-group-row { border-radius:var(--r-md); }
+}

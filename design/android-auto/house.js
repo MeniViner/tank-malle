@@ -923,6 +923,7 @@ const locks={station:"details",pair:"versus",other:"alternative",breakdown:"meth
 const board=$("board"),mount=$("mount"),surface=$("surface"),tour=$("tour"),shape=$("shape"),embedded=sample.has("preview");
 const defaults={root:"drive",stack:[],spot:null,sort:"near",mode:"drive",sample:"city",night:false,modal:null,topic:isTank?"ownership":"consumption",measure:"km",segment:visits[0].day,priceId:"1661",period:"2026-11",ownerUnit:"month",costKey:"fuel",recordId:null,journalGroup:isTank?"all":"fuel",journalMonth:null,monthId:null,marketVolume:"usual",docId:"insurance",lastInsight:"consumption",homeStop:null};
 Object.assign(state,structuredClone(defaults));
+if(embedded) state.night = sample.get("night") === "1";
 if(embedded)document.body.classList.add("embedded");
 function atKey(){
  if(state.modal)return "handoff";

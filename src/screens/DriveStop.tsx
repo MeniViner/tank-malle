@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useVehicleData } from '../context/VehicleDataContext';
 import { ScreenHeader } from '../components/AppHeader';
+import { GroupRow } from '../components/DesignPrimitives';
+import { CarIcon, ChevronEnd, GaugeIcon, PumpIcon, TagIcon, WrenchIcon } from '../components/icons';
 import { Button } from '../components/Button';
 import { addMonths } from '../lib/maintenance/model';
 import { dayMonthShort, time } from '../lib/format';
@@ -38,9 +40,9 @@ export function DriveStop() {
     (s.kind==='fillup'?fillups:s.kind==='issue'?vehicle.extra.vehicleIssues:vehicle.care.data.vehicleExpenses).some(r=>r.id==='stop-'+s.id);
   const remove=async(id:string)=>{try{await finishStop(scope,id);await refresh();}catch{setError('הטיוטה עדיין שמורה במכשיר.');}};
   const tirePlan=vehicle.care.data.maintenancePlans.find(p=>p.active && p.job==='tires' && p.title==='בדיקת לחץ אוויר');
-  return <main className="account-page parked-entry pt-safe"><ScreenHeader title="רישום בעצירה" backLabel="חזרה" onBack={()=>navigate(-1)}/>
-    <div className="account-body">{ready && uid && activeVehicle ? <>
-      <p>{activeVehicle.nickname || [activeVehicle.make,activeVehicle.model].join(' ')}</p>
+  return <main className="parked-entry pt-safe"><ScreenHeader title="רישום בעצירה" backLabel="חזרה" backIcon={<ChevronEnd size={22}/>} onBack={()=>navigate(-1)}/>
+    <div className="parked-content">{ready && uid && activeVehicle ? <>
+      <p className="parked-vehicle"><CarIcon size={18}/>{activeVehicle.nickname || [activeVehicle.make,activeVehicle.model].join(' ')}</p>
       {drafts.scope===scope && drafts.items.map(s=><section className="tm-card p-4" key={s.id}>
         <h2>{titles[s.kind]} · {dayMonthShort(s.at)} · {time(s.at)}</h2>
         {s.station && <p>{s.station.name}</p>}
@@ -49,15 +51,14 @@ export function DriveStop() {
           onClick={()=>open(s.kind,{...s,includePoint:true})}>השלמה עם מיקום בהערה</button>}
         <button type="button" className="tm-chip" onClick={()=>void remove(s.id)}>הסרת הסימון</button>
       </section>)}
-      <div className="parked-actions grid gap-3">
-        <Button full onClick={()=>open('fillup')}>תדלוק חדש</Button>
-        <Button full variant="ghost" onClick={()=>open('expense')}>רישום הוצאה</Button>
-        <Button full variant="ghost" onClick={()=>open('issue')}>רישום תקלה</Button>
-        {vehicle.care.loaded.includes('maintenancePlans') && <Button full variant="ghost" onClick={()=>tirePlan
+      <div className="parked-actions">
+        <Button full onClick={()=>open('fillup')}><PumpIcon size={21}/>תדלוק חדש</Button>
+        <GroupRow icon={<TagIcon/>} title="רישום הוצאה" onClick={()=>open('expense')}/>
+        <GroupRow icon={<WrenchIcon/>} title="רישום תקלה" onClick={()=>open('issue')}/>
+        {vehicle.care.loaded.includes('maintenancePlans') && <GroupRow icon={<GaugeIcon/>} title={tirePlan?'תזכורת לחץ האוויר שלי':'תזכורת חודשית ללחץ אוויר'} onClick={()=>tirePlan
           ? navigate('/vehicle/reminders/'+encodeURIComponent(tirePlan.id))
           : vehicle.edit({collection:'maintenancePlans',initialJob:'tires',planDefaults:{title:'בדיקת לחץ אוויר',job:'tires',
-              dueDay:addMonths(vehicle.today,1),dueOdometer:null,intervalMonths:1,intervalKm:null}})}>
-          {tirePlan?'תזכורת לחץ האוויר שלי':'תזכורת חודשית ללחץ אוויר'}</Button>}
+              dueDay:addMonths(vehicle.today,1),dueOdometer:null,intervalMonths:1,intervalKm:null}})}/>}
       </div>
     </>:<p>יש לבחור רכב כדי לרשום עצירה.</p>}
     {error && <p role="alert">{error} <button onClick={()=>void refresh().catch(()=>{})}>ניסיון נוסף</button></p>}
