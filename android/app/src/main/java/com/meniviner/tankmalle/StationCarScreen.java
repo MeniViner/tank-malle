@@ -22,7 +22,8 @@ import org.json.*;
 final class StationCarScreen extends Screen implements DefaultLifecycleObserver, LocationListener {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static volatile List<CarStations.Station> catalog;
-    enum Page { HOME, STATIONS, SEARCH, MAP, STATION, VEHICLE, RANGE, CARE, JOURNAL, PARKED }
+    enum Page { HOME, STATIONS, SEARCH, MAP, STATION, VEHICLE, RANGE, CARE, JOURNAL, PARKED, INSIGHTS, BRIEF, RECEIPT, ALTERNATIVES }
+    private final String selectedScope;
     private final String selectedKey;
     private boolean listening;
     private List<CarStations.Match> displayedStations;
@@ -57,6 +58,8 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         this.selectedKey = selectedKey;
         this.page = page;
         prefs = CarDashboardPlugin.state(context);
+        selectedScope = prefs.getString("scope", "");
+        setWindow(context.getResources().getConfiguration());
         gps = (LocationManager)context.getSystemService(Context.LOCATION_SERVICE);
         getLifecycle().addObserver(this);
     }
@@ -78,6 +81,8 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         } else if (page == Page.VEHICLE) {
             CarDashboardPlugin.record(getCarContext(),"vehicleShown");
         }
+        if (page == Page.INSIGHTS) CarDashboardPlugin.record(getCarContext(), "insightsShown");
+        if (page == Page.RECEIPT) CarDashboardPlugin.record(getCarContext(), "receiptShown");
         prefs.registerOnSharedPreferenceChangeListener(changes);
         if (catalog == null && !loadingCatalog) {
             loadingCatalog = true;
@@ -91,8 +96,10 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         }
         // Search results depend on the query, station history and catalog. A GPS
         // update or a clock tick must not redraw the host's active text input.
-        if (page == Page.SEARCH) return;
+        if (page == Page.SEARCH || page == Page.RECEIPT || page == Page.BRIEF ||
+                page == Page.INSIGHTS || page == Page.JOURNAL) return;
         handler.postDelayed(tick,30_000);
+        if (page == Page.VEHICLE || page == Page.RANGE || page == Page.CARE) return;
         if (gps != null && hasLocationPermission()) {
             try {
                 fix = gps.getLastKnownLocation(LocationManager.GPS_PROVIDER);
@@ -203,32 +210,255 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         return Math.min(12, Math.max(0, allowed));
     }
 
-    private GridItem tile(int resource, String title, String text, OnClickListener click) {
-        CarIcon icon = new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), resource)).build();
-        return new GridItem.Builder().setImage(icon, GridItem.IMAGE_TYPE_LARGE)
-                .setTitle(title).setText(text).setOnClickListener(click).build();
+    private record Tile(CarIcon icon, String title, String text, OnClickListener click) {
+        GridItem standard() {
+            return new GridItem.Builder().setImage(icon, GridItem.IMAGE_TYPE_LARGE)
+                    .setTitle(title).setText(text).setOnClickListener(click).build();
+        }
+    }
+    private Tile tile(int resource, String title, String text, OnClickListener click) {
+        return new Tile(icon(resource), title, text, click);
     }
 
+    // Keep the experimental API isolated. The same actions (including parked-only
+    // delegates) and data are used by both generations of projection hosts.
+    @androidx.annotation.OptIn(markerClass = androidx.car.app.annotations.ExperimentalCarApi.class)
+    private static final class Brand {
+        static void style(TabTemplate.Builder tabs) {
+            tabs.setStyle(new TabStyle.Builder().setShape(Shape.CORNER_MEDIUM)
+                    .setSelectedBackgroundColor(CarColor.createCustom(0xFFFFD362, 0xFF644907))
+                    .setTextColor(CarColor.createCustom(0xFF211D14, 0xFFFFF6DC)).build());
+        }
+        static Template cards(List<Tile> items) {
+            var section = new CondensedSection.Builder();
+            for (int i = 0; i < items.size(); i++) {
+                Tile tile = items.get(i);
+                CarColor fill = i == 0 ? CarColor.createCustom(0xFFFFE7A4, 0xFF4E3D19)
+                        : CarColor.createCustom(0xFFFAF7F0, 0xFF292A2D);
+                var surface = new Background.Builder().setColor(fill).build();
+                var style = new CondensedItemStyle.Builder().setShape(Shape.CORNER_MEDIUM).setBackground(surface).build();
+                section.addItem(new CondensedItem.Builder().setLeadingImage(tile.icon(), CondensedItem.IMAGE_TYPE_MEDIUM)
+                        .setTitle(tile.title()).setText(tile.text()).setStyle(style).setOnClickListener(tile.click()).build());
+            }
+            return new SectionedItemTemplate.Builder().addSection(section.build()).build();
+        }
+    }
+
+    // The tab header is owned by Android Auto. Child headers (including their
+    // actions) are ignored, so search and map must be destinations in the body.
+    private enum Section {
+        HOME("בית הרכב", R.drawable.ic_car_tab_home),
+        STATIONS("תחנות", R.drawable.ic_car_tab_pump),
+        INSIGHTS("תובנות", R.drawable.ic_car_tab_insights),
+        VEHICLE("הרכב שלי", R.drawable.ic_car_tab_vehicle);
+        final String label;
+        final int icon;
+        Section(String label, int icon) { this.label = label; this.icon = icon; }
+    }
+    private Section active = Section.HOME;
+    private boolean roomy;
+
+    void setWindow(android.content.res.Configuration configuration) {
+        roomy = configuration.screenWidthDp >= 720 && configuration.screenHeightDp >= 360;
+    }
+    void hostResumed() {
+        // Android Auto owns keyboard focus. A repeated launch must not clear the query.
+        if (page != Page.SEARCH) invalidate();
+    }
+    private CarIcon icon(int resource) {
+        return new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), resource)).build();
+    }
+    private void select(Section section) {
+        if (active == section) return;
+        active = section;
+        if (active == Section.VEHICLE) CarDashboardPlugin.record(getCarContext(), "vehicleShown");
+        if (active == Section.INSIGHTS) CarDashboardPlugin.record(getCarContext(), "insightsShown");
+        if (active == Section.STATIONS) displayedStations = null;
+        invalidate();
+    }
     private Template home(JSONObject data) {
+        if (getCarContext().getCarAppApiLevel() < 6) return legacyHome(data);
+        TabTemplate.Builder tabs = new TabTemplate.Builder(new TabTemplate.TabCallback() {
+            @Override public void onTabSelected(@NonNull String id) {
+                for (Section section : Section.values()) if (section.name().equals(id)) select(section);
+            }
+        }).setHeaderAction(Action.APP_ICON);
+        for (Section section : Section.values()) {
+            tabs.addTab(new Tab.Builder().setContentId(section.name()).setTitle(section.label)
+                    .setIcon(icon(section.icon)).build());
+        }
+        Template content = switch (active) {
+            case STATIONS -> stations(data);
+            case INSIGHTS -> insights(data);
+            case HOME, VEHICLE -> overview(data, active == Section.VEHICLE);
+        };
+        if (getCarContext().getCarAppApiLevel() >= 9) Brand.style(tabs);
+        return tabs.setActiveTabContentId(active.name()).setTabContents(new TabContents.Builder(content).build()).build();
+    }
+    private Template grid(String title, List<Tile> items) {
+        ItemList.Builder rows = new ItemList.Builder();
+        int max = limit(ConstraintManager.CONTENT_LIMIT_TYPE_GRID);
+        int count = Math.min(max, items.size());
+        if (page == Page.HOME && getCarContext().getCarAppApiLevel() >= 9 && roomy && count > 0)
+            return Brand.cards(items.subList(0, count));
+        for (int i = 0; i < count; i++) rows.addItem(items.get(i).standard());
+        GridTemplate.Builder result = new GridTemplate.Builder().setSingleList(rows.build());
+        if (page != Page.HOME) result.setTitle(title).setHeaderAction(Action.BACK);
+        if (getCarContext().getCarAppApiLevel() >= 8) {
+            result.setItemSize(roomy ? GridTemplate.ITEM_SIZE_LARGE : GridTemplate.ITEM_SIZE_SMALL);
+        }
+        return result.build();
+    }
+    private static String value(JSONObject data, String key, String empty) {
+        JSONObject briefs = data.optJSONObject("briefs");
+        JSONObject item = briefs == null ? null : briefs.optJSONObject(key);
+        return item == null ? empty : item.optString("value", empty);
+    }
+    private static String journalTitle(JSONObject data) {
+        return data.optBoolean("electric") ? "יומן טעינות" : "יומן תדלוקים";
+    }
+    private Tile journalTile(JSONObject data) {
+        JSONArray receipts = data.optJSONArray("receipts");
+        JSONObject recent = receipts == null ? null : receipts.optJSONObject(0);
+        return tile(R.drawable.ic_car_receipt, journalTitle(data), recent == null ? "קבלות בחניה" : recent.optString("title"),
+                ParkedOnlyOnClickListener.create(() -> open(Page.JOURNAL)));
+    }
+    private Tile draftTile() {
+        return tile(R.drawable.ic_car_journal, "רישום בעצירה", "טיוטה להשלמה בטלפון",
+                ParkedOnlyOnClickListener.create(() -> open(Page.PARKED)));
+    }
+    private Template overview(JSONObject data, boolean vehicle) {
+        List<Tile> items = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        if (!vehicle) {
+            items.add(tile(R.drawable.ic_car_find, "חיפוש תחנה", "שם, רשת או כתובת", () -> open(Page.SEARCH)));
+            List<CarStations.Match> near = nearby(data, 120_000, 100);
+            String first = usableFix(120_000, 100) && !near.isEmpty() ? near.get(0).station().name() : "תחנות באזור";
+            items.add(tile(R.drawable.ic_car_map, "מפת תחנות", first, () -> open(Page.MAP)));
+        }
+        if (data.optBoolean("electric")) {
+            items.add(briefTile(data, "consumption", "צריכת חשמל", R.drawable.ic_car_charge));
+        } else {
+            FuelRange estimate = range(data, now);
+            items.add(tile(R.drawable.ic_car_gauge, "דלק וטווח", estimate == null ? data.optString("name", "מצב האומדן")
+                    : estimate.shortText(), () -> open(Page.RANGE)));
+        }
+        if (vehicle) {
+            JSONArray reminders = CarEntryReminders.rows(data, now);
+            JSONObject reminder = reminders == null ? null : reminders.optJSONObject(0);
+            items.add(tile(R.drawable.ic_car_care, "טיפולים ותזכורות", reminder == null ? "עדכונים להיום" : reminder.optString("title"),
+                    () -> open(Page.CARE)));
+            items.add(journalTile(data));
+            items.add(briefTile(data, "distance", "מרחק שנמדד", R.drawable.ic_car_distance));
+            items.add(briefTile(data, "ownership", "עלות הרכב", R.drawable.ic_car_vehicle));
+        } else {
+            items.add(draftTile());
+            items.add(briefTile(data, "prices", "מחיר אחרון", R.drawable.ic_car_price));
+            items.add(journalTile(data));
+        }
+        return grid("בית הרכב", items);
+    }
+    private void openDetail(Page next, String key) {
+        getScreenManager().push(new StationCarScreen(getCarContext(), next, key));
+    }
+    private Tile briefTile(JSONObject data, String key, String name, int image) {
+        return tile(image, name, value(data, key, "ממתין לעדכון"), ParkedOnlyOnClickListener.create(() -> openDetail(Page.BRIEF, key)));
+    }
+    private Template insights(JSONObject data) {
+        List<Tile> items = Arrays.asList(
+                briefTile(data, "consumption", "צריכה", R.drawable.ic_car_gauge),
+                briefTile(data, "prices", "מחירים", R.drawable.ic_car_price),
+                briefTile(data, "spend", "הוצאות", R.drawable.ic_car_month),
+                briefTile(data, "compare", "השוואה", R.drawable.ic_car_compare),
+                briefTile(data, "segment", "מדידה אחרונה", R.drawable.ic_car_insights),
+                briefTile(data, "ownership", "עלות הרכב", R.drawable.ic_car_vehicle));
+        return grid("תובנות", items);
+    }
+    private int illustration(String key) {
+        return switch (key) {
+            case "consumption" -> R.drawable.ic_car_gauge;
+            case "prices" -> R.drawable.ic_car_price;
+            case "spend" -> R.drawable.ic_car_month;
+            case "compare" -> R.drawable.ic_car_compare;
+            case "distance" -> R.drawable.ic_car_distance;
+            case "ownership" -> R.drawable.ic_car_vehicle;
+            case "segment" -> R.drawable.ic_car_insights;
+            default -> R.drawable.ic_car_receipt;
+        };
+    }
+    private Action parkedAction(String title, OnClickListener click) {
+        return new Action.Builder().setTitle(title).setOnClickListener(ParkedOnlyOnClickListener.create(click)).build();
+    }
+    private Template detail(JSONObject data) {
+        boolean receipt = page == Page.RECEIPT;
+        JSONObject group = data.optJSONObject("briefs");
+        JSONObject detail = null;
+        if (receipt) {
+            JSONArray list = data.optJSONArray("receipts");
+            for (int i = 0; list != null && i < list.length(); i++) {
+                JSONObject item = list.optJSONObject(i);
+                if (item != null && selectedKey.equals(item.optString("id"))) { detail = item; break; }
+            }
+        } else if (group != null) detail = group.optJSONObject(selectedKey);
+        if (detail == null || !Objects.equals(selectedScope, data.optString("scope")))
+            return message(receipt ? "פרטי קבלה" : "תובנות", "אין כרגע נתונים לתצוגה הזאת. בחניה אפשר לעדכן את הרכב בטלפון.");
+        Pane.Builder pane = new Pane.Builder();
+        if (getCarContext().getCarAppApiLevel() >= 4)
+            pane.setImage(icon(receipt ? R.drawable.ic_car_receipt : illustration(selectedKey)));
+        JSONArray rows = detail.optJSONArray("rows");
+        int allowed = limit(ConstraintManager.CONTENT_LIMIT_TYPE_PANE);
+        if (!receipt && allowed > 0) {
+            pane.addRow(new Row.Builder().setTitle(detail.optString("value")).addText(data.optString("name", "הרכב שלי")).build());
+            allowed--;
+        }
+        for (int i = 0; rows != null && i < Math.min(allowed, rows.length()); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row != null) pane.addRow(new Row.Builder().setTitle(row.optString("title")).addText(row.optString("body")).build());
+        }
+        if (receipt) {
+            String stationKey = detail.optString("stationKey");
+            if (getScreenManager().getStackSize() < 5 && !stationKey.isEmpty() && CarStations.find(catalog == null ? Collections.emptyList() : catalog,
+                    CarStations.history(data.optJSONArray("stations")), stationKey) != null) {
+                pane.addAction(new Action.Builder().setTitle("פרטי התחנה").setOnClickListener(() -> openDetail(Page.STATION, stationKey)).build());
+            }
+        } else {
+            String next = switch (selectedKey) {
+                case "consumption", "compare" -> "segment";
+                case "spend" -> "ownership";
+                case "segment" -> "distance";
+                default -> null;
+            };
+            if (getScreenManager().getStackSize() < 5 && next != null && group.optJSONObject(next) != null)
+                pane.addAction(parkedAction(group.optJSONObject(next).optString("title"), () -> openDetail(Page.BRIEF, next)));
+            if (getScreenManager().getStackSize() < 4)
+                pane.addAction(parkedAction(journalTitle(data), () -> open(Page.JOURNAL)));
+        }
+        return new PaneTemplate.Builder(pane.build()).setTitle(detail.optString("title")).setHeaderAction(Action.BACK).build();
+    }
+
+    private Template legacyHome(JSONObject data) {
         ItemList.Builder tiles = new ItemList.Builder();
         List<CarStations.Match> matches = nearby(data,120_000,100);
         String first = !usableFix(120_000, 100) ? "ממתין למיקום" :
                 matches.isEmpty() ? "תחנות לפי המיקום" : matches.get(0).station().name();
-        tiles.addItem(tile(R.drawable.ic_car_map, "מפת תחנות", first, () -> open(Page.MAP)));
-        tiles.addItem(tile(R.drawable.ic_car_pump, "תחנות", "חיפוש ויומן", () -> open(Page.STATIONS)));
+        tiles.addItem(tile(R.drawable.ic_car_map, "מפת תחנות", first, () -> open(Page.MAP)).standard());
+        tiles.addItem(tile(R.drawable.ic_car_pump, "תחנות", "חיפוש ויומן", () -> open(Page.STATIONS)).standard());
         String vehicle = data.optString("name");
         FuelRange estimate = range(data, System.currentTimeMillis());
         String brief = estimate != null ? estimate.shortText() : vehicle.isEmpty() ? "טווח ותזכורות" : vehicle;
-        tiles.addItem(tile(R.drawable.ic_car_vehicle, "הרכב שלי", brief, () -> open(Page.VEHICLE)));
+        tiles.addItem(tile(R.drawable.ic_car_vehicle, "הרכב שלי", brief, () -> open(Page.VEHICLE)).standard());
         tiles.addItem(tile(R.drawable.ic_car_journal, "רישום בעצירה", "טיוטה חדשה",
-                ParkedOnlyOnClickListener.create(() -> open(Page.PARKED))));
+                ParkedOnlyOnClickListener.create(() -> open(Page.PARKED))).standard());
+        int max = limit(ConstraintManager.CONTENT_LIMIT_TYPE_GRID);
+        if (max > 4) tiles.addItem(tile(R.drawable.ic_car_insights, "תובנות",
+                value(data, "consumption", "צריכה ומחירים"), () -> open(Page.INSIGHTS)).standard());
+        if (max > 5) tiles.addItem(journalTile(data).standard());
         Action search = new Action.Builder().setTitle("חיפוש תחנה")
                 .setIcon(new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), R.drawable.ic_car_search)).build())
                 .setOnClickListener(() -> open(Page.SEARCH)).build();
         GridTemplate.Builder grid = new GridTemplate.Builder().setTitle("בית הרכב").setHeaderAction(Action.APP_ICON)
                 .setActionStrip(new ActionStrip.Builder().addAction(search).build())
                 .setSingleList(tiles.build());
-        if (getCarContext().getCarAppApiLevel() >= 8) grid.setItemSize(GridTemplate.ITEM_SIZE_LARGE);
         return grid.build();
     }
 
@@ -251,13 +481,17 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         long now = System.currentTimeMillis();
         ItemList.Builder rows = new ItemList.Builder();
         FuelRange estimate = range(data, now);
-        rows.addItem(link("דלק וטווח נסיעה", estimate == null ? "מצב האומדן" : estimate.detail(), () -> open(Page.RANGE)));
+        if (data.optBoolean("electric")) {
+            rows.addItem(link("צריכת חשמל", value(data, "consumption", "נתוני טעינה"),
+                    ParkedOnlyOnClickListener.create(() -> openDetail(Page.BRIEF, "consumption"))));
+        } else rows.addItem(link("דלק וטווח נסיעה", estimate == null ? "מצב האומדן" : estimate.detail(), () -> open(Page.RANGE)));
         JSONArray reminders = CarEntryReminders.rows(data, now);
         String care = reminders != null && reminders.optJSONObject(0) != null
                 ? reminders.optJSONObject(0).optString("title") : "תזכורות להיום";
         rows.addItem(link("טיפולים ותזכורות", care, () -> open(Page.CARE)));
-        rows.addItem(link("יומן תדלוקים", "קבלות אחרונות · בחניה",
+        rows.addItem(link(journalTitle(data), "קבלות אחרונות · בחניה",
                 ParkedOnlyOnClickListener.create(() -> open(Page.JOURNAL))));
+        rows.addItem(link("תובנות", value(data, "consumption", "צריכה, מחירים והוצאות"), () -> open(Page.INSIGHTS)));
         return list("הרכב שלי", rows);
     }
 
@@ -278,7 +512,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     }
 
     private Template records(JSONObject data, boolean reminders) {
-        String title = reminders ? "טיפולים ותזכורות" : "יומן תדלוקים";
+        String title = reminders ? "טיפולים ותזכורות" : journalTitle(data);
         JSONArray items = reminders ? CarEntryReminders.rows(data, System.currentTimeMillis()) : data.optJSONArray("receipts");
         String empty = items == null ? "בחניה אפשר לפתוח את טנק מלא בטלפון כדי לעדכן את נתוני הרכב."
                 : reminders ? "אין תזכורות להיום." : "עדיין אין תדלוקים ביומן הרכב.";
@@ -286,7 +520,13 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         int count = items == null ? 0 : Math.min(items.length(), limit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST));
         for (int i = 0; i < count; i++) {
             JSONObject item = items.optJSONObject(i);
-            if (item != null) rows.addItem(new Row.Builder().setTitle(item.optString("title")).addText(item.optString("body")).build());
+            if (item == null) continue;
+            Row.Builder row = new Row.Builder().setTitle(item.optString("title")).addText(item.optString("body"))
+                    .setImage(icon(reminders ? R.drawable.ic_car_care : R.drawable.ic_car_receipt), Row.IMAGE_TYPE_SMALL);
+            String id = item.optString("id");
+            if (!reminders && !id.isEmpty()) row.setBrowsable(true).setOnClickListener(
+                    ParkedOnlyOnClickListener.create(() -> openDetail(Page.RECEIPT, id)));
+            rows.addItem(row.build());
         }
         return list(title, rows);
     }
@@ -398,7 +638,13 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         List<CarStations.Match> matches = visibleStations(data, located);
         ItemList.Builder rows = new ItemList.Builder();
         int allowed = limit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST);
-        if (allowed > 0) rows.addItem(link("חיפוש תחנה", "שם התחנה, הרשת או הכתובת", () -> open(Page.SEARCH)));
+        if (allowed > 0) rows.addItem(new Row.Builder().setTitle("חיפוש תחנה").addText("שם התחנה, הרשת או הכתובת")
+                .setImage(icon(R.drawable.ic_car_find), Row.IMAGE_TYPE_SMALL).setBrowsable(true).setOnClickListener(() -> open(Page.SEARCH)).build());
+        if (page == Page.HOME && allowed > 1) {
+            rows.addItem(new Row.Builder().setTitle("מפת תחנות").setImage(icon(R.drawable.ic_car_map), Row.IMAGE_TYPE_SMALL)
+                    .setBrowsable(true).setOnClickListener(() -> open(Page.MAP)).build());
+            allowed--;
+        }
         if (matches.isEmpty() && allowed > 1) rows.addItem(new Row.Builder().setTitle(located ? "לא נמצאו תחנות בטווח 50 ק״מ" : "אין מיקום עדכני או תחנות ביומן")
                 .addText("אפשר לחפש בקטלוג התחנות הארצי.").build());
         int count = Math.min(matches.size(), allowed - 1);
@@ -408,7 +654,9 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             String detail = Double.isFinite(match.meters()) ? String.format(Locale.forLanguageTag("he-IL"),
                     "%.1f ק״מ בקו אווירי", match.meters() / 1000) : "מהיומן שלך";
             if (!station.paid().isEmpty()) detail += " · " + station.paid();
-            rows.addItem(link(station.name(), detail, () -> showStation(station)));
+            rows.addItem(new Row.Builder().setTitle(station.name()).addText(detail)
+                    .setImage(icon(R.drawable.ic_car_pump), Row.IMAGE_TYPE_SMALL).setBrowsable(true)
+                    .setOnClickListener(() -> showStation(station)).build());
         }
         return list(located ? "תחנות באזור" : "תחנות מהיומן", rows);
     }
@@ -441,11 +689,61 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         return loadingCatalog && matches.isEmpty() ? template.setLoading(true).build() : template.setItemList(rows.build()).build();
     }
 
+    private String stationEstimate(JSONObject data, CarStations.Station station) {
+        JSONArray entries = data.optJSONArray("stations");
+        for (int i = 0; entries != null && i < entries.length(); i++) {
+            JSONObject item = entries.optJSONObject(i);
+            if (item != null && !station.id().isEmpty() && station.id().equals(item.optString("id")))
+                return item.optString("estimate");
+        }
+        return "";
+    }
+
+    private Template alternatives(JSONObject data) {
+        if (!Objects.equals(selectedScope, data.optString("scope")))
+            return message("השוואת תחנות", "הרכב הפעיל השתנה. בחרו תחנה מחדש.");
+        boolean located = usableFix(120_000, 100);
+        List<CarStations.Match> options = visibleStations(data, located);
+        ItemList.Builder rows = new ItemList.Builder().setNoItemsMessage("אין תחנות נוספות עם מחיר מתועד.");
+        int remaining = limit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST);
+        var original = CarStations.find(catalog == null ? Collections.emptyList() : catalog,
+                CarStations.history(data.optJSONArray("stations")), selectedKey);
+        if (original != null && remaining > 1) {
+            Row.Builder first = new Row.Builder().setTitle(original.name() + " · הבחירה שלי")
+                    .addText(original.paid().isEmpty() ? "אין מחיר מתועד" : original.paid())
+                    .setImage(icon(R.drawable.ic_car_pump), Row.IMAGE_TYPE_SMALL);
+            String amount = stationEstimate(data, original);
+            if (!amount.isEmpty()) first.addText(amount);
+            rows.addItem(first.build());
+            remaining--;
+        }
+        int before = remaining;
+        for (var option : options) {
+            CarStations.Station other = option.station();
+            if (other.key().equals(selectedKey) || other.paid().isEmpty()) continue;
+            if (remaining <= 0) break;
+            remaining--;
+            String distance = Double.isFinite(option.meters()) ? String.format(Locale.forLanguageTag("he-IL"),
+                    " · %.1f ק״מ בקו אווירי", option.meters() / 1000) : "";
+            String estimate = stationEstimate(data, other);
+            Row.Builder row = new Row.Builder().setTitle(other.name() + distance).addText(other.paid())
+                    .setImage(icon(R.drawable.ic_car_price), Row.IMAGE_TYPE_SMALL);
+            if (!estimate.isEmpty()) row.addText(estimate);
+            if (getScreenManager().getStackSize() < 5)
+                row.setOnClickListener(() -> showStation(other)).setBrowsable(true);
+            rows.addItem(row.build());
+        }
+        if (before == remaining && remaining > 0) rows.addItem(new Row.Builder()
+                .setTitle("אין תחנות נוספות עם מחיר מתועד באזור").build());
+        return list("השוואת תחנות · מהיומן", rows);
+    }
+
     private Template station(JSONObject data) {
         CarStations.Station station = CarStations.find(catalog == null ? Collections.emptyList() : catalog,
                 CarStations.history(data.optJSONArray("stations")), selectedKey);
         if (station == null) return message("פרטי תחנה", "פרטי התחנה אינם זמינים כרגע.");
         Pane.Builder pane = new Pane.Builder();
+        if (getCarContext().getCarAppApiLevel() >= 4) pane.setImage(icon(R.drawable.ic_car_pump));
         String distance = usableFix(120_000, 100) ? String.format(Locale.forLanguageTag("he-IL"),
                 "%.1f ק״מ בקו אווירי", CarStations.metersFrom(fix.getLatitude(), fix.getLongitude(), station) / 1000)
                 : "אין מיקום עדכני למדידת המרחק";
@@ -453,7 +751,13 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         if (!station.address().isEmpty()) pane.addRow(new Row.Builder().setTitle("כתובת").addText(station.address()).build());
         pane.addRow(new Row.Builder().setTitle("מחיר מהיומן שלי").addText(station.paid().isEmpty()
                 ? "אין מחיר מתועד לתחנה הזאת" : station.paid()).build());
-        pane.addAction(new Action.Builder().setTitle("ניווט לתחנה").setOnClickListener(() -> navigate(station)).build());
+        String estimate = stationEstimate(data, station);
+        if (!estimate.isEmpty() && limit(ConstraintManager.CONTENT_LIMIT_TYPE_PANE) > (station.address().isEmpty() ? 2 : 3))
+            pane.addRow(new Row.Builder().setTitle("לפי המחיר המתועד").addText(estimate).build());
+        pane.addAction(new Action.Builder().setTitle("ניווט לתחנה").setBackgroundColor(CarColor.PRIMARY).setOnClickListener(() -> navigate(station)).build());
+        if (getScreenManager().getStackSize() <= 3 && CarStations.history(data.optJSONArray("stations")).stream()
+                .anyMatch(s -> !s.key().equals(selectedKey) && !s.paid().isEmpty()))
+            pane.addAction(parkedAction("השוואת תחנות", () -> openDetail(Page.ALTERNATIVES, selectedKey)));
         return new PaneTemplate.Builder(pane.build()).setTitle(station.name()).setHeaderAction(Action.BACK).build();
     }
 
@@ -461,6 +765,8 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         JSONObject data = CarDashboardPlugin.dashboard(getCarContext());
         return switch (page) {
             case HOME -> home(data);
+            case INSIGHTS -> insights(data);
+            case RECEIPT, BRIEF -> detail(data);
             case MAP -> {
                 Template next = map(data);
                 String state = next.getClass().getSimpleName() + " api=" + getCarContext().getCarAppApiLevel()
@@ -474,6 +780,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             case STATIONS -> stations(data);
             case SEARCH -> search(data);
             case STATION -> station(data);
+            case ALTERNATIVES -> alternatives(data);
             case VEHICLE -> vehicle(data);
             case RANGE -> tank(data);
             case CARE -> records(data, true);

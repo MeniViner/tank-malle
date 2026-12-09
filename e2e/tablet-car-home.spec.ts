@@ -61,3 +61,83 @@ test.describe("receiver with system bars", () => {
     await expect(page.getByTestId("tablet-stations")).toBeVisible();
   });
 });
+
+test.describe("wide browser without touch", () => {
+  test.use({ hasTouch: false, viewport: { width: 1180, height: 710 } });
+
+  test("explores all briefs, station costs, the journal and fixed insight tabs", async ({ page }, info) => {
+    await homeFixture(page);
+    const rail = page.getByTestId('tab-bar');
+    const shot = async (name: string) => {
+      await page.evaluate(async () => { await document.fonts.ready; });
+      await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    };
+    await expect(page.getByTestId('tco-card')).toBeVisible();
+    await expect(page.getByTestId('home-fuel-month')).toContainText('₪');
+    await shot('home');
+    await page.getByRole('button', { name: 'כל התקצירים' }).click();
+    const choices = page.getByRole('region', { name: 'תקצירי הרכב' }).getByRole('button');
+    await expect(choices).toHaveCount(12);
+    for (let i = 0; i < 12; i++) {
+      await choices.nth(i).click();
+      await expect(choices.nth(i)).toHaveAttribute('aria-pressed', 'true');
+      if (i > 0) await expect(page.getByTestId('tablet-brief')).toBeVisible();
+      if (i === 3) await shot('briefs');
+    }
+    await page.getByRole('button', { name: 'התקציר הבא' }).click();
+    await expect(choices.first()).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'חזרה לבית' }).click();
+    await rail.getByTestId('tab-stations').click();
+    const directory = page.getByTestId('station-directory');
+    await expect(directory).toContainText('7.52');
+    await directory.getByRole('button', { name: 'השוואה לתחנה אחרת' }).click();
+    await directory.getByRole('button', { name: /סונול שפיה/ }).click();
+    await expect(directory.locator('.station-comparison')).toContainText('דלק תחנה 95');
+    await directory.getByRole('button', { name: '30 ל׳' }).click();
+    await expect(directory.locator('.station-comparison')).toContainText('226');
+    await shot('stations');
+    await directory.getByRole('searchbox').fill('פז');
+    await expect(directory.locator('.station-option').first()).toBeVisible();
+    await expect(directory.locator('a[href^="https://waze.com/ul?"]').first()).toBeVisible();
+    await rail.getByTestId('tab-history').click();
+    const receipt = page.getByRole('complementary', { name: 'תצוגה מקדימה של הרשומה' });
+    await expect(receipt).toContainText('7.52');
+    const entries = page.locator('.journal-month-rows .tm-journal-row');
+    await entries.nth(1).click();
+    await expect(receipt).toContainText('סונול שפיה');
+    await shot('journal');
+    await receipt.getByRole('button', { name: 'לפתיחת הקבלה' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await rail.getByTestId('tab-stats').click();
+    const tabs = page.getByRole('navigation', { name: 'מדורי תובנות' });
+    await expect(tabs).toBeVisible();
+    await page.evaluate(async () => { await document.fonts.ready; });
+    const before = await tabs.boundingBox();
+    for (const key of ['cons', 'price', 'spend', 'community']) {
+      const tab = page.getByTestId('insights-tab-' + key);
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('insights-panel-' + key)).toBeVisible();
+      await shot('insights-' + key);
+      const box = (await tabs.boundingBox())!;
+      expect(Math.abs(box.x - before!.x)).toBeLessThan(2);
+      expect(Math.abs(box.y - before!.y)).toBeLessThan(2);
+    }
+    await rail.getByTestId('tab-vehicle').click();
+    await expect(page.locator('.tm-vehicle-overview')).toBeVisible();
+    await shot('vehicle');
+    await page.setViewportSize({width: 800, height: 480});
+    await shot('vehicle-small');
+    for (const width of [741, 800, 1024]) {
+      await page.setViewportSize({width, height: 480});
+      const plate = page.locator('.tm-vehicle-overview .tm-plate-number');
+      expect(await plate.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await page.setViewportSize({width: 800, height: 480});
+    await rail.getByTestId('tab-home').click();
+    await expect(page.getByTestId('tco-card')).toBeVisible();
+    await shot('home-small');
+  });
+});

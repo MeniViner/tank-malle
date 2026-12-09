@@ -13,11 +13,11 @@ import { EXCLUDED_LABEL } from "../lib/vehicle/ownership";
 import { StationBrandMark } from "./StationBrand";
 import "../journal-entry.css";
 
-export function JournalEntryRow({ row, units, kmPerLiter, ev = false, pending = false, attention = false, flagged = false, to, onOpen }: {
+export function JournalEntryRow({ row, units, kmPerLiter, ev = false, pending = false, attention = false, flagged = false, active, to, onOpen }: {
   row: LedgerRow; units: "kmPerLiter" | "litersPer100"; kmPerLiter?: number;
   /** EV (Stage 7 D2): a charge row names the record instead of showing litres or km/L. */
   ev?: boolean;
-  pending?: boolean; attention?: boolean; flagged?: boolean; to?: string; onOpen?: () => void;
+  pending?: boolean; attention?: boolean; flagged?: boolean; active?: boolean; to?: string; onOpen?: () => void;
 }) {
   const date = new Date(`${row.day}T12:00:00`);
   const fuel = row.kind === "fuel" ? row.record as Fillup : null;
@@ -61,7 +61,7 @@ export function JournalEntryRow({ row, units, kmPerLiter, ev = false, pending = 
     </span>
   </>;
   const shared = { className: classes, "data-collection": row.collection, "data-testid": `journal-entry-${row.key}` };
-  return to ? <Link {...shared} to={to}>{content}</Link> : <button {...shared} type="button" onClick={onOpen}>{content}</button>;
+  return to ? <Link {...shared} to={to}>{content}</Link> : <button {...shared} aria-pressed={active} type="button" onClick={onOpen}>{content}</button>;
 }
 
 /** A full tank is the normal case and is not repeated on every row; only a partial or unknown end is named. */

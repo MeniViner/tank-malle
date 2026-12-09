@@ -5,6 +5,8 @@ import { useVehicleData } from "../context/VehicleDataContext";
 import { useToast, type Toast } from "../context/ToastContext";
 import { useStats } from "../hooks/useStats";
 import { useAccountScope } from "../components/account/useAccountScope";
+import { useTabletLayout } from "../hooks/useTabletLayout";
+import { TabletEntry } from "../components/journal/TabletEntry";
 import { JournalEntryRow } from "../components/JournalEntryRow";
 import { JournalEntrySheet, type JournalEntrySelection } from "../components/journal/EntrySheet";
 import { SegmentSheet } from "../components/home/SegmentSheet";
@@ -45,6 +47,8 @@ function HistorySession() {
   const { showToast } = useToast(), navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(""), [limit, setLimit] = useState(50);
+  const split = useTabletLayout(741);
+  const [preview, setPreview] = useState<string | null>(null);
   const [selection, setSelection] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<JournalEntrySelection | null>(null);
   const [addOpen, setAddOpen] = useState(false), [coverageOpen, setCoverageOpen] = useState(false);
@@ -80,6 +84,7 @@ function HistorySession() {
   const financialCount = rows.filter(row => row.financial).length;
   const fuelCount = rows.filter(row => row.kind === "fuel").length;
   const visibleKeys = new Set(rows.slice(0, limit).map(row => row.key));
+  const highlighted = split ? rows.find(row => row.key === preview && visibleKeys.has(row.key)) ?? rows[0] : null;
   const groups = new Map<string, LedgerRow[]>();
   for (const row of rows) {
     const month = row.day.slice(0, 7);
@@ -213,6 +218,7 @@ function HistorySession() {
         {filtered ? "ניקוי סינון" : vehicle.incomplete ? "פרטי הנתונים" : "הוספת רשומה"}
       </Button> : null}
     </section> : null}
+    <div className="journal-split"><div className="journal-groups">
     {[...groups].map(([month, group]) => {
       const visible = group.filter(row => visibleKeys.has(row.key));
       if (!visible.length) return null;
@@ -233,11 +239,13 @@ function HistorySession() {
             kmPerLiter={row.kind === "fuel" ? segmentValues.get(row.id) : undefined}
             pending={pendingPaths.has(pathFor(row))} attention={attentionPaths.has(pathFor(row))}
             flagged={row.kind === "fuel" ? flagged.has(row.id) : !!serviceMileageWarning(row, vehicle.mileage)}
-            onOpen={() => setSelection(row.key)} />)}
+            active={split ? highlighted?.key === row.key : undefined}
+            onOpen={() => split ? setPreview(row.key) : setSelection(row.key)} />)}
         </div>
       </section>;
     })}
     {rows.length > limit ? <Button variant="line" onClick={() => setLimit(value => value + 50)}>הצגת רשומות נוספות</Button> : null}
+    </div>{highlighted && <TabletEntry row={highlighted} onOpen={() => setSelection(highlighted.key)} />}</div>
     <Sheet open={addOpen} title="מה להוסיף?" onClose={() => setAddOpen(false)}>
       <div className="tm-group" data-testid="journal-add-menu">
         <GroupRow icon={<PumpIcon size={24} />} title={isEv(data.activeVehicle) ? "טעינה" : "תדלוק"} subtitle={isEv(data.activeVehicle) ? "אנרגיה, עלות ומד מרחק" : "סכום, ליטרים וקילומטראז׳"} testId="journal-add-fuel"

@@ -71,7 +71,7 @@ public class CarHomeScreenTest {
     @Test public void homeIconsAndStableDestinationsReachVehicleDataAndParkedJournal() throws Exception {
         var grid = (GridTemplate) Bundleable.create(screen(StationCarScreen.Page.HOME).onGetTemplate()).get();
         var items = grid.getSingleList().getItems();
-        assertEquals(4, items.size());
+        assertEquals(6, items.size());
         for (Item item : items) assertNotNull(((GridItem)item).getImage());
         click(((GridItem)items.get(2)).getOnClickDelegate());
         var vehicle = (ListTemplate)latest().onGetTemplate();
@@ -200,13 +200,135 @@ public class CarHomeScreenTest {
         assertTrue(screen.onGetTemplate() instanceof PlaceListMapTemplate);
     }
 
+    @Test public void relaunchAndWindowChangeKeepTheCurrentTabAndStack() {
+        context.updateHandshakeInfo(new HandshakeInfo("test.host", 8));
+        var session = new StationCarService.CarSession();
+        session.setCarContextInternal(context);
+        var intent = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+        var root = session.onCreateScreen(intent);
+        var stack = context.getCarService(androidx.car.app.ScreenManager.class);
+        stack.push(root);
+        var tabs = (TabTemplate) root.onGetTemplate();
+        tabs.getTabCallbackDelegate().sendTabSelected("VEHICLE", new OnDoneCallback() {});
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        session.onNewIntent(intent);
+        var configuration = new android.content.res.Configuration();
+        configuration.screenWidthDp = 960;
+        configuration.screenHeightDp = 540;
+        session.onCarConfigurationChanged(configuration);
+        assertSame(root, stack.getTop());
+        assertEquals("VEHICLE", ((TabTemplate)root.onGetTemplate()).getActiveTabContentId());
+        var search = screen(StationCarScreen.Page.SEARCH);
+        stack.push(search);
+        session.onNewIntent(intent);
+        assertSame(search, stack.getTop());
+    }
+
+    @Test public void stationComparisonKeepsSelectedPriceAndHasADrillDown() throws Exception {
+        data.getJSONArray("stations").put(new JSONObject().put("id", "2").put("lat", 32.1).put("lng", 34.8)
+                .put("name", "תחנה נוספת").put("paid", "7.15").put("estimate", "40 ליטר · 286"));
+        CarDashboardPlugin.state(app).edit().putString("dashboard",data.toString()).commit();
+        var stations = (ListTemplate)screen(StationCarScreen.Page.STATIONS).onGetTemplate();
+        click(((Row)stations.getSingleList().getItems().get(1)).getOnClickDelegate());
+        var details = (PaneTemplate)Bundleable.create(latest().onGetTemplate()).get();
+        var action = details.getPane().getActions().get(1).getOnClickDelegate();
+        assertTrue(action.isParkedOnly());
+        click(action);
+        var comparison = (ListTemplate)Bundleable.create(latest().onGetTemplate()).get();
+        var rows = comparison.getSingleList().getItems();
+        assertTrue(((Row)rows.get(0)).getTitle().toString().contains("תחנת הבית"));
+        assertTrue(((Row)rows.get(1)).getTexts().get(1).toString().contains("286"));
+        click(((Row)rows.get(1)).getOnClickDelegate());
+        assertEquals("תחנה נוספת", ((PaneTemplate)latest().onGetTemplate()).getTitle().toString());
+    }
+
     @Test public void requestsLargeTilesOnlyOnHostsThatSupportThem() throws Exception {
         var legacy = (GridTemplate)screen(StationCarScreen.Page.HOME).onGetTemplate();
         assertEquals(GridTemplate.ITEM_SIZE_SMALL, legacy.getItemSize());
         context.updateHandshakeInfo(new HandshakeInfo("test.host", 8));
-        var large = (GridTemplate)Bundleable.create(screen(StationCarScreen.Page.HOME).onGetTemplate()).get();
+        var home = screen(StationCarScreen.Page.HOME);
+        var configuration = new android.content.res.Configuration();
+        configuration.screenWidthDp = 900;
+        configuration.screenHeightDp = 480;
+        home.setWindow(configuration);
+        var tabs = (TabTemplate)Bundleable.create(home.onGetTemplate()).get();
+        assertEquals(4, tabs.getTabs().size());
+        var large = (GridTemplate)tabs.getTabContents().getTemplate();
         assertEquals(GridTemplate.ITEM_SIZE_LARGE, large.getItemSize());
-        assertEquals(4, large.getSingleList().getItems().size());
+        assertTrue(large.getSingleList().getItems().size() >= 4);
+        for (var item : large.getSingleList().getItems()) assertNotNull(((GridItem)item).getImage());
+        tabs.getTabCallbackDelegate().sendTabSelected("INSIGHTS", new OnDoneCallback() {});
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        configuration.screenWidthDp = 390;
+        home.setWindow(configuration);
+        home.hostResumed();
+        var compact = (TabTemplate)Bundleable.create(home.onGetTemplate()).get();
+        assertEquals("INSIGHTS", compact.getActiveTabContentId());
+        var grid = (GridTemplate)compact.getTabContents().getTemplate();
+        assertEquals(GridTemplate.ITEM_SIZE_SMALL, grid.getItemSize());
+        assertTrue(((GridItem)grid.getSingleList().getItems().get(0)).getOnClickDelegate().isParkedOnly());
+    }
+
+    @androidx.annotation.OptIn(markerClass = androidx.car.app.annotations.ExperimentalCarApi.class)
+    @Test public void brandCardsAndNightPaletteAreNegotiatedOnlyWithWideProtocolNineHosts() throws Exception {
+        context.updateHandshakeInfo(new HandshakeInfo("test.host", 9));
+        var home = screen(StationCarScreen.Page.HOME);
+        var window = new android.content.res.Configuration();
+        window.screenWidthDp = 920;
+        window.screenHeightDp = 520;
+        home.setWindow(window);
+        var tabs = (TabTemplate) Bundleable.create(home.onGetTemplate()).get();
+        assertNotNull(tabs.getStyle().getSelectedBackgroundColor());
+        var cards = (SectionedItemTemplate) tabs.getTabContents().getTemplate();
+        assertTrue(cards.getSections().get(0) instanceof CondensedSection);
+        window.screenWidthDp = 400;
+        home.setWindow(window);
+        assertTrue(((TabTemplate)home.onGetTemplate()).getTabContents().getTemplate() instanceof GridTemplate);
+    }
+
+    @Test public void modernHostOpensStationToolsBriefAndScopedReceipt() throws Exception {
+        context.updateHandshakeInfo(new HandshakeInfo("test.host", 6));
+        var rows = new JSONArray().put(new JSONObject().put("title", "מד המרחק").put("body", "43,800 ק״מ"));
+        data.getJSONArray("receipts").getJSONObject(0).put("id", "receipt").put("stationKey", "1").put("rows", rows);
+        data.put("briefs", new JSONObject().put("consumption", new JSONObject().put("title","צריכה ממוצעת")
+                .put("value", "14.1 ק״מ לליטר").put("rows", rows)));
+        CarDashboardPlugin.state(app).edit().putString("dashboard",data.toString()).commit();
+        var home = screen(StationCarScreen.Page.HOME);
+        for (String id : List.of("STATIONS", "INSIGHTS", "VEHICLE", "HOME")) {
+            TabTemplate host = (TabTemplate)Bundleable.create(home.onGetTemplate()).get();
+            host.getTabCallbackDelegate().sendTabSelected(id, new OnDoneCallback() {});
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            var tabs = (TabTemplate)Bundleable.create(home.onGetTemplate()).get();
+            assertEquals(id, tabs.getActiveTabContentId());
+            var content = tabs.getTabContents().getTemplate();
+            if (id.equals("STATIONS")) {
+                assertTrue(((ListTemplate)content).getSingleList().getItems().size() >= 3);
+                continue;
+            }
+            var items = ((GridTemplate)content).getSingleList().getItems();
+            if (id.equals("INSIGHTS")) {
+                click(((GridItem)items.get(0)).getOnClickDelegate());
+                var pane = ((PaneTemplate)Bundleable.create(latest().onGetTemplate()).get()).getPane();
+                assertNotNull(pane.getImage());
+                assertEquals("14.1 ק״מ לליטר", pane.getRows().get(0).getTitle().toString());
+            }
+            if (id.equals("VEHICLE")) {
+                click(((GridItem)items.get(2)).getOnClickDelegate());
+                var entry = (Row)((ListTemplate)latest().onGetTemplate()).getSingleList().getItems().get(0);
+                assertTrue(entry.getOnClickDelegate().isParkedOnly());
+                click(entry.getOnClickDelegate());
+                var receipt = latest();
+                var pane = ((PaneTemplate)Bundleable.create(receipt.onGetTemplate()).get()).getPane();
+                assertEquals("43,800 ק״מ", pane.getRows().get(0).getTexts().get(0).toString());
+                assertEquals("פרטי התחנה", pane.getActions().get(0).getTitle().toString());
+                CarDashboardPlugin.state(app).edit().putString("scope","different").commit();
+                assertTrue(receipt.onGetTemplate() instanceof MessageTemplate);
+            }
+            if (id.equals("HOME")) {
+                click(((GridItem)items.get(0)).getOnClickDelegate());
+                assertTrue(((SearchTemplate)latest().onGetTemplate()).isShowKeyboardByDefault());
+            }
+        }
     }
 
     @Test public void movingDoesNotReorderTheMapUntilTheHostRequestsRefresh() {

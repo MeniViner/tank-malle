@@ -54,10 +54,12 @@ public final class CarDashboardPlugin extends Plugin {
                 SharedPreferences prefs = state(getContext());
                 events.put("entryReminder",data.optBoolean("metrics") && prefs.getBoolean("entryReminder",false));
                 events.put("shown",data.optBoolean("metrics") && prefs.getBoolean("shown",false));
+                events.put("insightsShown",data.optBoolean("metrics") && prefs.getBoolean("insightsShown",false));
+                events.put("receiptShown",data.optBoolean("metrics") && prefs.getBoolean("receiptShown",false));
                 events.put("vehicleShown",data.optBoolean("metrics") && prefs.getBoolean("vehicleShown",false));
                 events.put("mapShown",data.optBoolean("metrics") && prefs.getBoolean("mapShown",false));
                 events.put("navigated",data.optBoolean("metrics") && prefs.getBoolean("navigated",false));
-                prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("vehicleShown").remove("mapShown").remove("navigated").remove("entryReminder").apply();
+                prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("insightsShown").remove("receiptShown").remove("vehicleShown").remove("mapShown").remove("navigated").remove("entryReminder").apply();
             }
         }
         CarEntryReminders.reconcile(getContext());
