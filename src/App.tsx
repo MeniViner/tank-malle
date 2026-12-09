@@ -3,6 +3,7 @@ import { VehicleYear, ReminderDetail, IssueDetail } from "./screens/VehicleDetai
 import { Notifications } from "./screens/Notifications";
 import { VehicleRecordEditor } from "./components/VehicleRecordEditor";
 import { useStats } from "./hooks/useStats";
+import { useTabletLayout } from "./hooks/useTabletLayout";
 import { usePublishSummary } from "./hooks/usePublishSummary";
 import { RouteScroll } from "./components/RouteScroll";
 import { AndroidBackNavigation } from "./components/AndroidBackNavigation";
@@ -15,6 +16,7 @@ import { useData } from "./context/DataContext";
 import { PushNotificationsInvite } from "./components/PushNotificationsSection";
 import { Toaster } from "./components/Toaster";
 import { TabBar } from "./components/TabBar";
+import "./tablet-layout.css";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { nativeBuild } from "./lib/native/platform";
 import { isDesktopConsole, subscribeDesktopConsole } from "./lib/ownerConsole";
@@ -89,6 +91,7 @@ function Shell() {
   const { user, loading, signingOut } = useAuth();
   const { ready, activeVehicles, vehicles, accountDeletionPending } = useData();
   const firstVehicleSkipped = useFirstVehicleSkipped(user?.uid);
+  const tablet = useTabletLayout();
   const location = useLocation();
   const desktopConsole = useSyncExternalStore(subscribeDesktopConsole, isDesktopConsole) &&
     location.pathname.replace(/\/+$/, "") === "/admin";
@@ -153,10 +156,11 @@ function Shell() {
   const showTabBar = ["/", "/history", "/stats", "/vehicle"].includes(location.pathname.replace(/\/+$/, "") || "/");
 
   return (
-    <div className="app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col">
+    <div className={`app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col${tablet ? " tablet-shell" : ""}`}
+      data-rail={tablet && showTabBar ? true : undefined}>
       <DemoBanner />
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={<Home tablet={tablet} />} />
         <Route path="/vehicle" element={<Maintenance />} />
         <Route path="/vehicle/edit/:vehicleId" element={<VehicleEdit key={user.uid} />} />
         <Route path="/vehicle/years/:year" element={<VehicleYear />} />

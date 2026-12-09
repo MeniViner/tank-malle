@@ -35,6 +35,30 @@ import {
 
 test.describe.configure({ mode: "serial" });
 
+test.describe("tablet car home", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 600 } });
+
+  test("reopens a synced vehicle on the tablet without a hotspot", async ({ page, context }) => {
+    await signedInWithData(page, { fillups: [{
+      id: "cached-stop", date: new Date(Date.now() - 60_000), odometer: 125000,
+      liters: 25, pricePerLiter: 7.25, totalCost: 181.25, stationName: "תחנת הבדיקה",
+    }] });
+    await waitForServiceWorkerControl(page);
+    await expect(page.getByTestId("tablet-stations")).toContainText("תחנת הבדיקה");
+    const url = page.url();
+    await context.setOffline(true);
+    try {
+      await expectNetworkCut(page);
+      await page.close();
+      const reopened = await context.newPage();
+      await reopened.goto(url);
+      await expect(reopened.getByRole("heading", { name: "בית הרכב", exact: true })).toBeVisible();
+      await expect(reopened.getByTestId("tablet-stations")).toContainText("תחנת הבדיקה");
+      await expect(reopened.getByTestId("tablet-stations")).toContainText("7.25");
+    } finally { await context.setOffline(false); }
+  });
+});
+
 async function waitForDocuments(
   path: string,
   count: number,

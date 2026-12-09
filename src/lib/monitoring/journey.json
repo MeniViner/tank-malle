@@ -19,6 +19,8 @@
     "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
   },
   "driving": {
+    "tablet_home_seen": "פתיחות בית הרכב בטאבלט",
+    "tablet_station_directions": "בקשות לניווט מהטאבלט לתחנה",
     "car_entry_reminder_shown": "סנכרונים עם התראה בטלפון בכניסה לרכב",
     "parked_journal_opened": "פתיחות רישום בעצירה",
     "parked_record_saved": "תדלוקים שנשמרו במצב חניה",

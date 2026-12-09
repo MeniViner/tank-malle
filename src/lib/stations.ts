@@ -270,7 +270,7 @@ function collectStationOptions(
 
 type Position = { lat: number; lng: number };
 
-function validPosition(value: { lat?: number | null; lng?: number | null }): value is Position {
+export function validPosition(value: { lat?: number | null; lng?: number | null }): value is Position {
   return typeof value.lat === "number" && Number.isFinite(value.lat) && Math.abs(value.lat) <= 90
     && typeof value.lng === "number" && Number.isFinite(value.lng) && Math.abs(value.lng) <= 180;
 }

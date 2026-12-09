@@ -3,6 +3,7 @@ package com.meniviner.tankmalle;
 import android.Manifest;
 import android.app.Application;
 import android.location.Location;
+import android.location.LocationManager;
 import android.os.Looper;
 import android.os.SystemClock;
 import androidx.car.app.HandshakeInfo;
@@ -106,12 +107,46 @@ public class CarHomeScreenTest {
         assertTrue(CarStations.search(List.of(station), List.of(), "אילת", 6).isEmpty());
         var screen = screen(StationCarScreen.Page.SEARCH);
         var search = (SearchTemplate)Bundleable.create(screen.onGetTemplate()).get();
+        var suggestion = (Row)search.getItemList().getItems().get(0);
+        assertEquals("תחנת הבית", suggestion.getTitle().toString());
+        assertEquals("מהיומן שלך", suggestion.getTexts().get(0).toString());
         search.getSearchCallbackDelegate().sendSearchTextChanged("הבית", new OnDoneCallback() {});
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         var results = ((SearchTemplate)screen.onGetTemplate()).getItemList().getItems();
         assertEquals(1, results.size());
         click(((Row)results.get(0)).getOnClickDelegate());
         assertEquals("תחנת הבית", ((PaneTemplate)latest().onGetTemplate()).getTitle().toString());
+    }
+
+    @Test public void explicitRetryAcceptsTheNextUsableFixWithoutAnotherTap() throws Exception {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION);
+        var manager = context.getSystemService(LocationManager.class);
+        var gps = Shadows.shadowOf(manager);
+        gps.setProviderEnabled(LocationManager.GPS_PROVIDER, true);
+        var screen = screen(StationCarScreen.Page.MAP);
+        var waiting = (MessageTemplate)Bundleable.create(screen.onGetTemplate()).get();
+        for (Action action : waiting.getActions()) assertFalse(action.getOnClickDelegate().isParkedOnly());
+        click(waiting.getActions().get(0).getOnClickDelegate());
+        var pending = (MessageTemplate)screen.onGetTemplate();
+        assertEquals(waiting.getMessage(), pending.getMessage());
+        assertEquals("מחפש מיקום…", pending.getActions().get(0).getTitle().toString());
+        Location point = new Location(LocationManager.GPS_PROVIDER);
+        point.setLatitude(32.09);
+        point.setLongitude(34.78);
+        point.setAccuracy(8);
+        point.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+        gps.simulateLocation(point);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(screen.onGetTemplate() instanceof PlaceListMapTemplate);
+    }
+
+    @Test public void requestsLargeTilesOnlyOnHostsThatSupportThem() throws Exception {
+        var legacy = (GridTemplate)screen(StationCarScreen.Page.HOME).onGetTemplate();
+        assertEquals(GridTemplate.ITEM_SIZE_SMALL, legacy.getItemSize());
+        context.updateHandshakeInfo(new HandshakeInfo("test.host", 8));
+        var large = (GridTemplate)Bundleable.create(screen(StationCarScreen.Page.HOME).onGetTemplate()).get();
+        assertEquals(GridTemplate.ITEM_SIZE_LARGE, large.getItemSize());
+        assertEquals(4, large.getSingleList().getItems().size());
     }
 
     @Test public void movingDoesNotReorderTheMapUntilTheHostRequestsRefresh() {

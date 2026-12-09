@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useData } from "../context/DataContext";
 import { useVehicleData } from "../context/VehicleDataContext";
@@ -29,6 +29,8 @@ import { HomeSpotlight } from "../components/home/HomeSpotlight";
 import { ConsumptionComparison } from "../components/home/ConsumptionComparison";
 import { MeasurementSheet } from "../components/tank/MeasurementSheet";
 import { HomeFuelPrice } from "../components/home/HomeFuelPrice";
+import { TabletStations } from "../components/home/TabletStations";
+import { trackUsage } from "../lib/monitoring/usage";
 import { SegmentSheet } from "../components/home/SegmentSheet";
 import { TankHero, type TankSheetEntry } from "../components/tank/TankHero";
 import { TankSheets } from "../components/tank/TankSheets";
@@ -40,19 +42,23 @@ import "../home-design.css";
 const HOME_RECENT_ROWS = 2;
 
 /** One model/enrichment lifetime, including a vehicle with no fill-ups yet. */
-export function Home() {
+export function Home({ tablet = false }: { tablet?: boolean }) {
   const data = useData(), vehicle = useVehicleData();
   const stats = useStats();
   const tank = useTankEstimate();
   const enriching = useVehicleEnrichment();
+  useEffect(() => {
+    if (tablet && !data.demo && !data.accountDeletionPending) trackUsage("tablet_home_seen");
+  }, [tablet, data.demo, data.accountDeletionPending]);
   return <main className="home-page pt-safe" data-testid="home-page">
-    <h1 className="sr-only">מצב הרכב</h1>
-    <AppHeader />
-    <HomeBody key={`${vehicle.uid}/${data.activeVehicle?.id ?? "none"}`} stats={stats} tank={tank} enriching={enriching} />
+    <div className="home-heading"><h1 className={tablet ? "tablet-home-title" : "sr-only"}>{tablet ? "בית הרכב" : "מצב הרכב"}</h1>
+      <AppHeader />
+    </div>
+    <HomeBody key={`${vehicle.uid}/${data.activeVehicle?.id ?? "none"}`} stats={stats} tank={tank} enriching={enriching} tablet={tablet} />
   </main>;
 }
 
-function HomeBody({ stats, tank, enriching }: { stats: Stats; tank: TankEstimateHandle; enriching: boolean }) {
+function HomeBody({ stats, tank, enriching, tablet }: { stats: Stats; tank: TankEstimateHandle; enriching: boolean; tablet: boolean }) {
   const data = useData(), vehicle = useVehicleData(), navigate = useNavigate();
   const spotlight = useSpotlight(stats, tank.estimate);
   const body = useRef<HTMLDivElement>(null);
@@ -115,6 +121,10 @@ function HomeBody({ stats, tank, enriching }: { stats: Stats; tank: TankEstimate
         <Button full data-testid="first-fillup" onClick={() => navigate("/fillup/new")}><PumpIcon size={22} />{ev ? "רישום הטעינה הראשונה" : "רישום התדלוק הראשון"}</Button>
         {tank.estimate.available ? <button type="button" className="home-text-action" onClick={() => setTankEntry("gauge")}>עדכון המחוון</button> : null}
       </section> : null}
+      {tablet && <div className="tablet-home-overview">
+        <TcoBlock tco={tco} />
+        <TabletStations electric={ev} />
+      </div>}
       <FactsStrip label="הרכב במספרים" testId="home-facts" layout="tiles">
         <Fact testId="home-km-day" label="נוסע ביום" onClick={() => navigate("/vehicle")}
           sub={kmPerDay !== null && kmPerDay > 0 ? kmPerDay < .5 ? "פחות מקילומטר ביום" : <>כ־<NumRun>{int(kmPerDay * 30)}</NumRun> ק״מ בחודש</> : "אחרי כמה רישומים"}
@@ -127,7 +137,7 @@ function HomeBody({ stats, tank, enriching }: { stats: Stats; tank: TankEstimate
           value={energy100 === null ? null : shekel(energy100)} />
           : <HomeFuelPrice vehicle={active} now={vehicle.now} open={priceOpen} onOpen={() => setPriceOpen(true)} onClose={() => setPriceOpen(false)} />}
       </FactsStrip>
-      <TcoBlock tco={tco} />
+      {!tablet && <TcoBlock tco={tco} />}
       {hasFillups && ev ? <section className="home-consumption" data-testid="consumption-summary" data-powertrain="ev">
         <div className="home-consumption-heading"><span className="home-label">צריכת החשמל הממוצעת</span></div>
         {charge?.per100 != null ? <button type="button" className="home-consumption-reading" onClick={() => navigate("/stats?tab=cons")}>

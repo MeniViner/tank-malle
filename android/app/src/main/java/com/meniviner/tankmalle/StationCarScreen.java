@@ -12,6 +12,7 @@ import androidx.car.app.constraints.ConstraintManager;
 import androidx.car.app.model.*;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.drawable.IconCompat;
+import androidx.core.location.LocationManagerCompat;
 import androidx.lifecycle.*;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
@@ -29,6 +30,8 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     private boolean mapWasShown;
     private boolean displayedLocated;
     private boolean waitForMapRetry;
+    private boolean retryRequested;
+    private CancellationSignal pendingMapFix;
     private String previousMapState;
     private String searchText = "";
     private final Page page;
@@ -84,6 +87,11 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     }
     @Override public void onStop(@NonNull LifecycleOwner owner) {
         visible = false;
+        if (pendingMapFix != null) {
+            pendingMapFix.cancel();
+            pendingMapFix = null;
+        }
+        retryRequested = false;
         handler.removeCallbacks(tick);
         prefs.unregisterOnSharedPreferenceChangeListener(changes);
         if (listening) {
@@ -162,7 +170,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         String source = partial ? "קליטת GPS חלקית" : measured ? "לפי מרחק והרגלי נסיעה" :
                 r.has("hasGps") ? "לפי הרגלי נסיעה" : "לפי הצריכה שנלמדה";
         String distance = "כ־" + Math.round(km) + " ק״מ עד הרזרבה";
-        return new FuelRange(distance, prefix + "כ־" + Math.round(liters) + " ל׳ · " + distance + " · " + source);
+        return new FuelRange("כ־" + Math.round(km) + " ק״מ לרזרבה", prefix + "כ־" + Math.round(liters) + " ל׳ · " + distance + " · " + source);
     }
     private void open(Page next) {
         getScreenManager().push(new StationCarScreen(getCarContext(), next));
@@ -181,24 +189,27 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
 
     private GridItem tile(int resource, String title, String text, OnClickListener click) {
         CarIcon icon = new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), resource)).build();
-        return new GridItem.Builder().setImage(icon).setTitle(title).setText(text).setOnClickListener(click).build();
+        return new GridItem.Builder().setImage(icon, GridItem.IMAGE_TYPE_LARGE)
+                .setTitle(title).setText(text).setOnClickListener(click).build();
     }
 
     private Template home(JSONObject data) {
         ItemList.Builder tiles = new ItemList.Builder();
         List<CarStations.Match> matches = nearby(data,120_000,100);
-        String first = !usableFix(120_000, 100) ? "נדרש מיקום עדכני" :
+        String first = !usableFix(120_000, 100) ? "ממתין למיקום" :
                 matches.isEmpty() ? "תחנות לפי המיקום" : matches.get(0).station().name();
         tiles.addItem(tile(R.drawable.ic_car_map, "מפת תחנות", first, () -> open(Page.MAP)));
-        tiles.addItem(tile(R.drawable.ic_car_pump, "תחנות באזור", "חיפוש שם או כתובת", () -> open(Page.STATIONS)));
+        tiles.addItem(tile(R.drawable.ic_car_pump, "תחנות", "חיפוש ויומן", () -> open(Page.STATIONS)));
         String vehicle = data.optString("name");
         FuelRange estimate = range(data, System.currentTimeMillis());
         String brief = estimate != null ? estimate.shortText() : vehicle.isEmpty() ? "טווח ותזכורות" : vehicle;
         tiles.addItem(tile(R.drawable.ic_car_vehicle, "הרכב שלי", brief, () -> open(Page.VEHICLE)));
-        tiles.addItem(tile(R.drawable.ic_car_journal, "רישום בעצירה", "תדלוק, הוצאה או תקלה",
+        tiles.addItem(tile(R.drawable.ic_car_journal, "רישום בעצירה", "טיוטה חדשה",
                 ParkedOnlyOnClickListener.create(() -> open(Page.PARKED))));
-        return new GridTemplate.Builder().setTitle("בית הרכב").setHeaderAction(Action.APP_ICON)
-                .setSingleList(tiles.build()).build();
+        GridTemplate.Builder grid = new GridTemplate.Builder().setTitle("בית הרכב").setHeaderAction(Action.APP_ICON)
+                .setSingleList(tiles.build());
+        if (getCarContext().getCarAppApiLevel() >= 8) grid.setItemSize(GridTemplate.ITEM_SIZE_LARGE);
+        return grid.build();
     }
 
     private Row link(String title, String body, OnClickListener click) {
@@ -297,22 +308,48 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         return matches;
     }
 
+    private void retryMapLocation() {
+        android.util.Log.i("TankMalleCar", "map action=retry");
+        waitForMapRetry = false;
+        retryRequested = true;
+        if (pendingMapFix == null && gps != null && hasLocationPermission() && !usableFix(120_000, 100)) {
+            CancellationSignal request = new CancellationSignal();
+            pendingMapFix = request;
+            try {
+                LocationManagerCompat.getCurrentLocation(gps, LocationManager.GPS_PROVIDER, request,
+                        ContextCompat.getMainExecutor(getCarContext()), value -> {
+                            if (pendingMapFix != request) return;
+                            pendingMapFix = null;
+                            if (value != null && !usableFix(120_000, 100)) fix = value;
+                            invalidate();
+                        });
+            } catch (SecurityException | IllegalArgumentException unavailable) {
+                pendingMapFix = null;
+            }
+        }
+        invalidate();
+    }
+
     private Template map(JSONObject data) {
         boolean located = usableFix(120_000, 100);
         boolean keepPins = hasLocationPermission() && displayedLocated && displayedStations != null
                 && data.optString("scope").equals(displayedScope);
         if ((!located && !keepPins) || waitForMapRetry) {
-            waitForMapRetry = true;
+            waitForMapRetry = !retryRequested;
             displayedStations = null;
-            String instruction = located ? "המיקום זמין. אפשר לפתוח את המפה בבדיקה מחדש." : hasLocationPermission() ? "ממתינים למיקום עדכני. אפשר לעיין בתחנות שכבר ביקרת בהן."
+            // Keeping the title and message stable makes repeated GPS checks a template refresh.
+            String instruction = hasLocationPermission()
+                    ? "לפתיחת המפה דרוש מיקום עדכני. התחנות מהיומן זמינות גם בלי מיקום."
                     : "בחניה, יש לאפשר לטנק מלא גישה למיקום מדויק בטלפון.";
+            String retryLabel = located ? "פתיחת המפה" : pendingMapFix != null ? "מחפש מיקום…" : "בדיקה מחדש";
             return new MessageTemplate.Builder(instruction).setTitle("מפת תחנות").setHeaderAction(Action.BACK)
-                    .addAction(new Action.Builder().setTitle("בדיקה מחדש").setOnClickListener(() -> {
-                        waitForMapRetry = false;
-                        invalidate();
-                    }).build())
-                    .addAction(new Action.Builder().setTitle("לרשימת התחנות").setOnClickListener(() -> open(Page.STATIONS)).build()).build();
+                    .addAction(new Action.Builder().setTitle(retryLabel).setOnClickListener(this::retryMapLocation).build())
+                    .addAction(new Action.Builder().setTitle("לרשימת התחנות").setOnClickListener(() -> {
+                        android.util.Log.i("TankMalleCar", "map action=stations");
+                        open(Page.STATIONS);
+                    }).build()).build();
         }
+        retryRequested = false;
         if (catalog == null && loadingCatalog)
             return new PlaceListMapTemplate.Builder().setTitle("מפת תחנות").setHeaderAction(Action.BACK).setLoading(true).build();
         List<CarStations.Match> matches = visibleStations(data, true);
@@ -353,17 +390,26 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             if (!station.paid().isEmpty()) detail += " · " + station.paid();
             rows.addItem(link(station.name(), detail, () -> showStation(station)));
         }
-        return list("תחנות באזור", rows);
+        return list(located ? "תחנות באזור" : "תחנות מהיומן", rows);
     }
 
     private Template search(JSONObject data) {
         int maximum = limit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST);
         ItemList.Builder rows = new ItemList.Builder().setNoItemsMessage(searchText.trim().isEmpty()
                 ? "אפשר לחפש גם בלי מיקום." : "לא נמצאו תחנות שמתאימות לחיפוש.");
-        List<CarStations.Station> matches = CarStations.search(catalog == null ? Collections.emptyList() : catalog,
-                CarStations.history(data.optJSONArray("stations")), searchText, maximum);
+        List<CarStations.Station> directory = catalog == null ? Collections.emptyList() : catalog;
+        List<CarStations.Station> history = CarStations.history(data.optJSONArray("stations"));
+        boolean suggestions = searchText.trim().isEmpty();
+        List<CarStations.Station> matches;
+        if (suggestions) {
+            matches = new ArrayList<>();
+            List<CarStations.Match> recent = CarStations.rank(directory, history, null, null);
+            for (int i = 0; i < Math.min(Math.min(3, maximum), recent.size()); i++) matches.add(recent.get(i).station());
+        } else {
+            matches = CarStations.search(directory, history, searchText, maximum);
+        }
         for (CarStations.Station station : matches)
-            rows.addItem(link(station.name(), station.address(), () -> showStation(station)));
+            rows.addItem(link(station.name(), suggestions ? "מהיומן שלך" : station.address(), () -> showStation(station)));
         SearchTemplate.Builder template = new SearchTemplate.Builder(new SearchTemplate.SearchCallback() {
             @Override public void onSearchTextChanged(@NonNull String value) {
                 if (!value.equals(searchText)) { searchText = value; invalidate(); }

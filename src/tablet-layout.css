@@ -1,0 +1,73 @@
+.app-shell.tablet-shell {
+  --tablet-rail: clamp(74px, 8vw, 100px);
+  --tablet-pad: clamp(14px, 2vw, 32px);
+  max-width: none;
+  padding-inline: env(safe-area-inset-right, 0px) env(safe-area-inset-left, 0px);
+}
+.tablet-shell[data-rail] { padding-inline-start: calc(var(--tablet-rail) + env(safe-area-inset-right, 0px)); }
+.tablet-shell .tm-tabbar {
+  inset: 0 0 0 auto;
+  width: calc(var(--tablet-rail) + env(safe-area-inset-right, 0px));
+  height: 100dvh;
+  max-width: none;
+  padding: max(12px, env(safe-area-inset-top, 0px)) calc(6px + env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) 6px;
+  border: 0;
+  border-inline-end: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(6px, 1.3vh, 16px);
+  background: var(--surface);
+  overflow-y: auto;
+}
+.tablet-shell .tm-tab-link { min-height: 56px; align-content: center; font-size: 14px; }
+.tablet-shell .tm-refuel-fab { align-self: center; margin: 2px 0; width: 60px; height: 62px; min-height: 62px; }
+.tablet-shell .home-page { padding-bottom: 18px; }
+.tablet-shell .home-heading { display: flex; align-items: center; gap: 12px; padding: 0 var(--tablet-pad); border-bottom: 1px solid var(--line); }
+.tablet-home-title { margin: 0; flex: none; font: 400 clamp(30px, 3.5vw, 52px)/1 var(--font-display); }
+.tablet-shell .tm-home-header { flex: 1; min-width: 0; padding: 6px 0; }
+.tablet-shell .home-body { padding: 12px var(--tablet-pad) 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.tablet-shell .home-body > * { min-width: 0; }
+.tablet-shell .home-body > :is(.home-status,.home-history-status,.home-empty,.home-skeleton,.home-spotlight,.tablet-home-overview,.facts,.home-recent) { grid-column: 1 / -1; }
+.tablet-shell .home-status { margin: 0; }
+.tablet-home-overview { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; }
+.tablet-home-overview > * { min-width: 0; }
+.tablet-stations {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.tablet-stations header, .tablet-stations footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tablet-stations h2 { margin: 0; font: 400 31px/1.1 var(--font-display); }
+.tablet-stations header button, .tablet-stations footer a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 10px; font-size: 14px; font-weight: 650; border-radius: var(--r-sm); }
+.tablet-stations header button { background: var(--surface-2); color: var(--ink); }
+.tablet-stations footer { justify-content: start; margin-top: auto; }
+.tablet-stations footer a { text-decoration: underline; text-underline-offset: 3px; }
+.tablet-stations footer a[href^="https:"] { color: #14171a; background: var(--accent); text-decoration: none; }
+.tablet-last-station { display: flex; align-items: center; gap: 12px; }
+.tablet-last-station > div { min-width: 0; }
+.tablet-last-station h3 { margin: 2px 0; font: 650 clamp(19px, 2vw, 28px)/1.25 var(--font-sans); overflow-wrap: anywhere; }
+.tablet-last-station span, .tablet-station-note { color: var(--ink-2); font-size: 14px; }
+.tablet-nearby { display: flex; gap: 8px; align-items: center; }
+.tablet-station-positions { width: 32%; flex: none; background: var(--surface-2); border-radius: var(--r-sm); }
+.tablet-distance-rings { stroke: var(--line-control); stroke-width: .8; }
+.tablet-map-pin { fill: var(--accent); stroke: var(--ink); }
+.tablet-station-positions text { fill: #14171a; font: 700 9px var(--font-sans); }
+.tablet-map-origin { fill: var(--ink); stroke: var(--surface); stroke-width: 1.7; }
+.tablet-nearby ol { flex: 1; min-width: 0; list-style: none; padding: 0; margin: 0; }
+.tablet-nearby a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 6px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.tablet-nearby a strong { overflow-wrap: anywhere; font-size: 15px; }
+.tablet-nearby a small { color: var(--ink-2); }
+.tablet-nearby a span { font-size: 12px; color: var(--ink-2); }
+@media (max-width: 740px) {
+  .tablet-shell .home-body, .tablet-home-overview { grid-template-columns: minmax(0, 1fr); }
+  .tablet-shell .home-heading { flex-wrap: wrap; padding-top: 10px; gap: 2px; }
+  .tablet-shell .tm-home-header { flex-basis: 100%; }
+}
