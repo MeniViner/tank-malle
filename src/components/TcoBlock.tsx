@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type Ref } from 'react';
+import { useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useVehicleData } from '../context/VehicleDataContext';
@@ -36,14 +36,14 @@ export type TcoPeriod = 'month' | 'year';
 type Period = TcoPeriod;
 const PERIOD_WORD: Record<Period, string> = { month: 'בחודש', year: 'בשנה' };
 
-export function TcoBlock({ tco, compact = false }: { tco: TcoResult; compact?: boolean }) {
+export function TcoBlock({ tco, compact = false, toolbar }: { tco: TcoResult; compact?: boolean; toolbar?: ReactNode }) {
   const data = useData();
   const [open, setOpen] = useState(false);
   const [period, setPeriod] = useState<Period>('month');
   const trigger = useRef<HTMLButtonElement>(null);
   if (!data.activeVehicle || !data.fillups.length) return null;
   return <>
-    <TcoCard tco={tco} compact={compact} period={period} onPeriod={setPeriod} open={open} onOpen={() => setOpen(true)} triggerRef={trigger} collapsible />
+    <TcoCard tco={tco} compact={compact} period={period} onPeriod={setPeriod} open={open} onOpen={() => setOpen(true)} triggerRef={trigger} toolbar={toolbar} collapsible={!toolbar} />
     {open ? <TcoSheet tco={tco} initialPeriod={period} onClose={() => setOpen(false)} returnFocus={() => trigger.current} /> : null}
   </>;
 }
@@ -56,7 +56,8 @@ export function TcoBlock({ tco, compact = false }: { tco: TcoResult; compact?: b
 const DETAILS_KEY = 'tm.tco-details-open';
 function readDetailsOpen(): boolean { try { return localStorage.getItem(DETAILS_KEY) === '1'; } catch { return false; } }
 
-export function TcoCard({ tco, compact = false, period, onPeriod, open = false, onOpen, triggerRef, collapsible = false }: {
+export function TcoCard({ tco, compact = false, period, onPeriod, open = false, onOpen, triggerRef, collapsible = false, toolbar }: {
+  toolbar?: ReactNode;
   tco: TcoResult; compact?: boolean; period: Period; onPeriod: (period: Period) => void;
   open?: boolean; onOpen: () => void; triggerRef?: Ref<HTMLButtonElement>;
   /** The vehicle screen's card: details behind "הצג פרטים". The onboarding demo always shows them. */
@@ -80,6 +81,7 @@ export function TcoCard({ tco, compact = false, period, onPeriod, open = false, 
   const next: Period = yearly ? 'month' : 'year';
   // The card is a container: one stretched button opens the sheet, the period chip is its own control.
   return <div className="tm-tco" data-testid="tco-card" data-compact={compact} data-period={period}>
+    {toolbar}
     <button ref={triggerRef} type="button" className="tm-tco-open" aria-label="כמה הרכב עולה לך" aria-describedby={summaryId}
       aria-haspopup="dialog" aria-expanded={open} onClick={event => { event.currentTarget.focus(); onOpen(); }} />
     <span className="tm-tco-top"><span className="home-label">{label}</span>
@@ -101,6 +103,7 @@ export function TcoCard({ tco, compact = false, period, onPeriod, open = false, 
     {!compact && detailsOpen ? <span id={legendId} className="tm-tco-legend" data-testid="tco-legend">{parts.map(part => <span key={part.id} data-tco-legend={part.id}>
       <i style={{ background: COLORS[part.id] }} aria-hidden="true" />{part.label}<strong><Money value={part.knownValue * multiplier} /></strong>
     </span>)}</span> : null}
+    {toolbar && <span className="brief-more" aria-hidden="true">לפירוט העלויות <ChevronStart size={18} /></span>}
   </div>;
 }
 

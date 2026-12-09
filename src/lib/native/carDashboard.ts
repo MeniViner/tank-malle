@@ -1,4 +1,5 @@
-import { price, dayMonthShort, fullDate, num, shekel } from '../format';
+import { unitPrice } from './carBriefs';
+import { int, price, dayMonthShort, fullDate, num, shekel } from '../format';
 import type { Fillup, FuelType } from '../stats';
 import type { TankEstimate } from '../tank';
 import { addLocalDays, localWeekday, startOfLocalDay } from '../tank/calendar';
@@ -7,7 +8,7 @@ import { expectedKmOnWeekday } from '../tank/mobility';
 import { distanceForDay, prepareTripEvidence, type TripDistance } from '../tank/tripEvidence';
 
 export function carStations(fillups: readonly Fillup[], fuel: FuelType, known: ReadonlyMap<string,boolean>, now: number) {
-  const stations = new Map<string,{id:string;name:string;lat?:number;lng?:number;paid:string}>();
+  const stations = new Map<string,{id:string;name:string;lat?:number;lng?:number;paid:string;estimate?:string}>();
   for (const fill of [...fillups].sort((a,b)=>b.date-a.date)) {
     const s = fill.station;
     if (fill.energyUnit === "kWh" || !s?.name || fill.date > now) continue;
@@ -16,8 +17,9 @@ export function carStations(fillups: readonly Fillup[], fuel: FuelType, known: R
     if (!id && !located) continue;
     const key = id || [s.name,s.lat,s.lng].join('|');
     const entry = stations.get(key) ?? {id, name:s.name, ...(located ? {lat:s.lat,lng:s.lng} : {}), paid:''};
-    if (!entry.paid && fill.fuelType === fuel && Number.isFinite(fill.pricePerLiter) &&
+    if (!entry.paid && (fill.fuelType ?? fuel) === fuel && Number.isFinite(fill.pricePerLiter) &&
         (fill.pricePerLiter > 0 || (fill.pricePerLiter === 0 && known.get(fill.id)))) {
+      entry.estimate = '40 ליטר · ' + shekel(40 * fill.pricePerLiter);
       entry.paid = 'שילמת ' + price(fill.pricePerLiter) + ' לליטר · ' + dayMonthShort(fill.date);
     }
     stations.set(key, entry);
@@ -26,13 +28,18 @@ export function carStations(fillups: readonly Fillup[], fuel: FuelType, known: R
 }
 
 /** Short, read-only receipts for the parked car screen. Keep unknown amounts distinct from zero. */
-export function carReceipts(fillups: readonly Fillup[], now: number) {
+export function carReceipts(fillups: readonly Fillup[], now: number, known: ReadonlyMap<string, boolean> = new Map()) {
   return fillups.filter(fill => Number.isFinite(fill.date) && fill.date <= now)
     .sort((a, b) => b.date - a.date).slice(0, 12).map(fill => {
       const parts = [fullDate(fill.date)];
       if (Number.isFinite(fill.liters) && fill.liters > 0) parts.push(num(fill.liters, 1) + (fill.energyUnit === 'kWh' ? ' קוט״ש' : ' ליטר'));
       if (!fill.totalCostUnknown && Number.isFinite(fill.totalCost)) parts.push(shekel(fill.totalCost));
-      return {title: fill.station?.name || (fill.energyUnit === 'kWh' ? 'טעינה' : 'תדלוק'), body: parts.join(' · ')};
+      const paid = unitPrice(fill, known);
+      const rows = [{ title: fullDate(fill.date), body: parts.slice(1).join(' · ') || 'הסכום לא תועד' }];
+      if (paid) rows.push({title: 'מחיר ששילמתי', body: paid});
+      if (Number.isFinite(fill.odometer)) rows.push({title: 'מד המרחק', body: int(fill.odometer) + ' ק״מ'});
+      return {id: fill.id, stationKey: fill.energyUnit !== 'kWh' ? fill.station?.stationId : undefined, rows,
+        title: fill.station?.name || (fill.energyUnit === 'kWh' ? 'טעינה' : 'תדלוק'), body: parts.join(' · ')};
     });
 }
 

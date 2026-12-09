@@ -52,3 +52,27 @@ it('keeps the parked receipt list ordered, skips future entries and preserves un
   expect(rows[0].body).toContain('0 ₪');
   expect(rows[1].body).not.toContain('₪');
 });
+
+import { carBriefs } from './carBriefs';
+import { calculateTco } from '../tco';
+
+it('shares the recorded price and a 40-litre estimate, without inventing unknown zero prices', () => {
+  const old = {...visit('old', 1, 7.52), fuelType: null, notes: 'private'};
+  expect(carStations([old], '95', new Map(), 2)[0].estimate).toContain('301 ₪');
+  expect(carStations([visit('missing', 1, 0)], '95', new Map(), 2)[0].estimate).toBeUndefined();
+  expect(JSON.stringify(carReceipts([old], 2))).not.toContain('private');
+});
+
+it('keeps future data, wrong fuel prices and unknown amounts out of the brief', () => {
+  const today = '2026-12-09', now = Date.parse(today);
+  const tco = calculateTco({today, ledger: [], docs: null, kmPerDay: null});
+  const fills = [visit('a', now - 5, 7.35), visit('other', now, 9.95, '98'), visit('future', now + 1, 8.33)];
+  const briefs = carBriefs(fills, new Map(), now, today, false, '95', tco);
+  expect(briefs.prices.value).toBe('7.35 ₪ לליטר');
+  expect(briefs.prices.rows).toHaveLength(1);
+  expect(briefs.spend.value).not.toContain('₪');
+  expect(briefs.consumption.value).not.toContain('NaN');
+  const charge = {...fills[0], energyUnit: 'kWh' as const, totalCost: 0, liters: 9};
+  expect(carBriefs([charge], new Map(), now, today, true, '95', tco).prices.value).toBe('0.00 ₪ לקוט״ש');
+  expect(carBriefs([{...charge,totalCostUnknown:true}], new Map(), now, today, true, '95', tco).prices.value).not.toContain('₪');
+});

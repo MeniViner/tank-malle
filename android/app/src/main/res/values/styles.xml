@@ -21,4 +21,10 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/tank_mark</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
+    <style name="CarAppTheme">
+        <item name="carColorPrimary">#855600</item>
+        <item name="carColorPrimaryDark">#FFCB48</item>
+        <item name="carColorSecondary">#226454</item>
+        <item name="carColorSecondaryDark">#9CE2CC</item>
+    </style>
 </resources>
