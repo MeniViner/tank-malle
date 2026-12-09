@@ -10,8 +10,11 @@ import androidx.car.app.HandshakeInfo;
 import androidx.car.app.OnDoneCallback;
 import androidx.car.app.model.*;
 import androidx.car.app.serialization.Bundleable;
+import androidx.car.app.testing.ScreenController;
 import androidx.car.app.testing.TestCarContext;
 import androidx.car.app.testing.TestScreenManager;
+import androidx.lifecycle.Lifecycle;
+import java.time.Duration;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -22,6 +25,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
@@ -99,6 +103,62 @@ public class CarHomeScreenTest {
         assertEquals("תחנת הבית",detail.getTitle().toString());
         assertTrue(detail.getPane().getRows().get(1).getTexts().get(0).toString().contains("7.25"));
         assertEquals("ניווט לתחנה",detail.getPane().getActions().get(0).getTitle().toString());
+    }
+
+    @Test public void homeOffersStationSearchDirectlyAndRequestsTheParkedKeyboard() throws Exception {
+        var home = (GridTemplate) Bundleable.create(screen(StationCarScreen.Page.HOME).onGetTemplate()).get();
+        var action = home.getActionStrip().getActions().get(0);
+        assertEquals("חיפוש תחנה", action.getTitle().toString());
+        assertNotNull(action.getIcon());
+        assertFalse(action.getOnClickDelegate().isParkedOnly());
+        click(action.getOnClickDelegate());
+        var search = (SearchTemplate) Bundleable.create(latest().onGetTemplate()).get();
+        assertTrue(search.isShowKeyboardByDefault());
+    }
+
+    @Test public void activeSearchKeepsTheQueryAndOnlyRefreshesForSearchData() throws Exception {
+        List<CarStations.Station> previous = ReflectionHelpers.getStaticField(StationCarScreen.class, "catalog");
+        ReflectionHelpers.setStaticField(StationCarScreen.class, "catalog", List.of());
+        var search = screen(StationCarScreen.Page.SEARCH);
+        var controller = new ScreenController(search);
+        var main = Shadows.shadowOf(Looper.getMainLooper());
+        var gps = Shadows.shadowOf(context.getSystemService(LocationManager.class));
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION);
+        gps.setProviderEnabled(LocationManager.GPS_PROVIDER, true);
+        try {
+            controller.moveToState(Lifecycle.State.RESUMED);
+            var first = (SearchTemplate) search.onGetTemplate();
+            first.getSearchCallbackDelegate().sendSearchTextChanged("הבית", new OnDoneCallback() {});
+            main.idle();
+            assertFalse(controller.getTemplatesReturned().isEmpty());
+            controller.reset();
+            Location point = new Location(LocationManager.GPS_PROVIDER);
+            point.setLatitude(32.1);
+            point.setLongitude(34.8);
+            point.setAccuracy(8);
+            point.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+            gps.simulateLocation(point);
+            CarDashboardPlugin.state(app).edit().putString("dashboard", data.put("name", "שם חדש").toString()).commit();
+            main.idleFor(Duration.ofSeconds(65));
+            assertTrue("Irrelevant updates interrupted the search", controller.getTemplatesReturned().isEmpty());
+
+            data.getJSONArray("stations").getJSONObject(0).put("name", "תחנת הבית החדשה");
+            CarDashboardPlugin.state(app).edit().putString("dashboard", data.toString()).commit();
+            main.idle();
+            var updates = controller.getTemplatesReturned();
+            assertEquals(1, updates.size());
+            var refreshed = (SearchTemplate) updates.get(0);
+            assertEquals("הבית", refreshed.getInitialSearchText());
+            assertEquals("תחנת הבית החדשה", ((Row)refreshed.getItemList().getItems().get(0)).getTitle().toString());
+
+            CarDashboardPlugin.state(app).edit().remove("scope").commit();
+            main.idle();
+            var afterLogout = controller.getTemplatesReturned();
+            assertTrue(((SearchTemplate)afterLogout.get(afterLogout.size() - 1)).getItemList().getItems().isEmpty());
+        } finally {
+            controller.moveToState(Lifecycle.State.DESTROYED);
+            ReflectionHelpers.setStaticField(StationCarScreen.class, "catalog", previous);
+        }
     }
 
     @Test public void searchUsesNamesAndAddressesWhenGpsIsOff() throws Exception {
