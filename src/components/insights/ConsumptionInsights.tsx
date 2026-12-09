@@ -16,7 +16,7 @@ export function ConsumptionInsights({ stats, summary, vehicle, units, range, his
   historyReady: boolean;
   onSelect: (endId: string, returnFocus?: () => HTMLElement | null) => void;
 }) {
-  const wide = useTabletLayout(741);
+  const wide = useTabletLayout(641);
   const rootRef = useRef<HTMLDivElement>(null);
   const points = useMemo(() => consumptionPoints(summary, stats, units), [summary, stats, units]);
   const selectPoint = (endId: string) => {

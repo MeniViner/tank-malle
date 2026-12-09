@@ -141,3 +141,34 @@ test.describe("wide browser without touch", () => {
     await shot('home-small');
   });
 });
+
+test.describe("low landscape tablet", () => {
+  test.use({ screen: { width: 800, height: 450 }, viewport: { width: 720, height: 390 } });
+
+  test("keeps the compact rail, briefs and navigation usable in 16:9", async ({ page }, info) => {
+    await homeFixture(page);
+    const rail = page.getByTestId("tab-bar");
+    const expectFits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(720);
+    for (const tab of ["home", "history", "stations", "stats", "vehicle"]) {
+      await rail.getByTestId("tab-" + tab).click();
+      await expect(rail.getByTestId("refuel-fab")).toBeInViewport({ ratio: 0.95 });
+      const loaded = { home: "tco-card", history: "journal-summary", stations: "station-directory", stats: "insights-panel-cons", vehicle: null }[tab];
+      if (loaded) await expect(page.getByTestId(loaded)).toBeVisible();
+      else await expect(page.locator(".tm-vehicle-overview")).toBeVisible();
+      await expectFits();
+      await page.evaluate(async () => { await document.fonts.ready; });
+      await page.screenshot({ path: info.outputPath("compact-" + tab + ".png"), animations: "disabled" });
+    }
+    await rail.getByTestId("tab-home").click();
+    const overview = page.getByTestId("tco-card");
+    const stations = page.getByTestId("tablet-stations");
+    await expect(overview).toBeInViewport({ ratio: 0.9 });
+    await expect(stations).toBeInViewport({ ratio: 0.9 });
+    await page.getByRole("button", { name: "כל התקצירים" }).click();
+    await page.getByRole("button", { name: "קבלה אחרונה" }).click();
+    await expect(page.getByRole("button", { name: "לפתיחת הקבלה" })).toBeInViewport();
+    await page.getByRole("button", { name: "לפתיחת הקבלה" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expectFits();
+  });
+});

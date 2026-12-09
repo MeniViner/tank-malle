@@ -242,24 +242,25 @@ public class CarHomeScreenTest {
         assertEquals("תחנה נוספת", ((PaneTemplate)latest().onGetTemplate()).getTitle().toString());
     }
 
-    @Test public void requestsLargeTilesOnlyOnHostsThatSupportThem() throws Exception {
+    @Test public void usesCompactTilesOnShortDisplaysAndOlderHosts() throws Exception {
         var legacy = (GridTemplate)screen(StationCarScreen.Page.HOME).onGetTemplate();
         assertEquals(GridTemplate.ITEM_SIZE_SMALL, legacy.getItemSize());
         context.updateHandshakeInfo(new HandshakeInfo("test.host", 8));
         var home = screen(StationCarScreen.Page.HOME);
         var configuration = new android.content.res.Configuration();
         configuration.screenWidthDp = 900;
-        configuration.screenHeightDp = 480;
+        configuration.screenHeightDp = 550;
         home.setWindow(configuration);
         var tabs = (TabTemplate)Bundleable.create(home.onGetTemplate()).get();
         assertEquals(4, tabs.getTabs().size());
         var large = (GridTemplate)tabs.getTabContents().getTemplate();
-        assertEquals(GridTemplate.ITEM_SIZE_LARGE, large.getItemSize());
+        assertEquals(GridTemplate.ITEM_SIZE_MEDIUM, large.getItemSize());
         assertTrue(large.getSingleList().getItems().size() >= 4);
         for (var item : large.getSingleList().getItems()) assertNotNull(((GridItem)item).getImage());
         tabs.getTabCallbackDelegate().sendTabSelected("INSIGHTS", new OnDoneCallback() {});
         Shadows.shadowOf(Looper.getMainLooper()).idle();
-        configuration.screenWidthDp = 390;
+        configuration.screenWidthDp = 712;
+        configuration.screenHeightDp = 380;
         home.setWindow(configuration);
         home.hostResumed();
         var compact = (TabTemplate)Bundleable.create(home.onGetTemplate()).get();
@@ -270,7 +271,7 @@ public class CarHomeScreenTest {
     }
 
     @androidx.annotation.OptIn(markerClass = androidx.car.app.annotations.ExperimentalCarApi.class)
-    @Test public void brandCardsAndNightPaletteAreNegotiatedOnlyWithWideProtocolNineHosts() throws Exception {
+    @Test public void brandCardsAndNightPaletteAreAvailableOnNarrowProtocolNineHosts() throws Exception {
         context.updateHandshakeInfo(new HandshakeInfo("test.host", 9));
         var home = screen(StationCarScreen.Page.HOME);
         var window = new android.content.res.Configuration();
@@ -283,7 +284,11 @@ public class CarHomeScreenTest {
         assertTrue(cards.getSections().get(0) instanceof CondensedSection);
         window.screenWidthDp = 400;
         home.setWindow(window);
-        assertTrue(((TabTemplate)home.onGetTemplate()).getTabContents().getTemplate() instanceof GridTemplate);
+        window.screenHeightDp = 320;
+        home.setWindow(window);
+        var narrow = (TabTemplate) Bundleable.create(home.onGetTemplate()).get();
+        assertTrue(narrow.getTabContents().getTemplate() instanceof SectionedItemTemplate);
+        assertEquals("HOME", narrow.getActiveTabContentId());
     }
 
     @Test public void modernHostOpensStationToolsBriefAndScopedReceipt() throws Exception {

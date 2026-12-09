@@ -47,7 +47,7 @@ function HistorySession() {
   const { showToast } = useToast(), navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(""), [limit, setLimit] = useState(50);
-  const split = useTabletLayout(741);
+  const split = useTabletLayout(641);
   const [preview, setPreview] = useState<string | null>(null);
   const [selection, setSelection] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<JournalEntrySelection | null>(null);

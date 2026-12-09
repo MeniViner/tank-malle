@@ -5,9 +5,10 @@ import { useSyncExternalStore } from "react";
 function tabletWindow() {
   const { innerWidth: width, innerHeight: height, screen } = window;
   if (Math.min(width, height) >= 440 && Math.max(width, height) >= 600) return true;
-  // System bars on an 800 × 480 receiver may leave only 408px usable.
-  return width >= 600 && height >= 380 && width >= screen.width * .95
-    && height >= screen.height * .80 && Math.min(screen.width, screen.height) >= 440;
+  // A short landscape window can still fit the rail and two working panes.
+  // Keep rotation on phones whose physical short edge is below 440 CSS px.
+  return width >= 600 && height >= 320 && width > height &&
+    Math.min(screen.width, screen.height) >= 440;
 }
 
 function subscribe(changed: () => void) {

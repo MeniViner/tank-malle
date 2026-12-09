@@ -229,7 +229,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
                     .setSelectedBackgroundColor(CarColor.createCustom(0xFFFFD362, 0xFF644907))
                     .setTextColor(CarColor.createCustom(0xFF211D14, 0xFFFFF6DC)).build());
         }
-        static Template cards(List<Tile> items) {
+        static Template cards(List<Tile> items, boolean tallWindow) {
             var section = new CondensedSection.Builder();
             for (int i = 0; i < items.size(); i++) {
                 Tile tile = items.get(i);
@@ -237,7 +237,8 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
                         : CarColor.createCustom(0xFFFAF7F0, 0xFF292A2D);
                 var surface = new Background.Builder().setColor(fill).build();
                 var style = new CondensedItemStyle.Builder().setShape(Shape.CORNER_MEDIUM).setBackground(surface).build();
-                section.addItem(new CondensedItem.Builder().setLeadingImage(tile.icon(), CondensedItem.IMAGE_TYPE_MEDIUM)
+                section.addItem(new CondensedItem.Builder().setLeadingImage(tile.icon(), tallWindow
+                                ? CondensedItem.IMAGE_TYPE_MEDIUM : CondensedItem.IMAGE_TYPE_SMALL)
                         .setTitle(tile.title()).setText(tile.text()).setStyle(style).setOnClickListener(tile.click()).build());
             }
             return new SectionedItemTemplate.Builder().addSection(section.build()).build();
@@ -256,10 +257,10 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         Section(String label, int icon) { this.label = label; this.icon = icon; }
     }
     private Section active = Section.HOME;
-    private boolean roomy;
+    private boolean tallWindow;
 
     void setWindow(android.content.res.Configuration configuration) {
-        roomy = configuration.screenWidthDp >= 720 && configuration.screenHeightDp >= 360;
+        tallWindow = configuration.screenWidthDp >= 720 && configuration.screenHeightDp >= 540;
     }
     void hostResumed() {
         // Android Auto owns keyboard focus. A repeated launch must not clear the query.
@@ -299,13 +300,13 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         ItemList.Builder rows = new ItemList.Builder();
         int max = limit(ConstraintManager.CONTENT_LIMIT_TYPE_GRID);
         int count = Math.min(max, items.size());
-        if (page == Page.HOME && getCarContext().getCarAppApiLevel() >= 9 && roomy && count > 0)
-            return Brand.cards(items.subList(0, count));
+        if (page == Page.HOME && getCarContext().getCarAppApiLevel() >= 9 && count > 0)
+            return Brand.cards(items.subList(0, count), tallWindow);
         for (int i = 0; i < count; i++) rows.addItem(items.get(i).standard());
         GridTemplate.Builder result = new GridTemplate.Builder().setSingleList(rows.build());
         if (page != Page.HOME) result.setTitle(title).setHeaderAction(Action.BACK);
         if (getCarContext().getCarAppApiLevel() >= 8) {
-            result.setItemSize(roomy ? GridTemplate.ITEM_SIZE_LARGE : GridTemplate.ITEM_SIZE_SMALL);
+            result.setItemSize(tallWindow ? GridTemplate.ITEM_SIZE_MEDIUM : GridTemplate.ITEM_SIZE_SMALL);
         }
         return result.build();
     }
