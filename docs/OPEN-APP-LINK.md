@@ -23,13 +23,17 @@
 1. App Link מאומת: `https://tank-malle.web.app/app` עם `autoVerify="true"`.
 2. Scheme גיבוי: `tankmalle://app`.
 
-כדי ש-Android יאמת את הדומיין, `public/.well-known/assetlinks.json` כולל את החבילה ואת טביעת ה-SHA-256 של תעודת החתימה שממנה נבנה ה-APK הישיר:
+כדי ש-Android יאמת את הדומיין, `public/.well-known/assetlinks.json` כולל את החבילה ואת שתי טביעות ה-SHA-256 הרלוונטיות:
 
 ```
+# מפתח ההעלאה (החתימה על קובץ ה-AAB ועל APK להתקנה ישירה)
 DD:54:DF:95:B1:4F:9B:4B:A0:05:90:65:76:DD:51:12:6B:0C:01:3F:85:D9:83:A1:D7:29:72:0C:C4:BC:93:57
+
+# תעודת חתימת ההפצה של Google Play (Play App Signing)
+0C:C8:67:18:F7:A1:1A:FE:26:51:6C:EC:4D:EB:39:3C:13:9F:50:88:45:19:F7:AF:E9:4D:B8:D9:3C:11:73:5A
 ```
 
-**חשוב:** אם האפליקציה מופצת ב-Google Play עם Play App Signing, אנדרואיד בודק את תעודת **חתימת ההפצה של Google**, לא את מפתח ההעלאה. במקרה כזה יש להוסיף למערך `sha256_cert_fingerprints` גם את טביעת התעודה מ-Play Console (App integrity → App signing key certificate). אפשר להשאיר את שתי הטביעות יחד.
+הטביעה של Play אומתה מול `generatedApks` של גרסה 31 דרך Android Publisher API. היא שייכת לתעודת החתימה של Google, ולא למפתח ההעלאה. **שתי הטביעות נדרשות**: זו של Play עבור מתקינים דרך החנות, וזו של מפתח ההעלאה עבור APK שמופץ ישירות. אם בעתיד מסובבים את מפתח חתימת ההפצה ב-Play, יש לעדכן את `assetlinks.json` לפני פרסום הגרסה.
 
 בדיקה אחרי התקנת גרסה חדשה:
 
