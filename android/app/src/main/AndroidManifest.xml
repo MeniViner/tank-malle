@@ -25,6 +25,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Opened by https://tank-malle.web.app/app from the launcher page.
+                 The website serves /.well-known/assetlinks.json for this host. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="tank-malle.web.app"
+                    android:pathPrefix="/app" />
+            </intent-filter>
+
+            <!-- Fallback for Chrome intent:// and for devices where App Links
+                 verification is still pending. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tankmalle" android:host="app" />
+            </intent-filter>
+
         </activity>
 
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
