@@ -49,6 +49,10 @@ export default defineConfig(({ mode, command }) => {
       workbox: {
         maximumFileSizeToCacheInBytes: 5_000_000,
         globPatterns: ["**/*.{js,mjs,css,html,svg,png,woff2,ttf}"],
+        // /app is a standalone launcher page served by Hosting, and the
+        // well-known files are checked by Android/iOS — never answer them with
+        // the cached SPA shell.
+        navigateFallbackDenylist: [/^\/app(?:\.html)?$/, /^\/\.well-known\//],
         // Phone notifications (Web Push): show the message and open its page on tap.
         importScripts: ["push-handler.js"],
       },

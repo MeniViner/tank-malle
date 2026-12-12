@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.meniviner.tankmalle",
+      "sha256_cert_fingerprints": [
+        "DD:54:DF:95:B1:4F:9B:4B:A0:05:90:65:76:DD:51:12:6B:0C:01:3F:85:D9:83:A1:D7:29:72:0C:C4:BC:93:57"
+      ]
+    }
+  }
+]
