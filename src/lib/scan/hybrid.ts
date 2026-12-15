@@ -1,6 +1,7 @@
 import type { DisplayReading } from './engine';
 import type { Gray } from './engine/image';
 import type { Review, Rejection, Transcript } from './cloudReading';
+import {shekel} from '../format';
 import {needsReview} from './confirmation';
 
 export type CloudFailure=Rejection|'disabled'|'account'|'policy'|'consent'|'offline'|'noRegion'|'lowInformation'|
@@ -41,7 +42,9 @@ export function hybrid(candidate:Transcript,last:number,local?:DisplayReading|nu
   }
   return candidate.review??(needsReview(v,last)?last>0?'history':'first':undefined);
 }
-export const display=(v:DisplayReading)=>'odometer' in v?v.odometer+' ק״מ':v.total+' ₪ · '+v.liters+' ליטר';
+// A rounded display amount cannot identify the exact reading the driver rejected.
+export const reviewKey=(v:DisplayReading)=>'odometer' in v?'odo:'+v.odometer:'pump:'+v.total+'|'+v.liters;
+export const display=(v:DisplayReading)=>'odometer' in v?v.odometer+' ק״מ':shekel(Number(v.total))+' · '+v.liters+' ליטר';
 
 // Only a generation consumes the budget. A preflight miss gets a cooldown.
 // Preserve an intermittent local observation long enough for temporal recovery.

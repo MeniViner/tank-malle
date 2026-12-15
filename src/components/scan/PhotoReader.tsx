@@ -1,4 +1,4 @@
-import { display, hybrid, recoveryPolicy } from '../../lib/scan/hybrid';
+import { display, hybrid, recoveryPolicy, reviewKey } from '../../lib/scan/hybrid';
 import type { Review } from '../../lib/scan/cloudReading';
 import { cloudPilot, ownerCloudBuild } from '../../lib/scan/cloudPilot';
 import { measure } from '../../lib/scan/diagnostics';
@@ -99,15 +99,17 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
     }
     if(camera.current?.cloudReading===null)setCloudMiss(true);
   }
-  function requestReview(value:string,deliver:()=>void,alternative?:DisplayReading){
+  function requestReview(reading:DisplayReading,deliver:()=>void,alternative?:DisplayReading){
     const start=performance.now(),token=generation.current;
-    if(blocked.current.value===value && start<blocked.current.until)return;
+    const key=reviewKey(reading);
+    const value='odometer' in reading?reading.odometer:display(reading);
+    if(blocked.current.value===key && start<blocked.current.until)return;
     measure('offer');
     const timer=setTimeout(()=>dismiss('expired'),10000);
     const current=()=>token===generation.current && offerTimer.current===timer;
     function dismiss(response:'expired'|'rejected'){
       if(!current())return;
-      blocked.current={value,until:performance.now()+15000};
+      blocked.current={value:key,until:performance.now()+15000};
       measure(response);
       if(response==='expired')onDiagnostic?.('expired');
       still.current?.(response);
@@ -246,7 +248,7 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
     if(result.status==='read'){
       const why=reviewReason(result.values,context?.lastOdometer??0,result.review);
       trace.current.reason=decision.action==='suggest'&&why==='none'?'temporal':why;
-      if(blocked.current.value===('odometer' in result.values?result.values.odometer:display(result.values)) && performance.now()<blocked.current.until){
+      if(blocked.current.value===reviewKey(result.values) && performance.now()<blocked.current.until){
         evidence.current=undefined;return false;
       }
     }
@@ -269,7 +271,7 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
       };
       if(decision.action==='deliver'){deliver();return true;}
       if(decision.action==='suggest'){
-        requestReview('odometer' in result.values?result.values.odometer:display(result.values),()=>deliver(true));
+        requestReview(result.values,()=>deliver(true));
       }
     }
     if(decision.action==='expired'||decision.action==='duplicate')return false;
@@ -294,7 +296,7 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
         session.retryCloudAfter = Date.now() + 15_000;
       }
       if (reading) {
-        if(blocked.current.value===('odometer' in reading?reading.odometer:display(reading)) && performance.now()<blocked.current.until){
+        if(blocked.current.value===reviewKey(reading) && performance.now()<blocked.current.until){
           setCloudMiss(true);return false;
         }
         session.cloudReading=reading;
@@ -312,7 +314,7 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
           measure('delivered');onRead(reading,true);
         };
         if(trace.current.reason!=='none'){
-          requestReview('odometer' in reading?reading.odometer:display(reading),()=>deliverCloud(true),
+          requestReview(reading,()=>deliverCloud(true),
             trace.current.reason==='disagreement'?result.sample?.guess??result.localCandidate:undefined);
           return false;
         }
@@ -371,7 +373,7 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
 
       const values=result.status==='read'?result.values:cloudReading;
       if(values){
-        if(blocked.current.value===('odometer' in values?values.odometer:display(values)) && performance.now()<blocked.current.until){
+        if(blocked.current.value===reviewKey(values) && performance.now()<blocked.current.until){
           complete('rejected');setMessage('ההצעה נדחתה. אפשר לבחור תמונה אחרת');return;
         }
         const deliver=(confirmed=false)=>{
@@ -384,7 +386,7 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
         };
         if(result.status==='read')trace.current.reason=reviewReason(values,context?.lastOdometer??0,result.review);
         if(trace.current.reason!=='none'){
-          requestReview('odometer' in values?values.odometer:display(values),()=>deliver(true),
+          requestReview(values,()=>deliver(true),
             trace.current.reason==='disagreement'?result.sample?.guess??result.localCandidate:undefined);
           if(!offerTimer.current)complete('rejected');
           return;
@@ -428,7 +430,9 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
      cameraOpen ? <LiveCamera onFailure={captureFailure} waiting={!!offer} hint={hint} onDiagnostic={onDiagnostic} onReset={invalidateFrames} onFrame={frame} onClose={closeCamera}/> : null}
     {offer && <div className="scan-message" role="group" aria-label={kind==='pump'?'הצעת משאבה':'הצעת קילומטראז׳'}>
       <p role="status">{kind==='pump'?'בדקו את הסכום והליטרים מול המשאבה':'הצעה בלבד · בדקו מול מד המרחק'}</p>
-      {offer.alternative&&<p>הזיהוי המקומי שונה · <bdi>{offer.alternative}</bdi></p>}
+      {offer.alternative && (offer.alternative===offer.value
+        ? <p>יש הבדל באגורות בין הזיהויים. בדקו את הסכום המדויק בטופס לפני השמירה.</p>
+        : <p>הזיהוי המקומי שונה · <bdi>{offer.alternative}</bdi></p>)}
       <Button size="sm" onClick={offer.confirm}>אישור <bdi>{offer.value}</bdi>{kind==='odometer'?' ק״מ':''}</Button>
       <Button size="sm" variant="ghost" onClick={offer.reject}>דחייה</Button>
       <Button size="sm" variant="ghost" onClick={()=>{offer.reject();blocked.current.until=0;setMessage("");}}>סריקה מחדש</Button>

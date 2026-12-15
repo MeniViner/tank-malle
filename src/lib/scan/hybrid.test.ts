@@ -1,6 +1,6 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {decode,transcribe} from './cloudReading';
-import {classify,gate,hybrid} from './hybrid';
+import {classify,gate,hybrid,display,reviewKey} from './hybrid';
 import {recognizeDisplay} from './engine';
 import {blank,drawDigits,rect} from './fixtures';
 import {bands,pumpRows} from './engine/bands';
@@ -104,4 +104,12 @@ it('reserves generation for abstentions and suppresses duplicate requests',async
   for(const [patch,reason] of [[{read:true},'local'],[{pendingLocal:true},'waitLocal'],[{spent:true},'spent'],
     [{usable:false},'noRegion'],[{cooldown:true},'cooldown'],[{online:false},'offline'],[{enabled:false},'disabled']] as const)
     expect(recoveryPolicy({...base,...patch})).toBe(reason);
+});
+
+it('rounds only the visible pump offer and keeps rejections distinct to the agora',()=>{
+  const a={total:'150.51',liters:'19.765'},b={...a,total:'150.52'};
+  expect(display(a)).toBe('151\u202f₪ · 19.765 ליטר');
+  expect(display(b)).toBe(display(a));
+  expect(reviewKey(a)).not.toBe(reviewKey(b));
+  expect(a.total).toBe('150.51');
 });
