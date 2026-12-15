@@ -1,0 +1,517 @@
+[
+  {
+    "name": "clean174200",
+    "kind": "odometer",
+    "key": "174200",
+    "sha": "339e14f0211dc37ce0356739ece1dcbdc42fca6b199b4e875d6b456a42d7d1cb",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "clean174380",
+    "kind": "odometer",
+    "key": "174380",
+    "sha": "5053b45896e9161c8940b3a4ffe684823cbc1489c9475b5da289ff65271fd3e0",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "clean174820",
+    "kind": "odometer",
+    "key": "174820",
+    "sha": "c0ca2c52795627e610eadc58bcc91ed336b6bdce9cc74f3168e8cd37b558f417",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "clean174280",
+    "kind": "odometer",
+    "key": "174280",
+    "sha": "b984b013daa687e8b3ba728b943d995ea807baf81f2f8c9d9148c3503b74af49",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "reflection0-135",
+    "kind": "odometer",
+    "key": "174200",
+    "sha": "83bb0a6b8c0238b8309416f22b855616a5d126f959f6b1c9b771c4b78af5b3da",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "reflection0-15",
+    "kind": "odometer",
+    "key": "174200",
+    "sha": "97f0c1bf0bc6f1b00c2bb431731d494a323e81221605a796138424aaa63fcca1",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "reflection3-135",
+    "kind": "odometer",
+    "key": "174230",
+    "sha": "58197a775dea42e794d09c90002d04bf4161dbb775ea7f8ba5ed68dc60b632b4",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "reflection3-15",
+    "kind": "odometer",
+    "key": "174230",
+    "sha": "b2ae4b0ec74fa922bbe2f675045568e41813d25f355a5e827c2e769c8d38b382",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "reflection2-135",
+    "kind": "odometer",
+    "key": "174220",
+    "sha": "84d7c2c9d8c7b8ecbd45fcb7b29d86240fcf8e2899bd599dc28d4cd4659e00eb",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "reflection2-15",
+    "kind": "odometer",
+    "key": "174220",
+    "sha": "c93bf39eb8a457ed738caf70911a32df351f3bc3c0a6d796aa6827a37078462b",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "trip",
+    "kind": "odometer",
+    "key": null,
+    "sha": "3df1847827e9fa75522737547d54573e87f0d750e0e26d4ec2aee66e8e8881a3",
+    "allowed": "abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "lost-leading",
+    "kind": "odometer",
+    "key": "174200",
+    "sha": "c1336ef23349c21c86e772b7f50f774fe3aaad7e3171423f1a1b1ad5ec2256de",
+    "allowed": "review or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "lost-dot",
+    "kind": "odometer",
+    "key": null,
+    "sha": "eb48e521cbc7fe05aa1fb1b6212f65a1426f8a96013a8fc1e5980d2b98034f9c",
+    "allowed": "abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "rival",
+    "kind": "odometer",
+    "key": "174282",
+    "sha": "91039eba2c7b3c97e6bb12ac55dc2a68384decd33068e4845f6c7c590166536b",
+    "allowed": "review or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "small0.08",
+    "kind": "odometer",
+    "key": "174200",
+    "reply": {
+      "odometer": "174200"
+    },
+    "sha": "ce20a0313af4d3e6b6a43a45b110236393a1136e4e674bf54bc7fbb6df31fa3d",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "small0.1",
+    "kind": "odometer",
+    "key": "174200",
+    "reply": {
+      "odometer": "174200"
+    },
+    "sha": "f329a21d912ef84f745ddf1f561008c398fc361724d6397d55cad1f90f98a01d",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "small0.12",
+    "kind": "odometer",
+    "key": "174200",
+    "reply": {
+      "odometer": "174200"
+    },
+    "sha": "5345c9132eb250bddba281cacd2d698ac796a3a02e82b1f5b0243498806983a5",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "small0.15",
+    "kind": "odometer",
+    "key": "174200",
+    "reply": {
+      "odometer": "174200"
+    },
+    "sha": "fd5b4ae51574790466f87674e1b60f2a3f4915ea88646450ad6e5054aced217a",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "small0.25",
+    "kind": "odometer",
+    "key": "174200",
+    "reply": {
+      "odometer": "174200"
+    },
+    "sha": "ea6581f296ef38c9df1b0da4b11712d7245121dc93820432b7484c34df479d8d",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "tiny174200",
+    "kind": "odometer",
+    "key": "174200",
+    "sha": "cff5bef139a9c2f33dc5568b3615faae4c541e4ec2699ac0e847c565c637f90e",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "tiny174820",
+    "kind": "odometer",
+    "key": "174820",
+    "sha": "1e3c14368b6e38bb41ceced3aef72c7b88d3b0b8c4aa374fd4e238fcc45013bd",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "tiny174299",
+    "kind": "odometer",
+    "key": "174299",
+    "sha": "8bb1ad481cbc3b040c500bf963a5a519afe6684173f36282e21d4fd3ec6c534c",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "tiny174555",
+    "kind": "odometer",
+    "key": "174555",
+    "sha": "111a5ca067517f9f165cc6b4ce7a88a993be7acbf928aa593298df00cd333a25",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "tiny174329",
+    "kind": "odometer",
+    "key": "174329",
+    "sha": "422133b6679345d41f781a28169fd3a4295223a92e5ec57d76ffee41e5169d9d",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "tiny174671",
+    "kind": "odometer",
+    "key": "174671",
+    "sha": "f4b485fee4192b58e25de1db1dbe9533cff01d41571ec2b1375ba60878d412ba",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "tiny174278",
+    "kind": "odometer",
+    "key": "174278",
+    "sha": "5fdeb38f0894ba76e6b1e9ced3630c68aebc9df9d9ca812a6526b05123513f66",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "tiny174789",
+    "kind": "odometer",
+    "key": "174789",
+    "sha": "5c0a8b4f5bffcb819fae640a88b6fe1098697924e802611dbc072a5d17ba1b6a",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "black",
+    "kind": "odometer",
+    "key": null,
+    "sha": "b25808d9d6d6af751a3bd9905a1f79c1136ff048c0d6adf5c1907895e058daa1",
+    "allowed": "abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "pump",
+    "kind": "pump",
+    "key": "287.60|40.000",
+    "sha": "b2d27e1dc808a19ff96e0f376283d725e6591f1e4b77e914a1d23662c73bfad4",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "printed",
+    "kind": "pump",
+    "key": "287.60|40.000",
+    "reply": {
+      "total": "287.60",
+      "liters": "40.000",
+      "price": null
+    },
+    "sha": "0508cd945b2d42bfa23f529dcc3f2599bd24be80a1b2e8a3638104e46f2ecabe",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "disputed",
+    "kind": "pump",
+    "key": "150.00|19.765",
+    "reply": {
+      "total": "150.00",
+      "liters": "19.765",
+      "price": null
+    },
+    "sha": "d0c83e113b37542fae26c52745fc1b781685c69d4c17944dacea827cd50b88e8",
+    "allowed": "review or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "tilt",
+    "kind": "pump",
+    "key": "287.60|40.000",
+    "reply": {
+      "total": "287.60",
+      "liters": "40.000",
+      "price": null
+    },
+    "sha": "e1b775012e3b7aa0f794652d65375af42438826189357235573fb89b26ac57f1",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "skew",
+    "kind": "pump",
+    "key": "150.00|19.765",
+    "reply": {
+      "total": "150.00",
+      "liters": "19.765",
+      "price": null
+    },
+    "sha": "95061a3ae24b11062bfe870c0cc70b32a03a3f080bc8c6000bb5ce93a23a2c1e",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "controls",
+    "kind": "pump",
+    "key": null,
+    "reply": null,
+    "sha": "e23c40fbd4beb5fe981cfdd485c48142f918952d06c3ec7daee9920f1e2f313b",
+    "allowed": "abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "partial",
+    "kind": "pump",
+    "key": null,
+    "reply": null,
+    "sha": "cbfe81a627015c0bda03f15504dc83307d5af28189971cd8e7859fbfe706bf44",
+    "allowed": "abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "small-sale",
+    "kind": "pump",
+    "key": "15.00|2.000",
+    "sha": "3768f6b0bb64455799932a95e5ba01faf1a474573916b77ae5e98eaed398db01",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "large-sale",
+    "kind": "pump",
+    "key": "375.00|50.000",
+    "sha": "043c59395e6f9441f986e56440522be767834dce23b4ead1cef9476ce6e1b325",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "discount",
+    "kind": "pump",
+    "key": "260.00|40.000",
+    "sha": "0c915c49e9daaef41c3f93a74be817a5305066fa943d2680c36ccb7f0b5a2d8f",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "decimal",
+    "kind": "pump",
+    "key": "150.00|19.765",
+    "sha": "e3e6620260aceb6a9ecfbf85f0780a77992b545fa286ce858b661baa2d339a15",
+    "allowed": "review or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "false-price",
+    "kind": "pump",
+    "key": "287.60|40.000",
+    "sha": "89afdf8d20f57138e48c848d4b0feb31423faeb185fca3f25dc3a8085b470d1e",
+    "allowed": "review or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "cut",
+    "kind": "pump",
+    "key": null,
+    "sha": "e2a9d57b1519e3ee4c9fa622269e3087f1f48f3ede9df802f3495e8db8daf572",
+    "allowed": "abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "glare65",
+    "kind": "odometer",
+    "key": "174200",
+    "sha": "3f06c5b52a07481312ef2d4807ef52d9b82ebc1ed12bfa40c20d1d5482db47ff",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "glare105",
+    "kind": "odometer",
+    "key": "174200",
+    "sha": "33d5364910e2ce8e2fc41b0688aaaee85541d150c9853ebaeb0aad428cc239c0",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "glare170",
+    "kind": "odometer",
+    "key": "174200",
+    "sha": "4792d2306f24bcb5fa4ee0f01c125a697ab41542667d9dc1db9470567aa17c76",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "glare205",
+    "kind": "odometer",
+    "key": "174200",
+    "sha": "83dba3a86e0ce58012b9884aac0a041e196801f6424744cb0eafa23d2b664330",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "linux-printed",
+    "kind": "pump",
+    "key": "287.60|40.000",
+    "reply": {
+      "total": "287.60",
+      "liters": "40.000",
+      "price": null
+    },
+    "sha": "fb670a84cf9322f539b51cc019c7926a36f230a2fc4d67528d0798c6ea39c4f1",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "linux-disputed",
+    "kind": "pump",
+    "key": "150.00|19.765",
+    "reply": {
+      "total": "150.00",
+      "liters": "19.765",
+      "price": null
+    },
+    "sha": "fc7da474af9e872d6d224f817af50ce096654a51c1c62229f437de24865b96e5",
+    "allowed": "review or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "linux-tilt",
+    "kind": "pump",
+    "key": "287.60|40.000",
+    "reply": {
+      "total": "287.60",
+      "liters": "40.000",
+      "price": null
+    },
+    "sha": "f974f8053ca66aff0810a08d2616fc7ffd0194fb9a80ac603d5da222dbf8c075",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "linux-skew",
+    "kind": "pump",
+    "key": "150.00|19.765",
+    "reply": {
+      "total": "150.00",
+      "liters": "19.765",
+      "price": null
+    },
+    "sha": "4c674f997df3e648a6413a2743a16082814b4beba6230c7d624d65f37cf5b2aa",
+    "allowed": "exact or abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "linux-controls",
+    "kind": "pump",
+    "key": null,
+    "reply": null,
+    "sha": "0b32a5201e3721373292174d5359363a21d983ab3c861a41f99ad7851ba7f7e6",
+    "allowed": "abstain",
+    "ambiguity": false
+  },
+  {
+    "name": "linux-partial",
+    "kind": "pump",
+    "key": null,
+    "reply": null,
+    "sha": "9d7a158cace4a41b35ff12cdc17bb5eecee26dcf3bfa1fdbe8a1b708ccb21bc6",
+    "allowed": "abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "neutral-ink",
+    "key": "174200",
+    "kind": "odometer",
+    "sha": "b984b013daa687e8b3ba728b943d995ea807baf81f2f8c9d9148c3503b74af49",
+    "allowed": "review or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "second-view",
+    "key": "174200",
+    "kind": "odometer",
+    "sha": "80f048e670048835d8494ae72887fa03dff73afad32b6f473c505296d7117430",
+    "allowed": "review or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "trip-label",
+    "key": null,
+    "kind": "odometer",
+    "sha": "848686260b9be51843404943f64bbbe540c15d04410eff1d7bc10484d3ced5f2",
+    "allowed": "review or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "odo-label",
+    "key": "174211",
+    "kind": "odometer",
+    "sha": "c8573f7c66191ad7205a13ed66f86d2b6c6154d8d9ec9ff25f4f40e64a643400",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "same-digits",
+    "key": "174210",
+    "kind": "odometer",
+    "sha": "eb48e521cbc7fe05aa1fb1b6212f65a1426f8a96013a8fc1e5980d2b98034f9c",
+    "allowed": "exact or abstain",
+    "ambiguity": true
+  },
+  {
+    "name": "wide-decimal",
+    "key": "150.00|19.765",
+    "kind": "pump",
+    "sha": "82842b4654a6c010dd227407a9afce65354afd2ba467b01854c8ea92f53c72c6",
+    "allowed": "review or abstain",
+    "ambiguity": true
+  }
+]

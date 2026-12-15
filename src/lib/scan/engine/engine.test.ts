@@ -49,8 +49,8 @@ describe('scan engine on synthetic displays', () => {
   });
   it('refuses a blank picture, a wrong-sized buffer and a pump with no coherent sale', () => {
     const blank = { width: 300, height: 200, data: new Uint8ClampedArray(300 * 200 * 4).fill(120) };
-    expect(recognizeDisplay(blank, 'odometer')).toEqual({ status: 'unreadable' });
-    expect(recognizeDisplay({ width: 300, height: 200, data: new Uint8ClampedArray(10) }, 'pump')).toEqual({ status: 'unreadable' });
+    expect(recognizeDisplay(blank, 'odometer')).toEqual({ status: 'unreadable', candidates: 0 });
+    expect(recognizeDisplay({ width: 300, height: 200, data: new Uint8ClampedArray(10) }, 'pump')).toEqual({ status: 'unreadable', failure: 'invalid' });
     const r = recognizeDisplay(lineFixture('170549'), 'pump');
     expect(r.status).toBe('unreadable');
     expect(ACCEPT.pump).toBeGreaterThan(0);
@@ -72,3 +72,18 @@ describe('scan engine on synthetic displays', () => {
     expect(acceptOdometer(ACCEPT.odometerFirst)).toBe(true);
   });
 });
+
+it('preserves real leading sevens in both polarities across scales',()=>{
+  let automatic=0,review=0;
+  for(const odometer of ['72451','743216','782459','70000','703158','712345']){
+    for(const scale of [.6,1,1.5])for(const light of [false,true]){
+      const result=recognizeDisplay(lineFixture(odometer,{scale,light}),'odometer');
+      if(result.status!=='read')continue;
+      expect(result.values).toEqual({odometer});
+      if(result.review)review++;
+      else automatic++;
+    }
+  }
+  expect(automatic).toBeGreaterThanOrEqual(26);
+  expect(automatic+review).toBeGreaterThanOrEqual(34);
+},10000);

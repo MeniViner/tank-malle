@@ -1,3 +1,4 @@
+import { compatibleAccept } from '../../lib/scan/engine/accept';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ScanInvestigation } from './ScanInvestigation';
@@ -5,8 +6,8 @@ import { collection, doc, getDoc, getDocs, limit, orderBy, query, where } from '
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db } from '../../lib/firebase';
 import { dayMonthShort, int, num, percentPlain } from '../../lib/format';
-import { ACCEPT, ENGINE_VERSION, tunedAccept } from '../../lib/scan/engine';
-import { byDay, groupBy, median, readRate, rightRate, tally, toSampleRow, triesToRead, wrongRate, type ScanSampleRow, type ScanTally } from '../../lib/scan/sampleStats';
+import { ACCEPT, ENGINE_VERSION } from '../../lib/scan/engine';
+import { terminalCounts, operational, byDay, groupBy, median, readRate, rightRate, tally, toSampleRow, triesToRead, wrongRate, type ScanSampleRow, type ScanTally } from '../../lib/scan/sampleStats';
 import { Num } from '../Num';
 import { NumericText } from '../Fmt';
 import { InfoTip } from '../InfoTip';
@@ -17,7 +18,7 @@ const LIMIT = 3000;
 const rate = (value: number | null, digits = 0) => value == null ? '—' : percentPlain(value * 100, digits);
 const KIND = { pump: 'משאבה', odometer: 'קילומטראז׳' } as const, SOURCE = { camera: 'מצלמה', file: 'תמונה מהמכשיר' } as const;
 const PLATFORM: Record<string, string> = { android: 'אנדרואיד', ios: 'אייפון', other: 'אחר' };
-const SERIES = [['right', 'נקרא נכון', 'var(--accent)'], ['wrong', 'נקרא ותוקן', 'var(--danger)'], ['unreadable', 'לא נקרא', 'var(--ink-3)'], ['unknown', 'נקרא, לא נשמר', 'var(--surface-2)']] as const;
+const SERIES = [['right', 'תואם לשמירה', 'var(--accent)'], ['wrong', 'שונה בשמירה', 'var(--danger)'], ['unreadable', 'ללא מסירה אוטומטית', 'var(--ink-3)'], ['unknown', 'נקרא, לא נשמר', 'var(--surface-2)']] as const;
 
 type Tuning = { engine: number; accept: Record<string, number>; updatedAt: number | null; labeled: Record<string, number> } | null;
 type Picture = { w: number; h: number; jpeg: string; role?: string; text?: string };
@@ -65,12 +66,12 @@ export function ScanAccuracy({ gemini = false }: { gemini?: boolean }) {
   const stats = useMemo(() => {
     if (!rows || gemini) return null;
     const all = tally(rows), tries = triesToRead(rows), cameraReads = rows.filter(r => r.source === 'camera' && r.outcome === 'read');
-    return { all, tries, bars: byDay(rows, Number(days), now), users: new Set(rows.map(r => r.uid)).size,
+    return { all, tries, metrics:operational(rows), terminals:terminalCounts(rows), bars: byDay(rows, Number(days), now), users: new Set(rows.map(r => r.uid)).size,
       seconds: median(cameraReads.map(r => r.seconds)), fileMs: median(rows.filter(r => r.source === 'file' && r.ms > 0).map(r => r.ms)),
-      byReader: groupBy(rows, r => `${KIND[r.kind]} · ${r.fallback === 'read' ? 'הצעה מ־Gemini' : r.fallback === 'miss' ? 'ניסיון Gemini ללא הצעה' : 'זיהוי מקומי בלבד'}`),
+      byReader: groupBy(rows, r => `${KIND[r.kind]} · ${r.evidence?.delivery==='cloud'||r.fallback === 'read' ? 'הצעה מ־Gemini' : r.fallback === 'miss' ? 'ניסיון Gemini ללא הצעה' : 'זיהוי מקומי בלבד'}`),
       byKind: groupBy(rows, r => r.kind), bySource: groupBy(rows, r => r.source), byPlatform: groupBy(rows, r => r.platform),
       byVersion: groupBy(rows, r => `${r.appVersion} · מנוע ${r.engine}`), byAttempt: groupBy(rows, r => r.attempt >= 3 ? '3' : String(r.attempt) as '1' | '2' | '3').sort((a, b) => a.key.localeCompare(b.key)),
-      problems: rows.filter(r => r.final && (r.outcome === 'unreadable' || r.guess !== r.final)).slice(0, 30) };
+      problems: rows.filter(r => r.final && r.evidence?.response!=='confirmed' && (r.outcome === 'unreadable' || r.guess !== r.final)).slice(0, 30) };
   }, [rows, days, now, gemini]);
 
   const period = (<Segmented size="sm" value={days} onChange={setDays} ariaLabel="תקופה" options={[{ value: '7', label: '7 ימים' }, { value: '30', label: '30 ימים' }, { value: '90', label: '90 ימים' }]} />);
@@ -80,19 +81,27 @@ export function ScanAccuracy({ gemini = false }: { gemini?: boolean }) {
       <GeminiReport key={days} rows={rows} truncated={loaded?.truncated === true} />}
   </>;
 
-  const active = tunedAccept(tuning && tuning.engine === ENGINE_VERSION ? tuning.accept : null);
+  const active = compatibleAccept(tuning?.engine??0,tuning&&(tuning.engine===5||tuning.engine===ENGINE_VERSION)?tuning.accept:null);
   return <>
     <section aria-label="דיוק הסריקה" className="flex min-w-0 flex-col gap-2">
-      <div className="admin-group-head"><h2>דיוק הסריקה</h2><InfoTip label="על מדדי הסריקה"><p>כל ניסיון סריקה (פתיחת מצלמה או בחירת תמונה) נרשם. כשהתדלוק נשמר, המספרים שנשמרו מצורפים לניסיון, וכך יודעים אם הקריאה הייתה נכונה.</p><p>„נקרא נכון״ ו„נקרא ותוקן״ נמדדים רק על ניסיונות שהתדלוק שלהם נשמר. ניסיון שהטופס שלו ננטש נספר כ„לא נשמר״.</p></InfoTip></div>
+      <div className="admin-group-head"><h2>דיוק הסריקה</h2><InfoTip label="על מדדי הסריקה"><p>המדדים משווים את הקריאה לשמירה בטופס. התאמה אינה אימות מול התמונה. בגרסה 2 רק מסירה אוטומטית נכללת באריחי הקריאה. ברשומות ישנות סוג הסיוע ומקור הערכים אינם ידועים.</p><p>משימה היא צג אחד במפגש סריקה של משתמש. תווית חסרה יכולה להיות בהמתנה, בוטלה או לא נשלחה.</p></InfoTip></div>
       {period}
       {error ? <p role="alert" className="admin-empty">נתוני הסריקה לא נטענו. נסו לרענן.</p> : !stats ? <p className="admin-empty" role="status">טוענים…</p> : !stats.all.attempts ? <p className="admin-empty">עדיין אין סריקות בתקופה הזו. הנתונים יופיעו אחרי הסריקה הראשונה בגרסה שאוספת אותם.</p> : <>
         <div className="admin-tiles">
           <Tile label="ניסיונות סריקה" value={int(stats.all.attempts)} />
-          <Tile label="הוצגה קריאה" value={rate(readRate(stats.all))} />
-          <Tile label="נקרא נכון · מתוך מה שנשמר" value={rate(rightRate(stats.all))} />
-          <Tile label="קריאה שגויה · מתוך מה שהוצג" value={rate(wrongRate(stats.all), 1)} />
+          <Tile label="קריאה אוטומטית או ישנה" value={rate(readRate(stats.all))} />
+          <Tile label="תואם לשמירה · מתוך מה שנשמר" value={rate(rightRate(stats.all))} />
+          <Tile label="שונה · מתוך קריאות עם שמירה" value={rate(wrongRate(stats.all), 1)} />
         </div>
-        <div className="admin-kinds"><span>משתמשים <Num>{int(stats.users)}</Num></span><span>נשמרו עם תדלוק <Num>{int(stats.all.labeled)}</Num></span><span>ניחוש נכון שלא הוצג <Num>{int(stats.all.missedRight)}</Num></span>{stats.seconds != null ? <span>חציון עד קריאה במצלמה <Num>{num(stats.seconds, 1)}</Num> שנ׳</span> : null}{stats.fileMs != null ? <span>חציון לתמונה <Num>{num(stats.fileMs / 1000, 1)}</Num> שנ׳</span> : null}</div>
+        <div className="admin-kinds" aria-label="פירוט תוצאות">
+          {Object.entries({tasks:'משימות',legacy:'גרסה ישנה',automatic:'אוטומטי',assisted:'באישור',local:'מסירה מקומית',cloud:'מסירה מהענן',manual:'מעבר ידני',cancelled:'בוטל או פג',failed:'ללא זיהוי',invalid:'צילום לא תקין',derived:'חושב',corrected:'שינוי ידני',unknown:'מקור לא ידוע',missing:'ללא תווית או בהמתנה',attempts:'סך ניסיונות'}).map(([key,label])=>
+            <span key={key}>{label} <Num>{int(stats.metrics[key as keyof typeof stats.metrics]??0)}</Num></span>)}
+          <span>אימות עצמאי אינו זמין · כשירות ללמידה לא נמדדה</span>
+          <span>שגיאת עיבוד <Num>{int(stats.terminals.worker)}</Num></span>
+          <span>חריגה מזמן העיבוד <Num>{int(stats.terminals.timeout)}</Num></span>
+          <span>קריאות עם שמירה <Num>{int(stats.all.right+stats.all.wrong)}</Num></span>
+        </div>
+        <div className="admin-kinds"><span>משתמשים <Num>{int(stats.users)}</Num></span><span>נשמרו עם תדלוק <Num>{int(stats.all.labeled)}</Num></span><span>ניחוש ללא מסירה אוטומטית שתאם לשמירה <Num>{int(stats.all.missedRight)}</Num></span>{stats.seconds != null ? <span>חציון עד קריאה במצלמה <Num>{num(stats.seconds, 1)}</Num> שנ׳</span> : null}{stats.fileMs != null ? <span>חציון לתמונה <Num>{num(stats.fileMs / 1000, 1)}</Num> שנ׳</span> : null}</div>
         {rows!.length >= LIMIT ? <p className="helper"><NumericText>{`מוצגים ${int(LIMIT)} הניסיונות האחרונים בלבד.`}</NumericText></p> : null}
       </>}
     </section>
@@ -114,7 +123,7 @@ export function ScanAccuracy({ gemini = false }: { gemini?: boolean }) {
       </section>
 
       <section className="flex min-w-0 flex-col gap-2" aria-label="כמה ניסיונות נדרשו">
-        <div className="admin-group-head"><h2>באיזה ניסיון הצליח</h2><InfoTip label="על ספירת הניסיונות"><p>לכל צג (משאבה או קילומטראז׳) בכל תדלוק: באיזה ניסיון הוצגה קריאה לראשונה. ניסיון הוא פתיחת מצלמה אחת או תמונה אחת.</p></InfoTip></div>
+        <div className="admin-group-head"><h2>באיזה ניסיון התקבלה קריאה אוטומטית</h2><InfoTip label="על ספירת הניסיונות"><p>לכל צג (משאבה או קילומטראז׳) בכל תדלוק: באיזה ניסיון התקבלה קריאה אוטומטית לראשונה. ניסיון הוא פתיחת מצלמה אחת או תמונה אחת.</p></InfoTip></div>
         <div className="admin-group">
           <Row label="בניסיון הראשון" value={rate(stats.tries.tasks ? stats.tries.first / stats.tries.tasks : null)} detail={int(stats.tries.first)} />
           <Row label="בניסיון השני" value={rate(stats.tries.tasks ? stats.tries.second / stats.tries.tasks : null)} detail={int(stats.tries.second)} />
@@ -131,18 +140,18 @@ export function ScanAccuracy({ gemini = false }: { gemini?: boolean }) {
       <Breakdown title="לפי גרסה" groups={stats.byVersion.map(g => ({ label: g.key, tally: g.tally }))} />
 
       <section className="flex min-w-0 flex-col gap-2" aria-label="ספי הביטחון">
-        <div className="admin-group-head"><h2>ספי הביטחון</h2><InfoTip label="על הכיוונון האוטומטי"><p>פעם ביום סקריפט ב־GitHub עובר על הניסיונות שנשמרו ומכוונן את הסף שמעליו מוצגת קריאה, כך שקריאות שגויות יישארו עד אחוז אחד. הוא זז צעד קטן בכל פעם ורק כשיש מספיק דוגמאות.</p></InfoTip></div>
+        <div className="admin-group-head"><h2>ספי הביטחון</h2><InfoTip label="על הכיוונון האוטומטי"><p>לכוונון נדרש אימות עצמאי מול התמונה. ערך שנשמר בטופס לבדו אינו מספיק.</p></InfoTip></div>
         <div className="admin-group">
           <Row label="קילומטראז׳ · יש קריאה קודמת" value={num(active.odometer, 2)} detail={active.odometer === ACCEPT.odometer ? 'מובנה' : 'מכוונן'} />
           <Row label="קילומטראז׳ · קריאה ראשונה" value={num(active.odometerFirst, 2)} detail={active.odometerFirst === ACCEPT.odometerFirst ? 'מובנה' : 'מכוונן'} />
           <Row label="משאבה" value={num(active.pump, 2)} detail={active.pump === ACCEPT.pump ? 'מובנה' : 'מכוונן'} />
         </div>
-        <p className="helper"><NumericText>{tuning?.updatedAt ? `כיוונון אחרון: ${dayMonthShort(tuning.updatedAt)}${tuning.engine !== ENGINE_VERSION ? ' · למנוע קודם, לא בשימוש' : ''}` : 'עדיין לא רץ כיוונון; בשימוש הספים המובנים.'}</NumericText></p>
+        <p className="helper"><NumericText>{tuning?.updatedAt ? `כיוונון אחרון: ${dayMonthShort(tuning.updatedAt)}${tuning.engine===5?' · נשמרו ספים מחמירים מהמנוע הקודם':tuning.engine !== ENGINE_VERSION ? ' · למנוע קודם, לא בשימוש' : ''}` : 'בשימוש הספים המובנים.'}</NumericText></p>
       </section>
 
-      <section className="flex min-w-0 flex-col gap-2" aria-label="קריאות שלא הצליחו">
-        <div className="admin-group-head"><h2>קריאות שלא הצליחו</h2></div>
-        {stats.problems.length ? <div className="admin-group">{stats.problems.map(r => <Problem key={r.id} row={r} />)}</div> : <p className="admin-empty">אין בתקופה הזו קריאה שגויה או ניסיון שנכשל ונשמר.</p>}
+      <section className="flex min-w-0 flex-col gap-2" aria-label="ניסיונות לבדיקה">
+        <div className="admin-group-head"><h2>ניסיונות לבדיקה</h2></div>
+        {stats.problems.length ? <div className="admin-group">{stats.problems.map(r => <Problem key={r.id} row={r} />)}</div> : <p className="admin-empty">אין כרגע ניסיונות לבדיקה.</p>}
       </section>
     </> : null}
   </>;
@@ -150,11 +159,11 @@ export function ScanAccuracy({ gemini = false }: { gemini?: boolean }) {
 
 function GeminiReport({ rows, truncated }: { rows: ScanSampleRow[]; truncated: boolean }) {
   const [filter, setFilter] = useState<{ label: string; matches: ScanSampleRow[] } | null>(null);
-  const cloud = rows.filter(row => row.fallback);
-  const suggestions = cloud.filter(row => row.fallback === 'read');
+  const cloud = rows.filter(row => row.fallback||row.evidence?.delivery==='cloud');
+  const suggestions = cloud.filter(row => row.fallback === 'read'||row.evidence?.delivery==='cloud');
   const outcomes: [string, ScanSampleRow[]][] = [
     ['הצעה שנשמרה כפי שהוצעה', suggestions.filter(row => row.final && row.guess === row.final)],
-    ['הצעה שתוקנה', suggestions.filter(row => row.final && row.guess !== row.final)],
+    ['הצעה ששונתה בשמירה', suggestions.filter(row => row.final && row.guess !== row.final)],
     ['קריאה ללא הצעה', cloud.filter(row => row.fallback === 'miss')],
     ['הצעה שטרם שויכה לשמירה', suggestions.filter(row => !row.final)],
   ];
@@ -173,13 +182,13 @@ function GeminiReport({ rows, truncated }: { rows: ScanSampleRow[]; truncated: b
       <thead><tr><th scope="col">צג</th><th scope="col">התקבלה הצעה</th><th scope="col">ללא הצעה</th><th scope="col">זיהוי מקומי בלבד</th></tr></thead>
       <tbody>{(['odometer', 'pump'] as const).map(kind => <tr key={kind}><th scope="row">{KIND[kind]}</th>
         {([['read', 'התקבלה הצעה'], ['miss', 'ללא הצעה'], [undefined, 'זיהוי מקומי בלבד']] as const).map(([reader, label]) =>
-          <td key={label}>{count(KIND[kind] + ' · ' + label, rows.filter(row => row.kind === kind && row.fallback === reader))}</td>)}
+          <td key={label}>{count(KIND[kind] + ' · ' + label, rows.filter(row => row.kind === kind && (row.evidence?.delivery==='cloud'?'read':row.fallback) === reader))}</td>)}
       </tr>)}</tbody></table></section>
     {filter && <section className="oc-panel"><header><h2>{filter.label}</h2></header><table className="oc-table">
       <caption>עד 30 הניסיונות האחרונים בבחירה</caption>
       <thead><tr><th scope="col">תאריך</th><th scope="col">צג</th><th scope="col">מקור</th><th scope="col">גרסת מנוע</th><th scope="col">תוצאה</th></tr></thead>
       <tbody>{filter.matches.slice(0, 30).map(row => <tr key={row.id}><td>{dayMonthShort(row.createdAt)}</td>
-        <td>{KIND[row.kind]}</td><td>{SOURCE[row.source]}</td><td>{row.engine || '—'}</td><td>{row.outcome === 'read' ? 'הוצגה קריאה' : 'לא הוצגה קריאה'}</td></tr>)}</tbody>
+        <td>{KIND[row.kind]}</td><td>{SOURCE[row.source]}</td><td>{row.engine || '—'}</td><td>{row.evidence?.response==='confirmed'?'באישור':row.outcome === 'read' ? 'הוצגה קריאה' : 'לא הוצגה קריאה'}</td></tr>)}</tbody>
     </table></section>}
   </>;
 }
@@ -194,7 +203,7 @@ function Breakdown({ title, groups }: { title: string; groups: { label: string; 
   return <section className="flex min-w-0 flex-col gap-2" aria-label={title}>
     <div className="admin-group-head"><h2>{title}</h2></div>
     <div className="admin-group admin-scan-table" role="table">
-      <div role="row" className="admin-scan-head"><span role="columnheader" /><span role="columnheader">ניסיונות</span><span role="columnheader">הוצג</span><span role="columnheader">נכון</span><span role="columnheader">שגוי</span></div>
+      <div role="row" className="admin-scan-head"><span role="columnheader" /><span role="columnheader">ניסיונות</span><span role="columnheader">הוצג</span><span role="columnheader">תואם</span><span role="columnheader">שונה</span></div>
       {groups.map(g => <div role="row" key={g.label}><span role="rowheader"><NumericText>{g.label}</NumericText></span><Num>{int(g.tally.attempts)}</Num><Num>{rate(readRate(g.tally))}</Num><Num>{rate(rightRate(g.tally))}</Num><Num>{rate(wrongRate(g.tally), 1)}</Num></div>)}
     </div>
   </section>;
@@ -212,8 +221,10 @@ function Problem({ row, investigation = false }: { row: ScanSampleRow; investiga
     }).catch(() => setPictures('none')).finally(() => setLoading(false));
   }
   return <div className="admin-scan-problem">
-    <div><strong>{investigation ? (PLATFORM[row.platform] ?? row.platform) : row.outcome === 'read' ? 'נקרא ותוקן' : 'לא נקרא'} · {KIND[row.kind]}</strong><small><NumericText>{`${dayMonthShort(row.createdAt)} · ${SOURCE[row.source]} · ניסיון ${row.attempt} · ${row.appVersion}`}</NumericText></small></div>
-    <p>נשמר <Num>{row.final ?? '—'}</Num>{row.guess ? <> · {row.outcome === 'read' ? 'הוצג' : 'ניחוש'} <Num>{row.guess}</Num></> : null}{row.confidence != null ? <> · ביטחון <Num>{num(row.confidence, 2)}</Num></> : null}</p>
+    <div><strong>{investigation ? (PLATFORM[row.platform] ?? row.platform) : operational([row]).corrected ? 'נקרא ותוקן' : row.outcome === 'read' ? 'שונה בשמירה' : 'ללא מסירה אוטומטית'} · {KIND[row.kind]}</strong><small><NumericText>{`${dayMonthShort(row.createdAt)} · ${SOURCE[row.source]} · ניסיון ${row.attempt} · ${row.appVersion}`}</NumericText></small></div>
+    <p>נשמר <Num>{row.final ?? '—'}</Num>{row.guess ? <> · {row.evidence?.response==='confirmed'?'אושר':row.outcome === 'read' ? 'הוצג' : 'ניחוש'} <Num>{row.guess}</Num></> : null}{row.confidence != null ? <> · ביטחון <Num>{num(row.confidence, 2)}</Num></> : null}</p>
+    {investigation && <small>{row.evidence ? [row.evidence.capture,row.evidence.recognition,row.evidence.reason,row.evidence.delivery,row.evidence.response,row.evidence.stage,
+      ...(row.provenance?[row.provenance.total,row.provenance.liters,row.provenance.price,row.provenance.odometer]:[])].join(' · ') : 'רשומה ישנה · מקור הערכים אינו ידוע'}</small>}
     {pictures === null ? <button type="button" className="admin-link" disabled={loading} onClick={show}>{loading ? 'טוענים…' : 'הצגת מה שהמנוע ראה'}</button>
       : pictures === 'none' ? <small>לא נשמרו קטעים לניסיון הזה.</small>
       : <div className="admin-scan-pictures">{pictures.map((p, i) => <img key={i} src={`data:image/jpeg;base64,${p.jpeg}`} width={p.w} height={p.h} alt={p.text ? `שורה שנקראה כ־${p.text}` : 'תמונה מוקטנת של הצילום'} />)}</div>}
