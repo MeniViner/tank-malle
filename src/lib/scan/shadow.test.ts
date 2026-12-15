@@ -26,17 +26,20 @@ it('skips ordinary, disabled and unsafe inputs, handles cancellation and timeout
   const p=shadowSession(pending)(im,'odometer',ctx,r,c.signal);c.abort();
   expect(await p).toBe('abort');
 });
-it('checks actual suspicious pump pixels without passing the guess to the verifier',async()=>{
-  const image=blank(1140,800);
+it.each([[1140,800,'noRegion'],[1600,1040,'disagreement']] as const)('respects the pump envelope at %i × %i before offline verification',async(width,height,expected)=>{
+  const image=blank(width,height);
   drawDigits(image,'150.00',310,150);drawDigits(image,'19.765',310,335);
   drawDigits(image,'7.59',466,530,[15,29,23],.8);
   const r=recognizeDisplay(image,'pump',{},{cloudCrop:true});
   expect(r).toMatchObject({status:'read',review:'arithmetic',values:{liters:'19.765'}});
   expect(r.cloudCrop).toBeUndefined();
+  let requests=0;
   const check=shadowSession(async(kind,pixels)=>{
+    requests++;
     expect(kind).toBe('pump');
     expect(Object.keys(pixels).sort()).toEqual(['data','height','width']);
     return '{"total":"150.00","liters":"19.710","price":"7.61"}';
   });
-  expect(await check(image,'pump',{},r,new AbortController().signal)).toBe('disagreement');
+  expect(await check(image,'pump',{},r,new AbortController().signal)).toBe(expected);
+  expect(requests).toBe(expected==='noRegion'?0:1);
 });
