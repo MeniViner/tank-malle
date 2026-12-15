@@ -87,3 +87,13 @@ it('preserves real leading sevens in both polarities across scales',()=>{
   expect(automatic).toBeGreaterThanOrEqual(26);
   expect(automatic+review).toBeGreaterThanOrEqual(34);
 },10000);
+
+it('does not revive a cloud crop rejected by the earlier area bound',async()=>{
+  const {displayCloudCrop}=await import('./cloudCrop');
+  const image=blank(720,960);
+  const result=scanPhoto(image,'odometer');
+  const word=scanPhoto(demoPhoto('odometer'),'odometer').odometer[0].word;
+  const anchor={...word,line:{...word.line,cx:62,cy:642,height:207,length:362,ux:.242,uy:-.970}};
+  expect(displayCloudCrop(image,result,anchor)).toBeUndefined();
+  expect(displayCloudCrop(image,result,{...anchor,line:{...anchor.line,cx:360,height:48}})).toBeDefined();
+});

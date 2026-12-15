@@ -60,8 +60,12 @@ export function displayCloudCrop(image: RGBA, result: EngineResult, firstRow?: W
   const line = illuminated ?? anchor?.line ?? result.candidateLine;
   if (!line) return;
   const pump = result.kind === 'pump';
-  // An illuminated component already spans the panel, including its labels. A
-  // decoded row needs extra margin for neighbouring digits or the second pump row.
+  // Keep build 32's eligibility envelope before producing a tighter crop.
+  // Shrinking the margin must not make an oversized anchor newly eligible.
+  const originalHeight=line.height*(illuminated ? 1.45 : pump ? 4.2 : 2.4);
+  const originalWidth=line.length+2*line.height*(illuminated ? .45 : pump ? 2.3 : 1.5);
+  if(originalWidth*originalHeight>=image.width*image.height*.7 ||
+     originalWidth/originalHeight>12 || originalHeight<12)return;
   if(pump){
     const group=pumpRows(bands(result.levels[0]));
     if(!group)return;
