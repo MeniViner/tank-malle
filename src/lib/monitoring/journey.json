@@ -19,8 +19,8 @@
     "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
   },
   "driving": {
-    "car_quick_seen": "סנכרונים עם פתיחת רישום מהיר ברכב",
-    "car_draft_saved": "סנכרונים עם שמירת טיוטה ברכב",
+    "car_quick_seen": "פתיחות רישום תדלוק ברכב",
+    "car_draft_saved": "טיוטות תדלוק שנשמרו ברכב",
     "car_insights_seen": "סנכרונים עם צפייה בתובנות ב־Android Auto",
     "car_receipt_seen": "סנכרונים עם פתיחת קבלה ב־Android Auto",
     "tablet_brief_open": "פתיחות תקציר מבית הרכב בטאבלט",
@@ -32,7 +32,7 @@
     "parked_record_saved": "תדלוקים שנשמרו במצב חניה",
     "car_dashboard_seen": "סנכרונים עם פתיחת מסך הרכב",
     "car_vehicle_seen": "סנכרונים עם פתיחת פרטי הרכב ב־Android Auto",
-    "car_station_map_seen": "סנכרונים עם פתיחת מפת התחנות ברכב",
+    "car_station_map_seen": "סנכרונים עם ציור המפה האינטראקטיבית ברכב",
     "car_station_navigated": "סנכרונים עם ניווט לתחנה",
     "trip_measurement_armed": "הפעלות מדידת מרחק",
     "trip_comparison_scored": "השוואות מול תדלוק מלא שהושלמו"

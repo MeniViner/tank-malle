@@ -9,7 +9,7 @@ import org.json.*;
 /** Bounded, timestamped drafts. A second click or closing a screen cannot make a purchase. */
 final class ParkedStops {
     private static SharedPreferences storage(Context c) { return c.getSharedPreferences("parked-stops",0); }
-    static synchronized void clearAccount(Context c) { storage(c).edit().clear().commit(); }
+    static synchronized void clearAccount(Context c) { storage(c).edit().clear().apply(); }
     private static boolean current(Context c, String scope) {
         return !scope.isEmpty() && scope.equals(CarDashboardPlugin.state(c).getString("scope",""));
     }
@@ -50,7 +50,9 @@ final class ParkedStops {
                         .put("lng", Math.round(fix.getLongitude() * 10000) / 10000.0));
             }
             rows.put(row);
-            return storage(c).edit().putString(scope,rows.toString()).commit();
+            boolean saved=storage(c).edit().putString(scope,rows.toString()).commit();
+            if(saved && "fillup".equals(kind)) CarDashboardPlugin.record(c,"draftSaved");
+            return saved;
         } catch (JSONException badState) { return false; }
     }
     static synchronized boolean remove(Context c, String scope, String id) throws JSONException {

@@ -7,6 +7,7 @@ import android.location.LocationManager;
 import android.os.Looper;
 import android.os.SystemClock;
 import androidx.car.app.HandshakeInfo;
+import androidx.car.app.hardware.common.CarValue;
 import androidx.car.app.OnDoneCallback;
 import androidx.car.app.model.*;
 import androidx.car.app.serialization.Bundleable;
@@ -36,6 +37,8 @@ public class CarHomeScreenTest {
     JSONObject data;
 
     @Before public void createHost() throws Exception {
+        ReflectionHelpers.setStaticField(StationCarScreen.class,"catalog",List.of(
+                new CarStations.Station("1","תחנת הבית",32.09,34.78,"",false)));
         app = RuntimeEnvironment.getApplication();
         context = TestCarContext.createCarContext(app);
         context.updateHandshakeInfo(new HandshakeInfo("test.host", 1));
@@ -56,6 +59,7 @@ public class CarHomeScreenTest {
         fix.setLatitude(latitude);
         fix.setLongitude(34.78);
         fix.setAccuracy(8);
+        fix.setSpeed(0);
         fix.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
         screen.onLocationChanged(fix);
     }
@@ -118,7 +122,7 @@ public class CarHomeScreenTest {
 
     @Test public void activeSearchKeepsTheQueryAndOnlyRefreshesForSearchData() throws Exception {
         List<CarStations.Station> previous = ReflectionHelpers.getStaticField(StationCarScreen.class, "catalog");
-        ReflectionHelpers.setStaticField(StationCarScreen.class, "catalog", List.of());
+        ReflectionHelpers.setStaticField(StationCarScreen.class, "catalog", previous);
         var search = screen(StationCarScreen.Page.SEARCH);
         var controller = new ScreenController(search);
         var main = Shadows.shadowOf(Looper.getMainLooper());
@@ -149,12 +153,14 @@ public class CarHomeScreenTest {
             assertEquals(1, updates.size());
             var refreshed = (SearchTemplate) updates.get(0);
             assertEquals("הבית", refreshed.getInitialSearchText());
-            assertEquals("תחנת הבית החדשה", ((Row)refreshed.getItemList().getItems().get(0)).getTitle().toString());
+            assertEquals("תחנת הבית", ((Row)refreshed.getItemList().getItems().get(0)).getTitle().toString());
 
             CarDashboardPlugin.state(app).edit().remove("scope").commit();
             main.idle();
             var afterLogout = controller.getTemplatesReturned();
-            assertTrue(((SearchTemplate)afterLogout.get(afterLogout.size() - 1)).getItemList().getItems().isEmpty());
+            var publicRow=(Row)((SearchTemplate)afterLogout.get(afterLogout.size()-1)).getItemList().getItems().get(0);
+            assertEquals("תחנת הבית",publicRow.getTitle().toString());
+            assertTrue(publicRow.getTexts().isEmpty());
         } finally {
             controller.moveToState(Lifecycle.State.DESTROYED);
             ReflectionHelpers.setStaticField(StationCarScreen.class, "catalog", previous);
@@ -225,6 +231,9 @@ public class CarHomeScreenTest {
     }
 
     @Test public void stationComparisonKeepsSelectedPriceAndHasADrillDown() throws Exception {
+        ReflectionHelpers.setStaticField(StationCarScreen.class,"catalog",List.of(
+                new CarStations.Station("1","תחנת הבית",32.09,34.78,"",false),
+                new CarStations.Station("2","תחנה נוספת",32.1,34.8,"",false)));
         data.getJSONArray("stations").put(new JSONObject().put("id", "2").put("lat", 32.1).put("lng", 34.8)
                 .put("name", "תחנה נוספת").put("paid", "7.15").put("estimate", "40 ליטר · 286"));
         CarDashboardPlugin.state(app).edit().putString("dashboard",data.toString()).commit();
@@ -303,6 +312,7 @@ public class CarHomeScreenTest {
                 .put("value", "14.1 ק״מ לליטר").put("rows", rows)));
         CarDashboardPlugin.state(app).edit().putString("dashboard",data.toString()).commit();
         var home = screen(StationCarScreen.Page.HOME);
+        locate(home,32.09);
         for (String id : List.of("STATIONS", "INSIGHTS", "QUICK", "HOME")) {
             TabTemplate host = (TabTemplate)home.onGetTemplate();
             host.getTabCallbackDelegate().sendTabSelected(id, new OnDoneCallback() {});
@@ -388,6 +398,89 @@ public class CarHomeScreenTest {
             assertEquals("fillup",ParkedStops.list(app,"sample/car").getJSONObject(0).getString("kind"));
         } finally {
             ReflectionHelpers.setStaticField(StationCarScreen.class,"catalog",previous);
+        }
+    }
+
+    @Test public void unknownHistoryCannotCreatePoiOrSupplyItsOwnCoordinates() {
+        var fake=new CarStations.Station("unknown","Fake",32,34,"",true);
+        assertTrue(CarStations.rank(List.of(),List.of(fake),32d,34d).isEmpty());
+        assertTrue(CarStations.search(List.of(),List.of(fake),"Fake",5).isEmpty());
+        assertNull(CarStations.find(List.of(),List.of(fake),"unknown"));
+    }
+
+    @Test public void pricesNeverComeFromTextOrCalendar() throws Exception {
+        for(String space:List.of("\u202f","\u00a0")) {
+            var json=new JSONObject().put("id","1").put("paid","7.88"+space+"₪ · 7 בדצמ׳")
+                    .put("lastPriceDate","7 בדצמ׳");
+            var entries=new JSONArray().put(json);
+            for(Double n:new Double[]{null,0d,7.52d}) {
+                json.put("lastPricePerLiter",n==null ? JSONObject.NULL : n);
+                var station=CarStations.history(entries).get(0);
+                assertEquals(n,station.lastPricePerLiter());
+                assertEquals(n==null ? "3" : n==0 ? "0.00₪*" : "7.52₪*",FuelMapSurface.pinLabel(station,3));
+                if(n!=null) assertEquals("7 בדצמ׳",station.lastPriceDate());
+            }
+        }
+    }
+
+    @Test public void speedAndSessionGuardRefueling() throws Exception {
+        Location loc=new Location("gps");
+        assertFalse(StationCarScreen.stoppedForFuel(data,loc));
+        loc.setSpeed(2.01f);
+        assertFalse(StationCarScreen.stoppedForFuel(data,loc));
+        loc.setSpeed(2);
+        assertTrue(StationCarScreen.stoppedForFuel(data,loc));
+        assertFalse(StationCarScreen.stoppedForFuel(data.put("electric",true),loc));
+        var gate=new StationCarService.AlertGate();
+        assertTrue(gate.claim(50));
+        assertFalse(gate.claim(600049));
+        assertTrue(gate.claim(600050));
+    }
+
+    @Test public void telemetryCountsInsertionsAndMigratesFlags() throws Exception {
+        var prefs=CarDashboardPlugin.state(app);
+        prefs.edit().putString("dashboard",data.put("metrics",true).toString()).putBoolean("quickShown",true).commit();
+        CarDashboardPlugin.record(app,"quickShown");
+        CarDashboardPlugin.record(app,"quickShown");
+        assertEquals(3,CarDashboardPlugin.pending(prefs,"quickShown"));
+        var station=new CarStations.Station("1","A",32,34,"",false);
+        for(long now:new long[]{1000,1001,11000}) assertTrue(ParkedStops.mark(app,"sample/car","fillup",station,null,now));
+        assertEquals(2,CarDashboardPlugin.pending(prefs,"draftSaved"));
+        var events=new com.getcapacitor.JSObject();
+        CarDashboardPlugin.drainEvents(prefs,data,events);
+        assertEquals(3,events.getInt("quickShown"));
+        assertEquals(2,events.getInt("draftSaved"));
+        CarDashboardPlugin.drainEvents(prefs,data,events);
+        assertEquals(0,events.getInt("quickShown"));
+        assertEquals(0,events.getInt("draftSaved"));
+    }
+
+    @Test public void partialSensorDataRetainsFuelAndUsesJournalRange() {
+        var readings=new CarReadings();
+        var fuel=new CarValue<Float>(48f,1,CarValue.STATUS_SUCCESS);
+        for(int status:new int[]{CarValue.STATUS_SUCCESS,CarValue.STATUS_UNIMPLEMENTED}) {
+            var range=new CarValue<Float>(status==CarValue.STATUS_SUCCESS ? 0f : null,1,status);
+            readings.updateEnergy(new androidx.car.app.hardware.info.EnergyLevel.Builder()
+                    .setFuelPercent(fuel).setRangeRemainingMeters(range).build());
+            assertEquals(Float.valueOf(48),readings.fuel);
+            assertNull(readings.rangeMeters);
+        }
+    }
+
+    @Test public void failedTilesChooseHostMapOrStationList() {
+        context.updateHandshakeInfo(new HandshakeInfo("host",9));
+        for(boolean located:new boolean[]{true,false}) {
+            var screen=screen(StationCarScreen.Page.MAP);
+            if(located) locate(screen,32.09);
+            assertTrue(screen.onGetTemplate() instanceof androidx.car.app.navigation.model.MapWithContentTemplate);
+            FuelMapSurface surface=ReflectionHelpers.getField(screen,"surface");
+            surface.tileEvent(org.maplibre.android.tile.TileOperation.Error);
+            var result=screen.onGetTemplate();
+            if(located) assertTrue(result instanceof PlaceListMapTemplate);
+            else {
+                click(((MessageTemplate)result).getActions().get(0).getOnClickDelegate());
+                assertTrue(latest().onGetTemplate() instanceof ListTemplate);
+            }
         }
     }
 }

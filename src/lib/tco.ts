@@ -1,3 +1,10 @@
+import { price } from './format';
+
+/** Unit rate for the projected dashboard. Keep the unrounded TCO value for calculations. */
+export function projectedCostPerKm(value: number | null) {
+  return value !== null && Number.isFinite(value) ? price(value) + ' לק״מ' : null;
+}
+
 import { validDay } from './maintenance/model';
 import { isVehicleDocMap, VEHICLE_DOC_COST_MAX, type VehicleDocKey } from './vehicle/documents';
 import type { LedgerRow } from './vehicle/derived';

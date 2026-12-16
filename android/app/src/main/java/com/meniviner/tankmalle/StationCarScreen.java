@@ -45,7 +45,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     private boolean waitForMapRetry;
     private boolean retryRequested;
     private CancellationSignal pendingMapFix;
-    private String previousMapState;
+
     private String searchText = "";
     private List<CarStations.Station> displayedSearchHistory;
     private final Page page;
@@ -63,10 +63,11 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     };
 
     StationCarScreen(CarContext context, Page page) {
-        this(context, page, null);
+        this(context,page,null,new StationCarService.AlertGate());
     }
-    private StationCarScreen(CarContext context, Page page, String selectedKey) {
+    StationCarScreen(CarContext context, Page page, String selectedKey, StationCarService.AlertGate alerts) {
         super(context);
+        this.alerts=alerts;
         this.selectedKey = selectedKey;
         this.page = page;
         prefs = CarDashboardPlugin.state(context);
@@ -147,7 +148,11 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     }
     private final CarReadings readings = new CarReadings();
     private String lastPump;
-    private long nextAlert;
+    private final StationCarService.AlertGate alerts;
+    static boolean stoppedForFuel(JSONObject data, Location point) {
+        return !data.optBoolean("electric") && point!=null && point.hasSpeed()
+                && point.getSpeed()>=0 && point.getSpeed()<=2.0f;
+    }
     @Override public void onLocationChanged(@NonNull Location value) {
         fix = value;
         if (page == Page.MAP && surface!=null && visible && usableFix(60_000,40)) {
@@ -155,11 +160,10 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             CarStations.Station pump = stationAtPump(data);
             long now = SystemClock.elapsedRealtime();
             if (pump == null) lastPump = null;
-            else if (!pump.key().equals(lastPump) && now >= nextAlert && !data.optString("scope").isEmpty()
-                    && !data.optBoolean("electric") && (!value.hasSpeed() || value.getSpeed() < 2)) {
+            else if (!pump.key().equals(lastPump) && !data.optString("scope").isEmpty()
+                    && stoppedForFuel(data,value) && alerts.claim(now)) {
                 lastPump = pump.key();
-                nextAlert = now + 600_000;
-                Action save = parkedAction("תעד תדלוק", () -> markStop(data,"fillup",pump));
+                Action save = parkedAction("תעד תדלוק", () -> markStop(data,pump));
                 try {
                     getCarContext().getCarService(AppManager.class).showAlert(new Alert.Builder(74,
                             CarText.create(pump.name()), 9000).addAction(save).build());
@@ -189,17 +193,17 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         if (fix == null || catalog == null) return null;
         return CarStations.atPump(nearby(data, 60_000, 40));
     }
-    private void markStop(JSONObject data, String kind, CarStations.Station suggested) {
+    private void markStop(JSONObject data, CarStations.Station suggested) {
         if (!data.optString("scope").equals(prefs.getString("scope",""))) { invalidate(); return; }
         CarContext context = getCarContext();
         CarStations.Station current = stationAtPump(data);
-        if (suggested != null && (current == null || !suggested.key().equals(current.key()))) {
+        if (suggested == null || current == null || !suggested.key().equals(current.key())
+                || CarDashboardPlugin.dashboard(context).optBoolean("electric")) {
             CarToast.makeText(context, "המיקום השתנה. אפשר לבחור רישום בעצירה.", CarToast.LENGTH_LONG).show();
             invalidate();
             return;
         }
-        boolean saved = ParkedStops.mark(context, data.optString("scope"), kind, current, usableFix(60_000, 40) ? fix : null, System.currentTimeMillis());
-        if (saved) CarDashboardPlugin.record(context,"draftSaved");
+        boolean saved = ParkedStops.mark(context, data.optString("scope"), "fillup", current, usableFix(60_000, 40) ? fix : null, System.currentTimeMillis());
         String text = saved ? "העצירה נשמרה. בחניה משלימים את הפרטים באפליקציה." : "יש לפתוח את האפליקציה בחניה ולבדוק את הטיוטות.";
         CarToast.makeText(context, text, CarToast.LENGTH_LONG).show();
     }
@@ -243,11 +247,11 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         return new FuelRange("כ־" + Math.round(km) + " ק״מ לרזרבה", prefix + "כ־" + Math.round(liters) + " ל׳ · " + distance + " · " + source, liters);
     }
     private void open(Page next) {
-        getScreenManager().push(new StationCarScreen(getCarContext(), next));
+        getScreenManager().push(new StationCarScreen(getCarContext(), next,null,alerts));
     }
 
     private void showStation(CarStations.Station station) {
-        getScreenManager().push(new StationCarScreen(getCarContext(), Page.STATION, station.key()));
+        getScreenManager().push(new StationCarScreen(getCarContext(), Page.STATION, station.key(),alerts));
     }
 
     private int limit(int type) {
@@ -361,11 +365,11 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             JSONArray notices = CarEntryReminders.rows(data,System.currentTimeMillis());
             JSONObject notice = notices == null ? null : notices.optJSONObject(0);
             CarStations.Station pump=active==Section.HOME && !data.optBoolean("electric") && !data.optString("scope").isEmpty()
-                    && fix!=null && (!fix.hasSpeed() || fix.getSpeed()<2) ? stationAtPump(data) : null;
+                    && stoppedForFuel(data,fix) ? stationAtPump(data) : null;
             if (api>=9 && pump!=null) {
                 result.addSection(new BannerSection.Builder().addItem(new Banner.Builder()
                         .setTitle(pump.name()).setLeadingImage(CarBitmapIconFactory.logo(getCarContext(),pump))
-                        .addTrailingAction(parkedAction("תעד תדלוק",() -> markStop(data,"fillup",pump))).build()).build());
+                        .addTrailingAction(parkedAction("תעד תדלוק",() -> markStop(data,pump))).build()).build());
             } else if (api >= 9 && active == Section.HOME && notice != null && !notice.optString("title").isEmpty())
                 result.addSection(new BannerSection.Builder().addItem(new Banner.Builder()
                         .setTitle(notice.optString("title")).setLeadingImage(CarIcon.ALERT)
@@ -425,7 +429,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             JSONObject tank = data.optJSONObject("range");
             double percent = readings.fuel != null ? readings.fuel : estimate != null && tank.optDouble("capacity")>0
                     ? 100*estimate.liters()/tank.optDouble("capacity") : Double.NaN;
-            String distance = readings.rangeMeters != null ? Math.round(readings.rangeMeters/1000)+" ק״מ לפי הרכב"
+            String distance = readings.rangeMeters != null ? (readings.rangeMeters<1000 ? "פחות מק״מ לפי הרכב" : Math.round(readings.rangeMeters/1000)+" ק״מ לפי הרכב")
                     : estimate == null ? "אין אומדן עדכני" : estimate.shortText();
             items.add(new Tile(Double.isFinite(percent) ? CarBitmapIconFactory.gauge(percent) : icon(R.drawable.ic_car_gauge),
                     "דלק וטווח",distance,() -> open(Page.RANGE)));
@@ -439,7 +443,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     }
 
     private void openDetail(Page next, String key) {
-        getScreenManager().push(new StationCarScreen(getCarContext(), next, key));
+        getScreenManager().push(new StationCarScreen(getCarContext(), next, key,alerts));
     }
     private Tile briefTile(JSONObject data, String key, String name, int image) {
         return tile(image, name, value(data, key, "ממתין לעדכון"), ParkedOnlyOnClickListener.create(() -> openDetail(Page.BRIEF, key)));
@@ -622,49 +626,17 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         return list(title, rows);
     }
 
-    private int draftKind;
     private Template parked(JSONObject data) {
-        if (data.optString("scope").isEmpty()) return message("רישום בעצירה", "בחניה, פותחים את טנק מלא בטלפון ובוחרים רכב.");
-        ItemList.Builder rows = new ItemList.Builder();
-        CarStations.Station pump = stationAtPump(data);
-        String[] labels = { "סימון תדלוק", "סימון הוצאה", "סימון תקלה" };
-        String[] kinds = { "fillup", "expense", "issue" };
-        if (page == Page.HOME && getCarContext().getCarAppApiLevel() >= 8) {
-            var result = new SectionedItemTemplate.Builder();
-            var actions = new RowSection.Builder();
-            boolean chips = getCarContext().getCarAppApiLevel() >= 9;
-            if (chips) {
-                var kindsSection = new ChipSection.Builder();
-                for (int i=0;i<labels.length;i++) {
-                    int selected=i;
-                    kindsSection.addItem(new Chip.Builder().setTitle(labels[i]).setSelected(i==draftKind)
-                            .setOnClickListener(() -> { draftKind=selected; invalidate(); }).build());
-                }
-                result.addSection(kindsSection.build());
-            }
-            for(int i=0;i<labels.length;i++) {
-                if(chips && i!=draftKind) continue;
-                String kind=kinds[i];
-                CarStations.Station suggested=i==0 ? pump : null;
-                actions.addItem(new Row.Builder().setTitle(labels[i]).addText(suggested==null ? "שמירת טיוטה בחניה" : suggested.name())
-                        .setOnClickListener(ParkedOnlyOnClickListener.create(() -> markStop(data,kind,suggested))).build());
-            }
-            return result.addSection(actions.build()).build();
-        }
-        for (int i = 0; i < labels.length; i++) {
-            String kind = kinds[i];
-            CarStations.Station suggested = i == 0 ? pump : null;
-            Row.Builder row = new Row.Builder().setTitle(labels[i]);
-            row.addText(suggested != null ? suggested.name() + " · השלמה בטלפון" : "שמירת טיוטה להשלמה בטלפון");
-            rows.addItem(row.setOnClickListener(ParkedOnlyOnClickListener.create(() -> {
-                JSONObject current = CarDashboardPlugin.dashboard(getCarContext());
-                if (data.optString("scope").equals(current.optString("scope"))) markStop(current, kind, suggested);
-                else invalidate();
-            })).build());
-        }
-        JSONObject last = recentConsumption(data);
-        if (last != null) rows.addItem(new Row.Builder().setTitle("הצריכה בתדלוק האחרון").addText(last.optString("text")).build());
-        return list("רישום בעצירה", rows);
+        if (data.optString("scope").isEmpty()) return message("רישום תדלוק","בחניה, בוחרים רכב בטלפון.");
+        if (data.optBoolean("electric")) return message("רישום תדלוק","הרכב הנבחר חשמלי.");
+        CarStations.Station pump=stationAtPump(data);
+        Row row=pump==null
+                ? new Row.Builder().setTitle("אין תחנה מזוהה").addText("לרישום נדרש מיקום מדויק בתחנת דלק מוכרת").build()
+                : new Row.Builder().setTitle("תעד תדלוק").addText(pump.name()+" · טיוטה להשלמה בטלפון")
+                    .setOnClickListener(ParkedOnlyOnClickListener.create(() -> markStop(data,pump))).build();
+        if(page==Page.HOME && getCarContext().getCarAppApiLevel()>=8)
+            return new SectionedItemTemplate.Builder().addSection(new RowSection.Builder().addItem(row).build()).build();
+        return list("רישום תדלוק",new ItemList.Builder().addItem(row));
     }
 
     // Keep the published POI titles stable while driving. A reorder is a new template step
@@ -683,7 +655,6 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     }
 
     private void retryMapLocation() {
-        android.util.Log.i("TankMalleCar", "map action=retry");
         waitForMapRetry = false;
         retryRequested = true;
         if (pendingMapFix == null && gps != null && hasLocationPermission() && !usableFix(120_000, 100)) {
@@ -711,7 +682,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
                 if (!query.equals(searchText)) { searchText=query; invalidate(); }
             }
             @Override public void onSearchSubmitted(@NonNull String query) { onSearchTextChanged(query); }
-        }).setInitialSearchText(searchText).setSearchHint("שם תחנה, רשת או כתובת").setShowKeyboardByDefault(back && focusSearch);
+        }).setInitialSearchText(searchText).setSearchHint(back ? "חיפוש · * מחיר אחרון מהיומן" : "שם תחנה, רשת או כתובת").setShowKeyboardByDefault(back && focusSearch);
         if (back) header.setStartHeaderAction(Action.BACK);
         return header.build();
     }
@@ -722,14 +693,14 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         List<Row> rows=new ArrayList<>();
         List<CarStations.Station> pins=new ArrayList<>();
         if(!mapPage) rows.add(link("מפת תחנות","מפה אינטראקטיבית", () -> {
-            var destination=new StationCarScreen(getCarContext(),Page.MAP);
+            var destination=new StationCarScreen(getCarContext(),Page.MAP,null,alerts);
             destination.searchText=searchText;
             getScreenManager().push(destination);
         }));
         // Tab hosts may suppress the child header. Keep search reachable in the body.
         if(api<9) rows.add(link("חיפוש תחנה","שם, רשת או כתובת",() -> open(Page.SEARCH)));
         else if(!mapPage) rows.add(link("חיפוש תחנה","שם, רשת או כתובת",() -> {
-            var destination=new StationCarScreen(getCarContext(),Page.MAP);
+            var destination=new StationCarScreen(getCarContext(),Page.MAP,null,alerts);
             destination.searchText=searchText;
             destination.focusSearch=true;
             getScreenManager().push(destination);
@@ -763,20 +734,23 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             for(Row row:rows.subList(0,Math.min(max,rows.size()))) section.addItem(row);
             var builder=new SectionedItemTemplate.Builder().addSection(section.build());
             if(api>=9) builder.setSearchHeader(searchHeader(mapPage));
-            else if(mapPage) builder.setHeader(new Header.Builder().setTitle("תחנות דלק").setStartHeaderAction(Action.BACK).build());
+            else if(mapPage) builder.setHeader(new Header.Builder().setTitle("תחנות · * מחיר אחרון מהיומן").setStartHeaderAction(Action.BACK).build());
             content=builder.build();
         } else {
             var items=new ItemList.Builder();
             for(Row row:rows.subList(0,Math.min(max,rows.size()))) items.addItem(row);
             var builder=new ListTemplate.Builder().setSingleList(items.build());
-            if(mapPage) builder.setHeaderAction(Action.BACK).setTitle("תחנות דלק");
+            if(mapPage) builder.setHeaderAction(Action.BACK).setTitle("תחנות · * מחיר אחרון מהיומן");
             content=builder.build();
         }
         if(!mapPage) return content;
         if(surface==null) {
-            surface=new FuelMapSurface(getCarContext(),this::showStation,() -> handler.post(() -> {
-                if(visible) { surfaceFailed=true; stopSurface(); invalidate(); }
-            }));
+            surface=new FuelMapSurface(getCarContext(),this::showStation,this::mapFailure,() -> {
+                if (!mapWasShown && visible) {
+                    CarDashboardPlugin.record(getCarContext(),"mapShown");
+                    mapWasShown=true;
+                }
+            });
             try { getCarContext().getCarService(AppManager.class).setSurfaceCallback(surface); }
             catch(RuntimeException unavailable) { surfaceFailed=true; stopSurface(); return map(data); }
         }
@@ -788,11 +762,20 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
                     invalidate();
                 }).build()).build();
         var controller=new MapController.Builder().setMapActionStrip(strip).build();
-        if(!mapWasShown) { CarDashboardPlugin.record(getCarContext(),"mapShown"); mapWasShown=true; }
         return new MapWithContentTemplate.Builder().setMapController(controller).setContentTemplate(content).build();
     }
 
+    private void mapFailure() {
+        surfaceFailed=true;
+        stopSurface();
+        invalidate();
+    }
+
     private Template map(JSONObject data) {
+        if(surfaceFailed && !usableFix(120_000,100))
+            return new MessageTemplate.Builder("טעינת המפה נכשלה. אפשר לעבור לתחנות ולחיפוש.")
+                    .setTitle("מפת תחנות").setHeaderAction(Action.BACK)
+                    .addAction(new Action.Builder().setTitle("לרשימת התחנות").setOnClickListener(() -> open(Page.STATIONS)).build()).build();
         if(getCarContext().getCarAppApiLevel()>=7 && !surfaceFailed) return stationContent(data,true);
         boolean located = usableFix(120_000, 100);
         boolean keepPins = hasLocationPermission() && displayedLocated && displayedStations != null
@@ -808,7 +791,6 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             return new MessageTemplate.Builder(instruction).setTitle("מפת תחנות").setHeaderAction(Action.BACK)
                     .addAction(new Action.Builder().setTitle(retryLabel).setOnClickListener(this::retryMapLocation).build())
                     .addAction(new Action.Builder().setTitle("לרשימת התחנות").setOnClickListener(() -> {
-                        android.util.Log.i("TankMalleCar", "map action=stations");
                         open(Page.STATIONS);
                     }).build()).build();
         }
@@ -827,10 +809,6 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         // location subscription: its fused provider can be missing even when GPS is available.
         Template template = CarStationMap.build(matches, count, true, this::showStation,
                 getCarContext().getCarAppApiLevel() >= 5 ? () -> { displayedStations = null; invalidate(); } : null);
-        if (!mapWasShown) {
-            CarDashboardPlugin.record(getCarContext(), "mapShown");
-            mapWasShown = true;
-        }
         return template;
     }
 
@@ -917,7 +895,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
                     .setImage(CarBitmapIconFactory.logo(getCarContext(),original), Row.IMAGE_TYPE_SMALL);
             String amount = stationEstimate(data, original);
             if (!amount.isEmpty()) first.addText(amount);
-            rows.addItem(first.build());
+            rows.addItem(first.setBrowsable(true).setOnClickListener(() -> showStation(original)).build());
             remaining--;
         }
         int before = remaining;
@@ -959,8 +937,9 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         if (!estimate.isEmpty() && limit(ConstraintManager.CONTENT_LIMIT_TYPE_PANE) > (station.address().isEmpty() ? 2 : 3))
             pane.addRow(new Row.Builder().setTitle("לפי המחיר המתועד").addText(estimate).build());
         pane.addAction(new Action.Builder().setTitle("ניווט לתחנה").setBackgroundColor(CarColor.PRIMARY).setOnClickListener(() -> navigate(station)).build());
-        if (getScreenManager().getStackSize() <= 3 && CarStations.history(data.optJSONArray("stations")).stream()
-                .anyMatch(s -> !s.key().equals(selectedKey) && !s.paid().isEmpty()))
+        if (getScreenManager().getStackSize() <= 3 && CarStations.rank(catalog==null ? Collections.emptyList() : catalog,
+                CarStations.history(data.optJSONArray("stations")),null,null).stream()
+                .anyMatch(m -> !m.station().key().equals(selectedKey) && !m.station().paid().isEmpty()))
             pane.addAction(parkedAction("השוואת תחנות", () -> openDetail(Page.ALTERNATIVES, selectedKey)));
         return new PaneTemplate.Builder(pane.build()).setTitle(station.name()).setHeaderAction(Action.BACK).build();
     }
@@ -971,16 +950,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             case HOME -> home(data);
             case INSIGHTS -> insights(data);
             case RECEIPT, BRIEF -> detail(data);
-            case MAP -> {
-                Template next = map(data);
-                String state = next.getClass().getSimpleName() + " api=" + getCarContext().getCarAppApiLevel()
-                        + " permission=" + hasLocationPermission() + " freshFix=" + usableFix(120_000, 100);
-                if (!state.equals(previousMapState)) {
-                    android.util.Log.i("TankMalleCar", "map " + state);
-                    previousMapState = state;
-                }
-                yield next;
-            }
+            case MAP -> map(data);
             case STATIONS -> stations(data);
             case SEARCH -> search(data);
             case STATION -> station(data);

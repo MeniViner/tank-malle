@@ -68,15 +68,11 @@ public class CarProjectionTest {
                                     Row summary=(Row)load(modern.getSections().get(1)).get(0);
                                     assertNotNull(summary.getEndImage());
                                 }
-                                if(api==9 && id.equals("QUICK")) {
-                                    var chips=(ChipSection)modern.getSections().get(0);
-                                    ((Chip)load(chips).get(1)).getOnClickDelegate().sendClick(new OnDoneCallback(){});
-                                    var updated=(TabTemplate)roundTrip(root.onGetTemplate());
-                                    var body=(SectionedItemTemplate)updated.getTabContents().getTemplate();
-                                    assertTrue(((Chip)load(body.getSections().get(0)).get(1)).isSelected());
-                                    var save=(Row)load(body.getSections().get(1)).get(0);
-                                    assertEquals("סימון הוצאה",save.getTitle().toString());
-                                    assertTrue(save.getOnClickDelegate().isParkedOnly());
+                                if(id.equals("QUICK")) {
+                                    assertEquals(1,modern.getSections().size());
+                                    var only=(Row)load(modern.getSections().get(0)).get(0);
+                                    assertEquals("אין תחנה מזוהה",only.getTitle().toString());
+                                    assertNull(only.getOnClickDelegate());
                                 }
                             }
                         }
@@ -93,32 +89,42 @@ public class CarProjectionTest {
             } catch(Exception e){ throw new AssertionError(e); }
         });
     }
-    @Test public void virtualDisplayDrawsPricePin() throws Exception {
+    @Test public void virtualDisplayDrawsPricePin() throws Exception { verifyDrawing(false); }
+    @Test public void lateDestroyDoesNotStopReplacementDisplay() throws Exception { verifyDrawing(true); }
+
+    private void verifyDrawing(boolean replace) throws Exception {
         CountDownLatch painted=new CountDownLatch(1);
+        CountDownLatch firstFrame=new CountDownLatch(1);
         AtomicBoolean failed=new AtomicBoolean();
         AtomicBoolean selected=new AtomicBoolean();
-        var surface=new FuelMapSurface(runner.getTargetContext(),s->selected.set("1".equals(s.id())),()->failed.set(true));
-        try(ImageReader images=ImageReader.newInstance(800,480,PixelFormat.RGBA_8888,3)){
+        var surface=new FuelMapSurface(runner.getTargetContext(),s->selected.set("1".equals(s.id())),()->failed.set(true),firstFrame::countDown);
+        try(ImageReader first=ImageReader.newInstance(800,480,PixelFormat.RGBA_8888,3);
+            ImageReader images=ImageReader.newInstance(800,480,PixelFormat.RGBA_8888,3)){
             images.setOnImageAvailableListener(reader -> {
                 try(var frame=reader.acquireLatestImage()){
                     if(frame==null) return;
                     var plane=frame.getPlanes()[0];
                     var buffer=plane.getBuffer();
-                    int count=0;
+                    long count=0,sumX=0,sumY=0;
                     for(int y=0;y<480;y+=2) for(int x=0;x<800;x+=2){
                         int i=y*plane.getRowStride()+x*plane.getPixelStride();
-                        if((buffer.get(i)&255)>235 && (buffer.get(i+1)&255)>180 && (buffer.get(i+2)&255)<55) count++;
+                        if((buffer.get(i)&255)>235 && (buffer.get(i+1)&255)>180 && (buffer.get(i+2)&255)<55) { count++; sumX+=x; sumY+=y; }
                     }
-                    if(count>50) painted.countDown();
+                    if(count>50 && Math.abs(sumX/count-260)<25 && Math.abs(sumY/count-240)<40)
+                        painted.countDown();
                 }
             },new Handler(Looper.getMainLooper()));
             try {
                 runner.runOnMainSync(()->{
-                    surface.update(List.of(new CarStations.Station("1","Test",32.09,34.8,"7.25 ₪",true)),null);
+                    surface.update(List.of(new CarStations.Station("1","Test",32.09,34.8,"",true,"","",7.25,"7 בדצמ׳")),null);
+                    var old=new SurfaceContainer(first.getSurface(),800,480,160);
+                    if(replace) surface.onSurfaceAvailable(old);
                     surface.onSurfaceAvailable(new SurfaceContainer(images.getSurface(),800,480,160));
+                    if(replace) surface.onSurfaceDestroyed(old);
                     surface.onStableAreaChanged(new Rect(0,0,520,480));
                 });
                 assertTrue(painted.await(20,TimeUnit.SECONDS));
+                assertTrue("No fully rendered vector frame",firstFrame.await(16,TimeUnit.SECONDS));
                 assertFalse(failed.get());
                 runner.runOnMainSync(()->{ surface.onClick(260,216); surface.onScroll(10,20); surface.onScale(250,240,1.2f); surface.onFling(100,30); });
             assertTrue("Station tap",selected.get());

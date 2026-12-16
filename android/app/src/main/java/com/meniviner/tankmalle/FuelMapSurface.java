@@ -11,7 +11,7 @@ import androidx.car.app.SurfaceCallback;
 import androidx.car.app.SurfaceContainer;
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
+import org.maplibre.android.tile.TileOperation;
 import org.maplibre.android.MapLibre;
 import org.maplibre.android.annotations.*;
 import org.maplibre.android.camera.CameraUpdateFactory;
@@ -31,24 +31,31 @@ final class FuelMapSurface implements SurfaceCallback {
         "filter":["in","class","motorway","trunk","primary"],
         "paint":{"line-color":"#ba9130","line-width":{"stops":[[8,1],[16,7]]}}}]}
         """;
-    private static final Pattern PRICE = Pattern.compile("[0-9]+[.,][0-9]{2}[^0-9]{0,4}₪");
+    static String pinLabel(CarStations.Station station, int ordinal) {
+        Double price=station.lastPricePerLiter();
+        return price==null ? Integer.toString(ordinal) : String.format(Locale.ROOT,"%.2f₪*",price);
+    }
     private final Context context;
     private final Consumer<CarStations.Station> select;
     private final Runnable failure;
+    private final Runnable firstFrame;
+    private boolean frameReported;
+    private boolean tileParsed;
     private List<CarStations.Station> stations = Collections.emptyList();
     private LatLng here;
     private final Rect stable = new Rect();
-    private Surface surface;
+    private Surface activeSurface;
     private VirtualDisplay display;
     private Presentation window;
     private MapView view;
     private MapLibreMap map;
     private TextView attribution;
-    private int width,height;
+    private int width,height,density;
     private boolean closed;
     private final Runnable timeout = this::fail;
 
-    FuelMapSurface(Context context, Consumer<CarStations.Station> select, Runnable failure) {
+    FuelMapSurface(Context context, Consumer<CarStations.Station> select, Runnable failure, Runnable firstFrame) {
+        this.firstFrame=firstFrame;
         this.context=context.getApplicationContext();
         this.select=select;
         this.failure=failure;
@@ -62,15 +69,21 @@ final class FuelMapSurface implements SurfaceCallback {
         render(changed);
     }
     @Override public void onSurfaceAvailable(SurfaceContainer container) {
+        if(activeSurface!=null && activeSurface==container.getSurface() && width==container.getWidth()
+                && height==container.getHeight() && density==container.getDpi()) return;
+        if(activeSurface==container.getSurface()) activeSurface=null; // keep the same Surface on resize
         release();
-        surface=container.getSurface();
-        if(closed || surface==null || !surface.isValid()) { release(); return; }
+        activeSurface=container.getSurface();
+        density=container.getDpi();
+        tileParsed=false;
+        if(closed) { release(); return; }
+        if(activeSurface==null || !activeSurface.isValid()) { fail(); return; }
         width=container.getWidth();
         height=container.getHeight();
         try {
             MapLibre.getInstance(context);
             display=context.getSystemService(DisplayManager.class).createVirtualDisplay("Fuel stations",width,height,
-                    container.getDpi(),surface,DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION);
+                    container.getDpi(),activeSurface,DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION);
             if(display==null) { fail(); return; }
             window=new Presentation(context,display.getDisplay());
             Context themed=window.getContext();
@@ -89,6 +102,22 @@ final class FuelMapSurface implements SurfaceCallback {
             frame.addView(attribution,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START));
             window.setContentView(frame);
             window.show();
+            current.addOnDidFailLoadingMapListener(error -> current.post(() -> {
+                if(view==current) fail();
+            }));
+            current.addOnTileActionListener((op,x,y,z,wrap,overscaled,source) -> {
+                if("planet".equals(source)) current.post(() -> {
+                    if(view==current) tileEvent(op);
+                });
+            });
+            current.addOnDidFinishRenderingFrameListener((fullyRendered,encoding,rendering) -> {
+                if(view!=current || map==null || !fullyRendered || !tileParsed) return;
+                current.removeCallbacks(timeout);
+                if(!frameReported) {
+                    frameReported=true;
+                    firstFrame.run();
+                }
+            });
             current.onCreate(null);
             current.onStart();
             current.onResume();
@@ -97,14 +126,21 @@ final class FuelMapSurface implements SurfaceCallback {
                 if(view!=current) return;
                 ready.setStyle(new Style.Builder().fromJson(STYLE), style -> {
                     if(view!=current) return;
-                    current.removeCallbacks(timeout);
                     map=ready;
                     current.post(() -> { if(view==current) render(true); });
                 });
             });
         } catch(RuntimeException | LinkageError unsupported) { fail(); }
     }
+    void tileEvent(TileOperation op) {
+        if(op==TileOperation.Error) fail();
+        else if(op==TileOperation.EndParse) {
+            tileParsed=true;
+            if(map!=null) map.triggerRepaint();
+        }
+    }
     private void fail() {
+        if(closed) return;
         close();
         failure.run();
     }
@@ -147,9 +183,8 @@ final class FuelMapSurface implements SurfaceCallback {
             var s=stations.get(i);
             var point=new LatLng(s.lat(),s.lon());
             points.add(point);
-            var price=PRICE.matcher(s.paid());
-            String text=price.find() ? price.group() : Integer.toString(i+1);
-            map.addMarker(new MarkerOptions().position(point).icon(factory.fromBitmap(pin(text,false))));
+            String text=pinLabel(s,i+1);
+            map.addMarker(new MarkerOptions().position(point).snippet(s.lastPriceDate()).icon(factory.fromBitmap(pin(text,false))));
         }
         if(!fit || points.isEmpty()) return;
         if(points.size()==1 || new HashSet<>(points).size()==1)
@@ -157,7 +192,7 @@ final class FuelMapSurface implements SurfaceCallback {
         else {
             int margin=Math.min(64,Math.min(area.width(),area.height())/5);
             map.moveCamera(CameraUpdateFactory.newLatLngBounds(new LatLngBounds.Builder().includes(points).build(),
-                    area.left+margin,area.top+margin,right+margin,bottom+margin));
+                    margin));
         }
     }
     @Override public void onStableAreaChanged(Rect area) { stable.set(area); render(true); }
@@ -180,8 +215,7 @@ final class FuelMapSurface implements SurfaceCallback {
     }
     @Override public void onSurfaceDestroyed(SurfaceContainer container) {
         Surface old=container.getSurface();
-        if(old!=null && old!=surface) old.release();
-        release();
+        if(old!=null && old==activeSurface) release();
     }
     void close() { closed=true; release(); }
     private void release() {
@@ -193,7 +227,7 @@ final class FuelMapSurface implements SurfaceCallback {
         }
         if(window!=null) window.dismiss();
         if(display!=null) display.release();
-        if(surface!=null) surface.release();
-        window=null; display=null; surface=null; attribution=null;
+        if(activeSurface!=null) activeSurface.release();
+        window=null; display=null; activeSurface=null; attribution=null;
     }
 }

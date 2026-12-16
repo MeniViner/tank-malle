@@ -10,7 +10,8 @@ import { useTco } from '../hooks/useTco';
 import { isEv } from '../lib/vehicle/v3Fields';
 import { carBriefs } from '../lib/native/carBriefs';
 import { useStats } from '../hooks/useStats';
-import { num, shekel } from '../lib/format';
+import { projectedCostPerKm } from '../lib/tco';
+import { num } from '../lib/format';
 import { useTankEstimate } from '../hooks/useTankEstimate';
 import { carRange, carReceipts, carStations } from '../lib/native/carDashboard';
 import { useTripSnapshot } from '../lib/native/trips';
@@ -62,7 +63,7 @@ export function NativeCarSync() {
     const payload = {scope, dashboard:{scope,asOf:vehicle.now, day:vehicle.today,metrics:measurementEnabled(),name:car.nickname || [car.make,car.model].join(' '),
       stations, remindersByDay, electric, briefs, lastResult,
       split: briefs && tco.complete ? [part('fuel'), part('mandatory') + part('coverage'), part('service')] : null,
-      perKm: briefs && tco.complete && tco.perKm !== null ? shekel(tco.perKm) + ' לק״מ' : null,
+      perKm: briefs && tco.complete ? projectedCostPerKm(tco.perKm) : null,
       receipts: incomplete ? null : carReceipts(data.fillups, vehicle.now, data.fillupPriceKnown),
       range: electric || incomplete ? null : carRange(estimate,trips.trips)}};
     void CarDashboard.publish(payload).then(events => {
@@ -71,8 +72,8 @@ export function NativeCarSync() {
       if (events.insightsShown) trackUsage('car_insights_seen');
       if (events.receiptShown) trackUsage('car_receipt_seen');
       if (events.vehicleShown) trackUsage('car_vehicle_seen');
-      if (events.quickShown) trackUsage('car_quick_seen');
-      if (events.draftSaved) trackUsage('car_draft_saved');
+      for (let i=0; i<Number(events.quickShown ?? 0); i++) trackUsage('car_quick_seen');
+      for (let i=0; i<Number(events.draftSaved ?? 0); i++) trackUsage('car_draft_saved');
       if (events.mapShown) trackUsage('car_station_map_seen');
       if (events.navigated) trackUsage('car_station_navigated');
     }).catch(()=>{});

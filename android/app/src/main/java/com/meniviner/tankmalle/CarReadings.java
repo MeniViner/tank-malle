@@ -24,6 +24,12 @@ final class CarReadings {
         Float n=value.getValue();
         return value.getStatus()==CarValue.STATUS_SUCCESS && n!=null && Float.isFinite(n) && n>=0 ? n : null;
     }
+    void updateEnergy(EnergyLevel e) {
+        fuel=read(e.getFuelPercent());
+        if(fuel!=null && fuel>100) fuel=null;
+        Float meters=read(e.getRangeRemainingMeters());
+        rangeMeters=meters!=null && meters>0 ? meters : null;
+    }
     void start(CarContext context,Runnable refresh) {
         int current=++generation;
         var executor=ContextCompat.getMainExecutor(context);
@@ -32,9 +38,7 @@ final class CarReadings {
         try {
             energy=e->{
                 if(current!=generation) return;
-                fuel=read(e.getFuelPercent());
-                if(fuel!=null && fuel>100) fuel=null;
-                rangeMeters=read(e.getRangeRemainingMeters());
+                updateEnergy(e);
                 refresh.run();
             };
             info.addEnergyLevelListener(executor,energy);

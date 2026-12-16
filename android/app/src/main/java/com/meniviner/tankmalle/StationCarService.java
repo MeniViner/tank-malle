@@ -12,14 +12,24 @@ public final class StationCarService extends CarAppService {
     @Override public int getCarAppThemeSource() { return THEME_SOURCE_APP; }
 
     @NonNull @Override public HostValidator createHostValidator() {
-        return new HostValidator.Builder(this).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build();
+        return new HostValidator.Builder(this).addAllowedHosts(R.array.car_trusted_hosts).build();
     }
     @NonNull @Override public Session onCreateSession() { return new CarSession(); }
 
+    static final class AlertGate {
+        private long nextAlert;
+        boolean claim(long now) {
+            if (now < nextAlert) return false;
+            nextAlert = now + 600_000;
+            return true;
+        }
+    }
+
     static final class CarSession extends Session {
+        private final AlertGate alerts = new AlertGate();
         private StationCarScreen root;
         @NonNull @Override public Screen onCreateScreen(@NonNull Intent intent) {
-            root = new StationCarScreen(getCarContext(), StationCarScreen.Page.HOME);
+            root = new StationCarScreen(getCarContext(), StationCarScreen.Page.HOME,null,alerts);
             return root;
         }
         // The launcher and the window belong to the host. Reuse its existing stack

@@ -76,3 +76,15 @@ it('keeps future data, wrong fuel prices and unknown amounts out of the brief', 
   expect(carBriefs([charge], new Map(), now, today, true, '95', tco).prices.value).toBe('0.00 ₪ לקוט״ש');
   expect(carBriefs([{...charge,totalCostUnknown:true}], new Map(), now, today, true, '95', tco).prices.value).not.toContain('₪');
 });
+
+import { projectedCostPerKm } from '../tco';
+it('preserves agorot for dashboard unit costs',()=>{
+  for (const [n,text] of [[0.45,'0.45'],[0.77,'0.77'],[0.89,'0.89'],[1,'1.00']] as const)
+    expect(projectedCostPerKm(n)).toBe(text+'\u202f₪ לק״מ');
+  expect(projectedCostPerKm(null)).toBeNull();
+});
+it('publishes structured price and date including a confirmed free fill',()=>{
+  const rows=carStations([visit('b',2,0)],'95',new Map([['b',true]]),5);
+  expect(rows[0]).toMatchObject({lastPricePerLiter:0,lastPriceDate:expect.any(String)});
+  expect(carStations([visit('b',2,0)],'95',new Map(),5)[0].lastPricePerLiter).toBeUndefined();
+});

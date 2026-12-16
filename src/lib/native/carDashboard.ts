@@ -8,7 +8,7 @@ import { expectedKmOnWeekday } from '../tank/mobility';
 import { distanceForDay, prepareTripEvidence, type TripDistance } from '../tank/tripEvidence';
 
 export function carStations(fillups: readonly Fillup[], fuel: FuelType, known: ReadonlyMap<string,boolean>, now: number) {
-  const stations = new Map<string,{id:string;name:string;lat?:number;lng?:number;paid:string;estimate?:string}>();
+  const stations = new Map<string,{id:string;name:string;lat?:number;lng?:number;paid:string;estimate?:string;lastPricePerLiter?:number;lastPriceDate?:string}>();
   for (const fill of [...fillups].sort((a,b)=>b.date-a.date)) {
     const s = fill.station;
     if (fill.energyUnit === "kWh" || !s?.name || fill.date > now) continue;
@@ -19,6 +19,8 @@ export function carStations(fillups: readonly Fillup[], fuel: FuelType, known: R
     const entry = stations.get(key) ?? {id, name:s.name, ...(located ? {lat:s.lat,lng:s.lng} : {}), paid:''};
     if (!entry.paid && (fill.fuelType ?? fuel) === fuel && Number.isFinite(fill.pricePerLiter) &&
         (fill.pricePerLiter > 0 || (fill.pricePerLiter === 0 && known.get(fill.id)))) {
+      entry.lastPricePerLiter = fill.pricePerLiter;
+      entry.lastPriceDate = dayMonthShort(fill.date);
       entry.estimate = '40 ליטר · ' + shekel(40 * fill.pricePerLiter);
       entry.paid = 'שילמת ' + price(fill.pricePerLiter) + ' לליטר · ' + dayMonthShort(fill.date);
     }
