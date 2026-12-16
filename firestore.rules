@@ -940,9 +940,35 @@ service cloud.firestore {
     // attach, once, what was finally saved; nothing else is ever editable. Admins read them to
     // measure the reader; scripts/scan-learn (Admin SDK) re-tunes its thresholds from them.
     function scanKey(value) { return value == null || (value is string && value.size() <= 40 && value.matches('^[0-9.|]+$')); }
+    function scanUnit(n) { return n == null || (isNonNaNNumber(n) && n >= 0 && n <= 1); }
+    function scanEvidence(e,d) {
+      return e is map && e.keys().hasOnly(['v','build','threshold','capture','response','decision','reason','stage','protected','local','raw','recognition','offered','delivery'])
+        && e.v == 2 && isString(e.build,40) && e.threshold != null && scanUnit(e.threshold) && scanUnit(e.raw)
+        && scanKey(e.local) && scanKey(e.offered)
+        && (d.source == 'camera' ? e.capture == 'live' : e.capture in ['gallery','native'])
+        && (d.kind == 'pump' ? careInt(e.protected,3) : e.protected in [0,4])
+        && e.response in ['auto','confirmed','expired','rejected','manual','cancelled','abandoned','failed']
+        && (e.response == 'auto') == (d.outcome == 'read')
+        && (e.response in ['auto','confirmed'] ? e.delivery in ['local','cloud'] && e.offered != null : e.delivery == 'none')
+        && e.decision in ['single','hold','gap','deliver','suggest','expired','duplicate','conflict','reset']
+        && e.reason in ['first','history','temporal','uncertain','rival','none','arithmetic','precision','disagreement']
+        && e.stage in ['off','eligible','preflight','generated','miss','answer']
+        && e.recognition in ['read','empty','weak','invalid','worker','timeout','cancelled','unknown'];
+    }
+    function scanOrigin(o) {
+      return o in ['local','localConfirmed','cloud','cloudConfirmed','manual','derived','suggested','protected','restored','import','unknown'];
+    }
+    function scanProvenance(p,d) {
+      return p is map && p.keys().hasOnly(['total','liters','price','odometer','applied','multiple'])
+        && scanOrigin(p.total) && scanOrigin(p.liters) && scanOrigin(p.price) && scanOrigin(p.odometer)
+        && p.multiple is bool && (d.kind == 'pump' ? careInt(p.applied,3) : p.applied in [0,4])
+        && (p.applied == 0 || (d.evidence.delivery != 'none' &&
+          (d.kind == 'pump' ? p.applied + d.evidence.protected == 3 : d.evidence.protected == 0)));
+    }
     function validScanSample(d) {
       return d.keys().hasOnly(['uid','createdAt','day','appVersion','engine','kind','source','session','attempt','outcome','guess','fallback',
-                               'confidence','ms','frames','seconds','width','height','journal','platform','final','result','labeledAt'])
+                               'confidence','ms','frames','seconds','width','height','journal','platform','final','result','labeledAt','evidence'])
+        && (!('evidence' in d) || scanEvidence(d.evidence,d))
         && d.uid == request.auth.uid
         && d.createdAt is number && d.createdAt > 1700000000000 && d.createdAt < 4102444800000
         && careDay(d.day) && isString(d.appVersion, 20) && careInt(d.engine, 100000)
@@ -977,10 +1003,14 @@ service cloud.firestore {
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if isSignedIn() && accountWritable(request.auth.uid) && validScanSample(request.resource.data);
       allow update: if isSignedIn() && resource.data.uid == request.auth.uid && resource.data.final == null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['final','result','labeledAt'])
-        && request.resource.data.final is string && scanKey(request.resource.data.final)
-        && request.resource.data.result in ['match','corrected','manual']
-        && request.resource.data.labeledAt is number;
+        && !('provenance' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['final','result','labeledAt','provenance'])
+        && (!('provenance' in request.resource.data) || ('evidence' in resource.data
+          && scanProvenance(request.resource.data.provenance,resource.data)))
+        && ((request.resource.data.final is string && scanKey(request.resource.data.final)
+          && request.resource.data.result in ['match','corrected','manual'] && request.resource.data.labeledAt is number)
+          || ('provenance' in request.resource.data && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['provenance'])
+            && resource.data.kind == 'pump' && resource.data.evidence.protected in [1,2]));
       allow delete: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
     }
     match /scanImages/{sampleId} {

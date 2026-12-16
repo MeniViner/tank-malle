@@ -5,7 +5,7 @@ import type { ScanSampleRow } from '../../lib/scan/sampleStats';
 
 const kinds = { pump: 'משאבה', odometer: 'קילומטראז׳' };
 const readers = { local: 'מקומי בלבד', read: 'הצעת Gemini', miss: 'Gemini ללא הצעה' };
-const outcomes = { match: 'נקרא נכון', corrected: 'נקרא ותוקן', unreadable: 'לא נקרא', unsaved: 'נקרא ולא נשמר' };
+const outcomes = { assisted:'באישור',match: 'תואם לשמירה', corrected: 'שונה בשמירה', unreadable: 'ללא מסירה', unsaved: 'נקרא ולא נשמר' };
 const facets = { platform: 'מכשיר', source: 'מקור התמונה', version: 'גרסת אפליקציה', attempt: 'ניסיון עד לקריאה' };
 const facetValue = {
   platform: (r: ScanSampleRow) => ({ android: 'Android', ios: 'iPhone', web: 'Web', other: 'אחר' })[r.platform] ?? r.platform,
@@ -13,7 +13,7 @@ const facetValue = {
   version: (r: ScanSampleRow) => r.appVersion,
   attempt: (r: ScanSampleRow) => r.outcome === 'unreadable' ? 'ללא קריאה' : r.attempt === 1 ? 'ניסיון ראשון' : r.attempt === 2 ? 'ניסיון שני' : 'ניסיון שלישי ומעלה',
 };
-const sampleOutcome = (r: ScanSampleRow) => r.outcome === 'unreadable' ? 'unreadable' :
+const sampleOutcome = (r: ScanSampleRow) => r.evidence?.response==='confirmed'?'assisted':r.outcome === 'unreadable' ? 'unreadable' :
   !r.final ? 'unsaved' : r.final === r.guess ? 'match' : 'corrected';
 
 export function ScanInvestigation({ rows, detail }: { rows: ScanSampleRow[]; detail: (row: ScanSampleRow) => ReactNode }) {
@@ -26,7 +26,7 @@ export function ScanInvestigation({ rows, detail }: { rows: ScanSampleRow[]; det
   };
   const kind = choice('kind', kinds), reader = choice('reader', readers), outcome = choice('outcome', outcomes), facet = choice('facet', facets);
   const slice = facet ? params.get('slice') : null;
-  const scoped = rows.filter(r => (!kind || kind === r.kind) && (!reader || reader === (r.fallback ?? 'local')) && (!outcome || outcome === sampleOutcome(r)));
+  const scoped = rows.filter(r => (!kind || kind === r.kind) && (!reader || reader === (r.evidence?.delivery==='cloud'?'read':r.fallback ?? 'local')) && (!outcome || outcome === sampleOutcome(r)));
   const counts = new Map<string, number>();
   if (facet) for (const row of scoped) {
     const value = facetValue[facet](row);
@@ -56,7 +56,7 @@ export function ScanInvestigation({ rows, detail }: { rows: ScanSampleRow[]; det
       <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(window.location.href); setCopied('הקישור הועתק'); } catch { setCopied('אפשר להעתיק את הכתובת משורת הכתובת'); } }}>העתקת קישור לחקירה</button>
       <span role="status">{copied}</span></div>
     {matches.length ? <div className="oc-table-scroll"><table className="oc-table"><thead><tr>{['תאריך','צג','אופן הקריאה','תוצאה','פרטים'].map(h => <th key={h}>{h}</th>)}</tr></thead>
-      <tbody>{matches.slice(0, pageSize).map(r => <tr key={r.id}><td>{dayMonthShort(r.createdAt)}</td><td>{kinds[r.kind]}</td><td>{readers[r.fallback ?? 'local']}</td>
+      <tbody>{matches.slice(0, pageSize).map(r => <tr key={r.id}><td>{dayMonthShort(r.createdAt)}</td><td>{kinds[r.kind]}</td><td>{readers[r.evidence?.delivery==='cloud'?'read':r.fallback ?? 'local']}</td>
         <td>{outcomes[sampleOutcome(r)]}</td><td><button type="button" className="admin-link" aria-expanded={selected?.id === r.id}
           onClick={() => update('sample', selected?.id === r.id ? '' : r.id)}>פרטים</button></td></tr>)}</tbody></table></div> :
       <p>אין ניסיונות שמתאימים למסננים שנבחרו.</p>}

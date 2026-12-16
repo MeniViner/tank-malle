@@ -24,6 +24,7 @@ if (args.only === 'problems') rows = rows.filter(r => r.final && (r.outcome === 
 await mkdir(args.out, { recursive: true });
 let pictures = 0;
 for (const row of rows) {
+  delete row.uid;
   const data = (await db.doc(`scanImages/${row.id}`).get()).data(); if (!data) continue;
   const list = [...(data.strips ?? []), ...(data.thumb ? [{ ...data.thumb, role: 'thumb' }] : [])];
   row.pictures = [];
@@ -31,7 +32,6 @@ for (const row of rows) {
     const name = `${row.id}-${n}.jpg`; await writeFile(join(args.out, name), Buffer.from(p.jpeg, 'base64')); pictures++;
     row.pictures.push({ file: name, role: p.role ?? null, text: p.text ?? null, confidence: p.confidence ?? null });
   }
-  delete row.uid;
 }
 await writeFile(join(args.out, 'samples.json'), JSON.stringify(rows, null, 1));
 console.log(`${rows.length} samples, ${pictures} pictures -> ${args.out}`);
