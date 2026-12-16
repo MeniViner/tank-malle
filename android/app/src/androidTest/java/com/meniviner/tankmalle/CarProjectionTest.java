@@ -100,7 +100,9 @@ public class CarProjectionTest {
         var surface=new FuelMapSurface(runner.getTargetContext(),s->selected.set("1".equals(s.id())),()->failed.set(true),firstFrame::countDown);
         try(ImageReader first=ImageReader.newInstance(800,480,PixelFormat.RGBA_8888,3);
             ImageReader images=ImageReader.newInstance(800,480,PixelFormat.RGBA_8888,3)){
+            AtomicBoolean acceptingFrames=new AtomicBoolean(true);
             images.setOnImageAvailableListener(reader -> {
+                if(!acceptingFrames.get()) return;
                 try(var frame=reader.acquireLatestImage()){
                     if(frame==null) return;
                     var plane=frame.getPlanes()[0];
@@ -127,8 +129,15 @@ public class CarProjectionTest {
                 assertTrue("No fully rendered vector frame",firstFrame.await(16,TimeUnit.SECONDS));
                 assertFalse(failed.get());
                 runner.runOnMainSync(()->{ surface.onClick(260,216); surface.onScroll(10,20); surface.onScale(250,240,1.2f); surface.onFling(100,30); });
-            assertTrue("Station tap",selected.get());
-            } finally { runner.runOnMainSync(surface::close); }
+                assertTrue("Station tap",selected.get());
+            } finally {
+                // Serialize teardown with pixel reads and invalidate callbacks already queued.
+                runner.runOnMainSync(() -> {
+                    acceptingFrames.set(false);
+                    images.setOnImageAvailableListener(null,null);
+                    surface.close();
+                });
+            }
         }
     }
 }
