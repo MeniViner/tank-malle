@@ -78,6 +78,7 @@ repositories {
 
 dependencies {
     implementation "androidx.car.app:app:1.9.0-alpha03"
+    implementation "org.maplibre.gl:android-sdk:13.8.0"
     implementation "androidx.car.app:app-projected:1.9.0-alpha03"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "com.google.firebase:firebase-messaging:25.0.1"
@@ -87,6 +88,7 @@ dependencies {
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     testImplementation "androidx.car.app:app-testing:1.9.0-alpha03"
+    androidTestImplementation "androidx.car.app:app-testing:1.9.0-alpha03"
     testImplementation "org.robolectric:robolectric:4.16.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

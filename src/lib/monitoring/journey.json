@@ -19,6 +19,8 @@
     "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
   },
   "driving": {
+    "car_quick_seen": "סנכרונים עם פתיחת רישום מהיר ברכב",
+    "car_draft_saved": "סנכרונים עם שמירת טיוטה ברכב",
     "car_insights_seen": "סנכרונים עם צפייה בתובנות ב־Android Auto",
     "car_receipt_seen": "סנכרונים עם פתיחת קבלה ב־Android Auto",
     "tablet_brief_open": "פתיחות תקציר מבית הרכב בטאבלט",

@@ -57,9 +57,11 @@ public final class CarDashboardPlugin extends Plugin {
                 events.put("insightsShown",data.optBoolean("metrics") && prefs.getBoolean("insightsShown",false));
                 events.put("receiptShown",data.optBoolean("metrics") && prefs.getBoolean("receiptShown",false));
                 events.put("vehicleShown",data.optBoolean("metrics") && prefs.getBoolean("vehicleShown",false));
+                events.put("quickShown",data.optBoolean("metrics") && prefs.getBoolean("quickShown",false));
+                events.put("draftSaved",data.optBoolean("metrics") && prefs.getBoolean("draftSaved",false));
                 events.put("mapShown",data.optBoolean("metrics") && prefs.getBoolean("mapShown",false));
                 events.put("navigated",data.optBoolean("metrics") && prefs.getBoolean("navigated",false));
-                prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("insightsShown").remove("receiptShown").remove("vehicleShown").remove("mapShown").remove("navigated").remove("entryReminder").apply();
+                prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("insightsShown").remove("receiptShown").remove("vehicleShown").remove("quickShown").remove("draftSaved").remove("mapShown").remove("navigated").remove("entryReminder").apply();
             }
         }
         CarEntryReminders.reconcile(getContext());
