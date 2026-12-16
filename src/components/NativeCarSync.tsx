@@ -6,14 +6,9 @@ import { useVehicleData } from '../context/VehicleDataContext';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
 import { parkedStops } from '../lib/native/parkedStops';
-import { useTco } from '../hooks/useTco';
 import { isEv } from '../lib/vehicle/v3Fields';
-import { carBriefs } from '../lib/native/carBriefs';
-import { useStats } from '../hooks/useStats';
-import { projectedCostPerKm } from '../lib/tco';
-import { num } from '../lib/format';
 import { useTankEstimate } from '../hooks/useTankEstimate';
-import { carRange, carReceipts, carStations } from '../lib/native/carDashboard';
+import { carRange, carStations } from '../lib/native/carDashboard';
 import { useTripSnapshot } from '../lib/native/trips';
 import { measurementEnabled, trackUsage } from '../lib/monitoring/usage';
 import { carReminderDays } from '../lib/native/carReminders';
@@ -24,8 +19,6 @@ export function NativeCarSync() {
   const data = useData(), vehicle = useVehicleData();
   const scope = user && data.activeVehicle ? user.uid+'/'+data.activeVehicle.id : '';
   const {estimate} = useTankEstimate();
-  const stats = useStats();
-  const tco = useTco(estimate.mobility.kmPerDay);
   const trips = useTripSnapshot(scope);
   const car = data.activeVehicle;
   const {showToast} = useToast();
@@ -52,19 +45,10 @@ export function NativeCarSync() {
       fillups: data.fillups, observations: data.observations, settings: data.settings,
       today: vehicle.today, nameVehicle: false,
     }, trips.trips, vehicle.now);
-    const segment = stats.lastSegment;
     const electric = isEv(car);
     const incomplete = data.loadingFillups || !!data.fillupsError || data.malformedFillups.length > 0;
-    const briefs = incomplete || vehicle.incomplete ? null :
-      carBriefs(data.fillups, data.fillupPriceKnown, vehicle.now, vehicle.today, electric, car.fuelType, tco);
-    const lastResult = !electric && segment && segment.endId === estimate.lastRefuel?.fillupId && !vehicle.incomplete
-      ? {at:segment.endDate, text:num(segment.kmPerLiter,1)+' ק״מ לליטר'+(stats.avgKmPerLiter ? ' · ממוצע '+num(stats.avgKmPerLiter,1) : '')} : null;
-    const part = (id: string) => tco.parts.find(p => p.id === id)?.value ?? 0;
     const payload = {scope, dashboard:{scope,asOf:vehicle.now, day:vehicle.today,metrics:measurementEnabled(),name:car.nickname || [car.make,car.model].join(' '),
-      stations, remindersByDay, electric, briefs, lastResult,
-      split: briefs && tco.complete ? [part('fuel'), part('mandatory') + part('coverage'), part('service')] : null,
-      perKm: briefs && tco.complete ? projectedCostPerKm(tco.perKm) : null,
-      receipts: incomplete ? null : carReceipts(data.fillups, vehicle.now, data.fillupPriceKnown),
+      stations, remindersByDay, electric,
       range: electric || incomplete ? null : carRange(estimate,trips.trips)}};
     void CarDashboard.publish(payload).then(events => {
       if (events.entryReminder) trackUsage('car_entry_reminder_shown');
@@ -78,6 +62,6 @@ export function NativeCarSync() {
       if (events.navigated) trackUsage('car_station_navigated');
     }).catch(()=>{});
   },[scope,car,data.ready,data.accountDeletionPending,data.demo,data.loadingFillups,data.fillupsError,data.fillups,data.observations,
-    data.settings,signingOut,tco,data.fillupPriceKnown,data.malformedFillups,vehicle.incomplete,vehicle.care.data,vehicle.extra.notificationStates,vehicle.today,vehicle.now,estimate,trips,stations,stats]);
+    data.settings,signingOut,data.fillupPriceKnown,data.malformedFillups,vehicle.incomplete,vehicle.care.data,vehicle.extra.notificationStates,vehicle.today,vehicle.now,estimate,trips,stations]);
   return null;
 }

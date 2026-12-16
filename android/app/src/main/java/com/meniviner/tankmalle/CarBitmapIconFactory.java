@@ -6,7 +6,6 @@ import android.text.*;
 import androidx.car.app.model.*;
 import androidx.core.graphics.drawable.IconCompat;
 import java.util.Locale;
-import org.json.JSONArray;
 
 final class CarBitmapIconFactory {
     static final int GOLD = 0xfff5c518;
@@ -43,24 +42,6 @@ final class CarBitmapIconFactory {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inScaled = false;
         return original(BitmapFactory.decodeResource(context.getResources(),id,options));
-    }
-    static CarIcon breakdown(JSONArray values) {
-        if (values == null || values.length()!=3) return null;
-        double total=0;
-        for(int i=0;i<3;i++) total+=Math.max(0,values.optDouble(i));
-        if (!Double.isFinite(total) || total<=0) return null;
-        Bitmap bitmap=Bitmap.createBitmap(192,64,Bitmap.Config.ARGB_8888);
-        Canvas c=new Canvas(bitmap);
-        Paint p=new Paint();
-        int[] colors={GOLD,0xff51ceb1,0xff788de7};
-        float x=0;
-        for(int i=0;i<3;i++){
-            float end=x+(float)(192*Math.max(0,values.optDouble(i))/total);
-            p.setColor(colors[i]);
-            c.drawRect(x,16,end,48,p);
-            x=end;
-        }
-        return original(bitmap);
     }
     static CharSequence highlight(String text) {
         SpannableString result=new SpannableString(text);

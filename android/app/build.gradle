@@ -88,7 +88,12 @@ dependencies {
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     testImplementation "androidx.car.app:app-testing:1.9.0-alpha03"
-    androidTestImplementation "androidx.car.app:app-testing:1.9.0-alpha03"
+    if (!project.hasProperty('playReleaseTest')) {
+        androidTestImplementation("androidx.car.app:app-testing:1.9.0-alpha03") {
+            // Desktop shadows belong to testImplementation only.
+            exclude group: "org.robolectric"
+        }
+    }
     testImplementation "org.robolectric:robolectric:4.16.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -19,7 +19,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
 
     <application
-        android:allowBackup="false"
+        android:allowBackup="@bool/allow_device_transfer"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/car_data_extraction_rules"
         android:icon="@mipmap/ic_launcher"

@@ -41,6 +41,7 @@ final class FuelMapSurface implements SurfaceCallback {
     private final Runnable firstFrame;
     private boolean frameReported;
     private boolean tileParsed;
+    private int consecutiveTileErrors;
     private List<CarStations.Station> stations = Collections.emptyList();
     private LatLng here;
     private final Rect stable = new Rect();
@@ -56,7 +57,7 @@ final class FuelMapSurface implements SurfaceCallback {
 
     FuelMapSurface(Context context, Consumer<CarStations.Station> select, Runnable failure, Runnable firstFrame) {
         this.firstFrame=firstFrame;
-        this.context=context.getApplicationContext();
+        this.context=context;
         this.select=select;
         this.failure=failure;
     }
@@ -76,12 +77,13 @@ final class FuelMapSurface implements SurfaceCallback {
         activeSurface=container.getSurface();
         density=container.getDpi();
         tileParsed=false;
+        consecutiveTileErrors=0;
         if(closed) { release(); return; }
         if(activeSurface==null || !activeSurface.isValid()) { fail(); return; }
         width=container.getWidth();
         height=container.getHeight();
         try {
-            MapLibre.getInstance(context);
+            MapLibre.getInstance(context.getApplicationContext());
             display=context.getSystemService(DisplayManager.class).createVirtualDisplay("Fuel stations",width,height,
                     container.getDpi(),activeSurface,DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION);
             if(display==null) { fail(); return; }
@@ -91,7 +93,8 @@ final class FuelMapSurface implements SurfaceCallback {
                     .textureMode(true).compassEnabled(false).logoEnabled(false).attributionEnabled(false));
             view=current;
             FrameLayout frame=new FrameLayout(themed);
-            frame.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            // Host rectangles and tile coordinates are physical pixels, even in RTL.
+            frame.setLayoutDirection(context.getResources().getConfiguration().getLayoutDirection());
             frame.addView(current);
             attribution=new TextView(themed);
             attribution.setText(R.string.fuel_map_attribution);
@@ -133,8 +136,12 @@ final class FuelMapSurface implements SurfaceCallback {
         } catch(RuntimeException | LinkageError unsupported) { fail(); }
     }
     void tileEvent(TileOperation op) {
-        if(op==TileOperation.Error) fail();
-        else if(op==TileOperation.EndParse) {
+        if(closed) return;
+        if(op==TileOperation.Error) {
+            // A cold start also gets three attempts. The startup timeout covers missing events.
+            if(++consecutiveTileErrors>=3) fail();
+        } else if(op==TileOperation.EndParse) {
+            consecutiveTileErrors=0;
             tileParsed=true;
             if(map!=null) map.triggerRepaint();
         }
@@ -162,16 +169,16 @@ final class FuelMapSurface implements SurfaceCallback {
         }
         return b;
     }
-    void recenter() { render(true); }
+    void recenter() { consecutiveTileErrors=0; render(true); }
     private void render(boolean fit) {
         if(map==null || width<=0 || height<=0) return;
         Rect area=new Rect(stable);
         if(!area.intersect(0,0,width,height)) area.set(0,0,width,height);
         int right=width-area.right,bottom=height-area.bottom;
-        attribution.setTranslationX(area.left);
+        boolean rtl=context.getResources().getConfiguration().getLayoutDirection()==View.LAYOUT_DIRECTION_RTL;
+        attribution.setTranslationX(rtl ? -right : area.left);
         attribution.setTranslationY(-bottom);
         attribution.setMaxWidth(area.width());
-        map.setPadding(area.left,area.top,right,bottom);
         map.clear();
         var factory=IconFactory.getInstance(context);
         List<LatLng> points=new ArrayList<>();
@@ -187,12 +194,15 @@ final class FuelMapSurface implements SurfaceCallback {
             map.addMarker(new MarkerOptions().position(point).snippet(s.lastPriceDate()).icon(factory.fromBitmap(pin(text,false))));
         }
         if(!fit || points.isEmpty()) return;
-        if(points.size()==1 || new HashSet<>(points).size()==1)
+        if(points.size()==1 || new HashSet<>(points).size()==1) {
+            map.setPadding(area.left,area.top,right,bottom);
             map.moveCamera(CameraUpdateFactory.newLatLngZoom(points.get(0),15));
-        else {
+        } else {
+            // Bounds fitting replaces persistent padding. Supply the physical host insets once.
+            map.setPadding(0,0,0,0);
             int margin=Math.min(64,Math.min(area.width(),area.height())/5);
             map.moveCamera(CameraUpdateFactory.newLatLngBounds(new LatLngBounds.Builder().includes(points).build(),
-                    margin));
+                    area.left+margin,area.top+margin,right+margin,bottom+margin));
         }
     }
     @Override public void onStableAreaChanged(Rect area) { stable.set(area); render(true); }

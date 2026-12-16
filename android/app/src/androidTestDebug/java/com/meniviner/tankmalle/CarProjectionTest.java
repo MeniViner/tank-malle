@@ -55,18 +55,19 @@ public class CarProjectionTest {
                         var context=TestCarContext.createCarContext(app);
                         context.updateHandshakeInfo(new HandshakeInfo("test.host",api));
                         var root=new StationCarScreen(context,StationCarScreen.Page.HOME);
-                        for(String id:List.of("HOME","STATIONS","INSIGHTS","QUICK")){
+                        for(String id:List.of("HOME","STATIONS","QUICK")){
                             var tabs=(TabTemplate)root.onGetTemplate();
                             tabs.getTabCallbackDelegate().sendTabSelected(id,new OnDoneCallback(){});
                             var restored=(TabTemplate)roundTrip(root.onGetTemplate());
+                            assertEquals(3,restored.getTabs().size());
                             assertEquals(id,restored.getActiveTabContentId());
                             Template content=restored.getTabContents().getTemplate();
                             assertTrue(api>=8 ? content instanceof SectionedItemTemplate : content instanceof ListTemplate);
                             if(content instanceof SectionedItemTemplate modern){
                                 for(var section:modern.getSections()) load(section);
-                                if(id.equals("INSIGHTS")) {
-                                    Row summary=(Row)load(modern.getSections().get(1)).get(0);
-                                    assertNotNull(summary.getEndImage());
+                                if(id.equals("HOME")) {
+                                    assertEquals(1,modern.getSections().size());
+                                    assertEquals(3,load(modern.getSections().get(0)).size());
                                 }
                                 if(id.equals("QUICK")) {
                                     assertEquals(1,modern.getSections().size());
@@ -134,6 +135,80 @@ public class CarProjectionTest {
                 // Serialize teardown with pixel reads and invalidate callbacks already queued.
                 runner.runOnMainSync(() -> {
                     acceptingFrames.set(false);
+                    images.setOnImageAvailableListener(null,null);
+                    surface.close();
+                });
+            }
+        }
+    }
+
+    @Test public void densePinsFitHebrewStableArea() throws Exception {
+        verifyCluster(new Locale("iw","IL"),new Rect(0,0,520,480),android.view.View.LAYOUT_DIRECTION_RTL);
+    }
+
+    @Test public void densePinsFitEnglishStableArea() throws Exception {
+        verifyCluster(Locale.US,new Rect(280,0,800,480),android.view.View.LAYOUT_DIRECTION_LTR);
+    }
+
+    private void verifyCluster(Locale locale,Rect area,int direction) throws Exception {
+        var base=runner.getTargetContext();
+        var config=new android.content.res.Configuration(base.getResources().getConfiguration());
+        config.setLocale(locale);
+        var localized=base.createConfigurationContext(config);
+        assertEquals(direction,localized.getResources().getConfiguration().getLayoutDirection());
+        var pins=new ArrayList<CarStations.Station>();
+        for(int i=0;i<4;i++) {
+            // Roughly 200 m apart. Four labelled corners force the bounds camera path.
+            pins.add(new CarStations.Station("s"+i,"Station "+i,32.09+(i/2)*.0018,34.8+(i%2)*.0022,
+                    "",true,"","",7.25+i*.01,"7 בדצמ׳"));
+        }
+        var complete=new CountDownLatch(1);
+        var failed=new AtomicBoolean();
+        var ready=new AtomicBoolean();
+        var running=new AtomicBoolean(true);
+        var diagnostic=new java.util.concurrent.atomic.AtomicReference<>("No rendered frame");
+        var surface=new FuelMapSurface(localized,s->{},()->{failed.set(true);complete.countDown();},()->ready.set(true));
+        try(var images=ImageReader.newInstance(800,480,PixelFormat.RGBA_8888,3)) {
+            images.setOnImageAvailableListener(reader->{
+                if(!running.get()) return;
+                try(var image=reader.acquireLatestImage()) {
+                    if(image==null || !ready.get()) return;
+                    var plane=image.getPlanes()[0];
+                    var buffer=plane.getBuffer();
+                    int[] pixels=new int[4];
+                    int outside=0;
+                    Rect bounds=new Rect();
+                    int stride=plane.getRowStride(),step=plane.getPixelStride();
+                    for(int y=0;y<480;y++) for(int x=0;x<800;x++) {
+                        int i=y*stride+x*step;
+                        if((buffer.get(i)&255)<=235 || (buffer.get(i+1)&255)<=180 || (buffer.get(i+2)&255)>=55) continue;
+                        bounds.union(x,y,x+1,y+1);
+                        if(!area.contains(x,y)) outside++;
+                        pixels[(y>=area.centerY()?2:0)+(x>=area.centerX()?1:0)]++;
+                    }
+                    diagnostic.set(locale+" stable="+area+" pins="+bounds+" outside="+outside+" counts="+Arrays.toString(pixels));
+                    // Require the full pin silhouettes in all four quadrants, away from the clip edges.
+                    // At 160 dpi a price marker has about 580 solid gold pixels after text and scaling.
+                    int min=Arrays.stream(pixels).min().orElse(0);
+                    int max=Arrays.stream(pixels).max().orElse(0);
+                    if(min>400 && min>max*0.8) {
+                        if(outside>0 || bounds.left<=area.left || bounds.top<=area.top
+                                || bounds.right>=area.right || bounds.bottom>=area.bottom) failed.set(true);
+                        complete.countDown();
+                    }
+                }
+            },new Handler(Looper.getMainLooper()));
+            try {
+                runner.runOnMainSync(()->{
+                    surface.update(pins,null);
+                    surface.onSurfaceAvailable(new SurfaceContainer(images.getSurface(),800,480,160));
+                    surface.onStableAreaChanged(area);
+                });
+                boolean captured=complete.await(20,TimeUnit.SECONDS);
+                assertTrue(diagnostic.get(),captured && !failed.get());
+            } finally {
+                runner.runOnMainSync(()->{
+                    running.set(false);
                     images.setOnImageAvailableListener(null,null);
                     surface.close();
                 });
