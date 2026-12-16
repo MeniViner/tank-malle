@@ -94,7 +94,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
     @Override public void onStart(@NonNull LifecycleOwner owner) {
         visible = true;
         if ((page == Page.HOME || page == Page.RANGE) && getCarContext().getCarAppApiLevel() >= 6) readings.start(getCarContext(), () -> {
-            if (visible && active == Section.HOME) invalidate();
+            if (visible && (page == Page.RANGE || active == Section.HOME)) invalidate();
         });
         if (page == Page.HOME) {
             CarDashboardPlugin.record(getCarContext(),"shown");
@@ -611,7 +611,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         if(surfaceFailed && (!usableFix(120_000,100) || !searchText.trim().isEmpty()))
             return new MessageTemplate.Builder("טעינת המפה נכשלה. אפשר לעבור לתחנות ולחיפוש.")
                     .setTitle("מפת תחנות").setHeaderAction(Action.BACK)
-                    .addAction(new Action.Builder().setTitle("לרשימת התחנות").setOnClickListener(() -> openSearchOrStations(false)).build())
+                    .addAction(new Action.Builder().setTitle(searchText.trim().isEmpty() ? "לרשימת התחנות" : "להמשך החיפוש").setOnClickListener(() -> openSearchOrStations(false)).build())
                     .addAction(new Action.Builder().setTitle("רענון המפה").setOnClickListener(this::refreshMap).build()).build();
         if(getCarContext().getCarAppApiLevel()>=7 && !surfaceFailed) return stationContent(data,true);
         boolean located = usableFix(120_000, 100);
@@ -627,7 +627,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             String retryLabel = located ? "פתיחת המפה" : pendingMapFix != null ? "מחפש מיקום…" : "בדיקה מחדש";
             return new MessageTemplate.Builder(instruction).setTitle("מפת תחנות").setHeaderAction(Action.BACK)
                     .addAction(new Action.Builder().setTitle(retryLabel).setOnClickListener(this::retryMapLocation).build())
-                    .addAction(new Action.Builder().setTitle("לרשימת התחנות").setOnClickListener(() -> openSearchOrStations(false)).build()).build();
+                    .addAction(new Action.Builder().setTitle(searchText.trim().isEmpty() ? "לרשימת התחנות" : "להמשך החיפוש").setOnClickListener(() -> openSearchOrStations(false)).build()).build();
         }
         retryRequested = false;
         if (catalog == null && loadingCatalog)
@@ -638,7 +638,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             return new MessageTemplate.Builder(count == 0 ? "תצוגת המפה אינה זמינה במסך הזה." :
                     catalog == null ? "רשימת התחנות לא נטענה." : "לא נמצאו תחנות בטווח 50 ק״מ.")
                     .setTitle("מפת תחנות").setHeaderAction(Action.BACK)
-                    .addAction(new Action.Builder().setTitle("לרשימת התחנות").setOnClickListener(() -> openSearchOrStations(false)).build())
+                    .addAction(new Action.Builder().setTitle(searchText.trim().isEmpty() ? "לרשימת התחנות" : "להמשך החיפוש").setOnClickListener(() -> openSearchOrStations(false)).build())
                     .addAction(new Action.Builder().setTitle("רענון המפה").setOnClickListener(this::refreshMap).build()).build();
         }
         // Pins already carry positions. Do not ask the projection host to start a second

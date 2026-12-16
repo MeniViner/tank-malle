@@ -458,6 +458,7 @@ public class CarHomeScreenTest {
             var result=screen.onGetTemplate();
             if(located) assertTrue(result instanceof PlaceListMapTemplate);
             else {
+                assertEquals("לרשימת התחנות",((MessageTemplate)result).getActions().get(0).getTitle().toString());
                 click(((MessageTemplate)result).getActions().get(0).getOnClickDelegate());
                 assertTrue(latest().onGetTemplate() instanceof ListTemplate);
             }
@@ -493,6 +494,7 @@ public class CarHomeScreenTest {
         surface.tileEvent(TileOperation.EndParse);
         for(int i=0;i<3;i++) surface.tileEvent(TileOperation.Error);
         var notice=(MessageTemplate)screen.onGetTemplate();
+        assertEquals("להמשך החיפוש",notice.getActions().get(0).getTitle().toString());
         click(notice.getActions().get(0).getOnClickDelegate());
         var search=(SearchTemplate)latest().onGetTemplate();
         assertEquals("הבית",search.getInitialSearchText());
