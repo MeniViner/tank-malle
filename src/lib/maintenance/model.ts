@@ -22,6 +22,9 @@ export interface VehicleExpense extends CareBase {
    * before the flag existed need no migration and stay readable by older builds.
    */
   excluded?: boolean;
+  /** Optional user-confirmed parking metadata; never inferred from a generic expense. */
+  parkingCity?: string;
+  parkingPlace?: string;
 }
 export interface OdometerReading extends CareBase { day: string; odometer: number; notes: string }
 export type CareRecord = ServiceEvent | MaintenancePlan | VehicleExpense | OdometerReading;
@@ -43,7 +46,7 @@ export function validCareRecord(collection: CareCollection, record: unknown): re
   const keys: Record<CareCollection,string[]> = {
     serviceEvents: ['id','schemaVersion','version','day','title','jobs','odometer','costAgorot','garage','notes','completedPlanIds'],
     maintenancePlans: ['id','schemaVersion','version','title','job','dueDay','dueOdometer','intervalMonths','intervalKm','basis','source','notes','active'],
-    vehicleExpenses: ['id','schemaVersion','version','day','title','category','costAgorot','notes','excluded'],
+    vehicleExpenses: ['id','schemaVersion','version','day','title','category','costAgorot','notes','excluded','parkingCity','parkingPlace'],
     odometerReadings: ['id','schemaVersion','version','day','odometer','notes'],
   };
   if (!Object.hasOwn(keys,collection) || Object.keys(r).some(key=>!keys[collection].includes(key))) return false;
@@ -56,7 +59,8 @@ export function validCareRecord(collection: CareCollection, record: unknown): re
   if (!validDay(r.day)) return false;
   if (collection === 'odometerReadings') return integer(r.odometer,9999999);
   if (!text(r.title,120) || !(r.title as string).trim() || !optionalInt(r.costAgorot,100000000)) return false;
-  if (collection === 'vehicleExpenses') return Object.hasOwn(EXPENSES,String(r.category)) && (!Object.hasOwn(r,'excluded') || typeof r.excluded === 'boolean');
+  if (collection === 'vehicleExpenses') return Object.hasOwn(EXPENSES,String(r.category)) && (!Object.hasOwn(r,'excluded') || typeof r.excluded === 'boolean') &&
+    ['parkingCity','parkingPlace'].every(key => !Object.hasOwn(r,key) || (r.category === 'parking' && text(r[key],120) && !!(r[key] as string).trim()));
   return optionalInt(r.odometer,9999999) && text(r.garage,160) && Array.isArray(r.jobs) && r.jobs.length>0 && r.jobs.length<=8 && r.jobs.every(j => Object.hasOwn(JOBS,String(j))) &&
     Array.isArray(r.completedPlanIds) && r.completedPlanIds.length<=8 && r.completedPlanIds.every(id => text(id,64) && !!id && !id.includes('/'));
 }

@@ -83,7 +83,7 @@ test("five navigation slots keep the visible refuel label and only the four main
     const nav = page.getByTestId("tab-bar");
     await expect(nav).toBeVisible();
     await expect(nav.getByRole("link")).toHaveCount(4);
-    await expect(nav.locator(":scope > *")).toHaveCount(5);
+    await expect(nav.locator(":scope > :not([data-testid=parking-fab])")).toHaveCount(5);
     await expect(nav.getByRole("link")).toHaveText(["בית", "יומן", "תובנות", "רכב"]);
     await expect(page.getByTestId(`tab-${active}`)).toHaveAttribute("aria-current", "page");
     for (const link of await nav.getByRole("link").all()) {

@@ -32,10 +32,12 @@ service cloud.firestore {
     }
     function validCareExpense(d) {
       // `excluded` ("לכלול בעלות הרכב" switched off) is optional; missing = included.
-      return d.keys().hasOnly(['schemaVersion','version','day','category','title','costAgorot','notes','excluded'])
+      return d.keys().hasOnly(['schemaVersion','version','day','category','title','costAgorot','notes','excluded','parkingCity','parkingPlace'])
         && careBase(d) && careTitle(d) && careDay(d.day) && careOptionalInt(d.costAgorot,100000000)
         && d.category in ['insurance','registration','parking','toll','wash','other','refund']
-        && d.get('excluded', false) is bool;
+        && d.get('excluded', false) is bool
+        && (!('parkingCity' in d) || (d.category == 'parking' && isString(d.parkingCity,120) && d.parkingCity.size() > 0))
+        && (!('parkingPlace' in d) || (d.category == 'parking' && isString(d.parkingPlace,120) && d.parkingPlace.size() > 0));
     }
     function validMileage(d) {
       return d.keys().hasOnly(['schemaVersion','version','day','odometer','notes'])

@@ -19,6 +19,11 @@
     "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
   },
   "driving": {
+    "parking_entry_opened": "פתיחות חניתי",
+    "parking_expense_saved": "הוצאות חניה שנשמרו במכשיר",
+    "parking_receipt_started": "ניסיונות קריאת קבלות חניה",
+    "parking_receipt_applied": "קבלות חניה שהועברו לבדיקה בטופס",
+    "parking_receipt_failed": "קריאות קבלה שלא הצליחו",
     "tablet_home_seen": "פתיחות בית הרכב בטאבלט",
     "tablet_station_directions": "בקשות לניווט מהטאבלט לתחנה",
     "car_entry_reminder_shown": "סנכרונים עם התראה בטלפון בכניסה לרכב",

@@ -6,7 +6,7 @@ import { subscribeResilient } from '../lib/subscribeResilient';
 import { useAuth } from './AuthContext';
 import { useData } from './DataContext';
 import { useMaintenance } from '../hooks/useMaintenance';
-import { CARE_COLLECTIONS, localDay, validCareRecord, type CareData, type Job, type MaintenancePlan } from '../lib/maintenance/model';
+import { CARE_COLLECTIONS, localDay, validCareRecord, type CareData, type Job, type VehicleExpense, type MaintenancePlan } from '../lib/maintenance/model';
 import { EXTRA_COLLECTIONS, decodeVehicleRecord, validVehicleRecord, type NotificationState, type VehicleCollection, type VehicleRecord } from '../lib/vehicle/model';
 import { advanceNotificationBaseline, notificationBaseline } from '../lib/vehicle/notificationBaseline';
 import { emptyExtraSources, recordExtraSourceError, type ExtraSourceState } from '../lib/vehicle/sourceState';
@@ -18,7 +18,7 @@ const EMPTY_DEMO_CARE: Readonly<Record<string, unknown[]>> = Object.freeze({});
 
 export interface EditingRecord {
   stop?: import('../lib/native/parkedStops').ParkedStop;
-  collection: VehicleCollection; record?: VehicleRecord; completePlan?: MaintenancePlan; initialJob?: Job; odometerIntent?: 'current';
+  collection: VehicleCollection; record?: VehicleRecord; completePlan?: MaintenancePlan; initialJob?: Job; initialExpense?: VehicleExpense['category']; odometerIntent?: 'current';
   /** A new reminder prefilled from the service just saved. */
   planDefaults?: PlanDefaults;
   /** Right after a service: ask whether to set a reminder for the next one (with these defaults). */

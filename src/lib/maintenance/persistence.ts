@@ -19,7 +19,7 @@ export function carePayloadMatches(a: OutboxPayload, b: OutboxPayload): boolean 
  * leave `excluded: true` on the server.
  */
 /** Optional record fields that are written only when true (see normalizeCareRecord). Merge semantics are unchanged for everything else. */
-const OMITTED_WHEN_FALSE = ['excluded'] as const;
+const OMITTED_WHEN_FALSE = ['excluded','parkingCity','parkingPlace'] as const;
 export function careReplacementPatch(payload: OutboxPayload, stored: OutboxPayload | null): Record<string, unknown | FieldValue> {
   const patch: Record<string, unknown | FieldValue> = { ...payload };
   for (const key of OMITTED_WHEN_FALSE) if (stored && Object.hasOwn(stored, key) && !Object.hasOwn(payload, key)) patch[key] = deleteField();

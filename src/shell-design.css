@@ -46,6 +46,14 @@
   box-shadow: none;
 }
 .tm-tab-link:active .tm-tab-icon-pill { transform: scale(.92); }
+.tm-parking-fab {
+  position: absolute; left: 50%; top: -76px; transform: translateX(-50%);
+  width: 84px; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 4px;
+  border: 1px solid var(--line-control); border-radius: var(--r-md);
+  background: var(--surface); color: var(--ink); font: 700 13px/1 var(--font-sans);
+  box-shadow: var(--shadow-card);
+}
+.tm-parking-fab:active { background: var(--surface-2); }
 .tm-refuel-fab {
   justify-self: center;
   align-self: start;

@@ -1,4 +1,4 @@
-.home-page { flex: 1; padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+.home-page { flex: 1; padding-bottom: calc(164px + env(safe-area-inset-bottom, 0px)); }
 /* v3 rhythm: one even gap between blocks (prototype density pass: 26px); a block = label → number → one support line. */
 .home-body { display: flex; flex-direction: column; gap: 26px; padding: 2px 20px 28px; min-width: 0; }
 .home-status { margin: 4px 0 -8px; color: var(--ink); font: 400 15px/1.45 var(--font-sans); }

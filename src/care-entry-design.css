@@ -190,3 +190,7 @@
 }
 .care-v2-editor .care-choice-multi > svg:first-child { width: 1.125em; height: 1.125em; }
 .care-v2-editor .care-choice-multi > .care-choice-box { width: 1em; height: 1em; margin: 0; }
+.care-parking-details { display: grid; gap: 12px; }
+.care-parking-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.care-parking-suggestions small { width: 100%; color: var(--ink-2); }
+.care-parking-suggestions button { min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
