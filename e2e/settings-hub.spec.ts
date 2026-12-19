@@ -83,9 +83,10 @@ test('notification controls drive real inbox items and mileage thresholds withou
     const toggle = page.getByRole('switch',{name:label,exact:true}); await expect(toggle).toBeChecked();await toggle.click();await expect(toggle).not.toBeChecked();
   }
   const defaultKm=page.getByRole('button',{name:'1,000 ק״מ',exact:true});
+  await expect(defaultKm).toHaveAttribute('aria-disabled','true');
+  await page.getByRole('button',{name:'500 ק״מ',exact:true}).click();
   await defaultKm.click();
   await expect(defaultKm).toHaveAttribute('aria-pressed','false');
-  await page.getByRole('button',{name:'500 ק״מ',exact:true}).click();
   await expect.poll(()=>profileSettings(uid)).toMatchObject({issueNotifications:false,priceNotifications:false,syncNotifications:false,reminderAt500Km:true,reminderAt1000Km:false});
   await page.getByTestId('account-all-notifications').click();
   for (const title of [issue.title,plan.title,/מחיר בנזין 95/]) await expect(heading(title)).toHaveCount(0);
@@ -205,6 +206,7 @@ test('advance reminders are independently toggleable and create separate in-app 
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'הגדרת התראות למכשיר'}).click();
+  await days.getByRole('button',{name:'יום',exact:true}).click();
   await week.click();await fortnight.click();
   await expect(week).toHaveAttribute('aria-pressed','false');
   await expect(fortnight).toHaveAttribute('aria-pressed','false');

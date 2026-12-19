@@ -15,7 +15,8 @@ export function isThresholdField(field: NotificationPreferenceField): field is R
 
 export function isLastReminderThreshold(settings: Partial<UserSettings>, field: ReminderThresholdField) {
   const { days, km } = notificationPreferences(settings);
-  return days.length + km.length === 1 && reminderThresholdSelected(settings, field);
+  return (days.length === 1 && DAY_REMINDER_FIELDS.some((key,i) => key === field && REMINDER_LEAD_DAYS[i] === days[0])) ||
+    (km.length === 1 && KM_REMINDER_FIELDS.some((key,i) => key === field && REMINDER_LEAD_KM[i] === km[0]));
 }
 
 export function reminderThresholdSelected(settings: Partial<UserSettings>, field: ReminderThresholdField) {
@@ -30,10 +31,11 @@ export function notificationPreferences(settings: Partial<UserSettings>) {
   const legacyDays = REMINDER_LEAD_DAYS.find(value => value === settings.reminderLeadDays) ?? 7;
   const legacyKm = REMINDER_LEAD_KM.find(value => value === settings.reminderLeadKm) ?? 1000;
   // Missing per-option fields inherit only the legacy selection on that axis.
-  // Explicit false survives reload. A legacy all-off record still has one effective time threshold.
+  // Explicit false survives reload. A legacy empty group still has one effective choice for its axis.
   const pickedDays = REMINDER_LEAD_DAYS.filter((value,i) => typeof settings[DAY_REMINDER_FIELDS[i]] === 'boolean' ? settings[DAY_REMINDER_FIELDS[i]] : value === legacyDays);
-  const km = REMINDER_LEAD_KM.filter((value,i) => typeof settings[KM_REMINDER_FIELDS[i]] === 'boolean' ? settings[KM_REMINDER_FIELDS[i]] : value === legacyKm);
-  const days = pickedDays.length || km.length ? pickedDays : [legacyDays];
+  const pickedKm = REMINDER_LEAD_KM.filter((value,i) => typeof settings[KM_REMINDER_FIELDS[i]] === 'boolean' ? settings[KM_REMINDER_FIELDS[i]] : value === legacyKm);
+  const days = pickedDays.length ? pickedDays : [legacyDays];
+  const km = pickedKm.length ? pickedKm : [legacyKm];
   return {
     reminders: settings.reminderNotifications !== false,
     issues: settings.issueNotifications !== false,

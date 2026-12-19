@@ -26,7 +26,6 @@ export function NotificationSettings({ showInbox = true }: { showInbox?: boolean
   const { user } = useAuth();
   const { settings, pendingNotificationPreferences, toggleNotificationPreference } = useData();
   const prefs = notificationPreferences({ ...settings, ...pendingNotificationPreferences });
-  const lockLast = prefs.days.length + prefs.km.length === 1;
   const switchId = useId();
   const reminderHint = useId();
   const capture = useAccountScope(user?.uid);
@@ -58,14 +57,14 @@ export function NotificationSettings({ showInbox = true }: { showInbox?: boolean
     <section className="account-section" aria-labelledby="settings-notification-lead">
       <h2 id="settings-notification-lead" className="account-section-title">מתי להתריע</h2>
       <div className="tm-group">
-        <div className="settings-choice-row"><h3>זמן לפני טיפול</h3><ThresholdPicker hintId={reminderHint} lockLast={lockLast} label="זמן התראה מראש" options={REMINDER_LEAD_DAYS.map((v,i)=>({label:DAY_REMINDER_LABELS[i],selected:prefs.days.includes(v),toggle:()=>togglePreference(DAY_REMINDER_FIELDS[i])}))}/></div>
-        <div className="settings-choice-row"><h3>מרחק לפני טיפול</h3><ThresholdPicker hintId={reminderHint} lockLast={lockLast} label="מרחק התראה מראש" options={REMINDER_LEAD_KM.map((v,i)=>({label:KM_REMINDER_LABELS[i],selected:prefs.km.includes(v),toggle:()=>togglePreference(KM_REMINDER_FIELDS[i])}))}/></div>
+        <div className="settings-choice-row"><h3>זמן לפני טיפול</h3><ThresholdPicker hintId={reminderHint} lockLast={prefs.days.length === 1} label="זמן התראה מראש" options={REMINDER_LEAD_DAYS.map((v,i)=>({label:DAY_REMINDER_LABELS[i],selected:prefs.days.includes(v),toggle:()=>togglePreference(DAY_REMINDER_FIELDS[i])}))}/></div>
+        <div className="settings-choice-row"><h3>מרחק לפני טיפול</h3><ThresholdPicker hintId={reminderHint} lockLast={prefs.km.length === 1} label="מרחק התראה מראש" options={REMINDER_LEAD_KM.map((v,i)=>({label:KM_REMINDER_LABELS[i],selected:prefs.km.includes(v),toggle:()=>togglePreference(KM_REMINDER_FIELDS[i])}))}/></div>
       </div>
       {preferenceFailure && <p className="account-error" role="alert">ההעדפה לא נשמרה. בדקו את החיבור ונסו שוב.</p>}
       <p className="account-note settings-reminder-example">אפשר לבחור למשל שבוע מראש וגם 500 ק״מ לפני הטיפול. לביטול בחירה, הקישו עליה שוב.</p>
       <p id={reminderHint} className="settings-reminder-minimum" data-testid="reminder-minimum">
         <InfoIcon size={16} aria-hidden="true" />
-        <span>לפחות אפשרות אחת נשארת פעילה.</span>
+        <span>לפחות אפשרות אחת נשארת פעילה בכל קבוצה.</span>
       </p>
     </section>
   </>;

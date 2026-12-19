@@ -87,25 +87,34 @@ test('rapid repeat touch for switches and chips does not wait for the local writ
 });
 
 
-test('the last active reminder remains touch-safe and can be replaced by a time or distance choice', async ({ page }) => {
+test('the last active reminder in each group stays on and can be replaced within that group', async ({ page }) => {
   const { uid } = await openNotifications(page);
   const week = threshold(page, 'שבוע');
   const km = threshold(page, '1,000 ק״מ');
   const soon = threshold(page, 'יום');
-  await km.tap();
-  await expect(week).toHaveAttribute('aria-disabled', 'true');
-  await week.scrollIntoViewIfNeeded();
-  const pos = await week.boundingBox();
-  if (!pos) throw new Error('Last selected button is not visible');
-  await page.touchscreen.tap(pos.x + pos.width / 2, pos.y + pos.height / 2);
-  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  const shortDistance = threshold(page, '500 ק״מ');
+  const touchSelected = async (choice: typeof week) => {
+    await expect(choice).toHaveAttribute('aria-disabled', 'true');
+    await choice.scrollIntoViewIfNeeded();
+    const pos = await choice.boundingBox();
+    if (!pos) throw new Error('Last selected button is not visible');
+    await page.touchscreen.tap(pos.x + pos.width / 2, pos.y + pos.height / 2);
+    await expect(choice).toHaveAttribute('aria-pressed', 'true');
+  };
+  await touchSelected(week);
+  await touchSelected(km);
   await soon.tap();
   await week.tap();
   await expect(week).toHaveAttribute('aria-pressed', 'false');
-  await expect(soon).toHaveAttribute('aria-disabled', 'true');
-  await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ reminderAt7Days: false, reminderAt1Day: true, reminderAt1000Km: false });
+  await touchSelected(soon);
+  await expect(km).toHaveAttribute('aria-disabled', 'true');
+  await shortDistance.tap();
+  await km.tap();
+  await expect(km).toHaveAttribute('aria-pressed', 'false');
+  await touchSelected(shortDistance);
+  await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ reminderAt7Days: false, reminderAt1Day: true, reminderAt500Km: true, reminderAt1000Km: false });
   const notice = page.getByTestId('reminder-minimum');
-  await expect(notice).toHaveText('לפחות אפשרות אחת נשארת פעילה.');
+  await expect(notice).toHaveText('לפחות אפשרות אחת נשארת פעילה בכל קבוצה.');
   for (const [width, color] of [[393, 'dark'], [320, 'light']] as const) {
     await page.setViewportSize({ width, height: 736 });
     await page.emulateMedia({ colorScheme: color });

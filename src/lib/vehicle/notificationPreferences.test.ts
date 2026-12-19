@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { notificationPreferences } from './notificationPreferences';
+import { isLastReminderThreshold, notificationPreferences } from './notificationPreferences';
 import { reminderRows } from './derived';
 import { EMPTY_CARE } from '../maintenance/model';
 import { validVehicleRecord, vehiclePayload } from './model';
@@ -24,14 +24,18 @@ it('preserves old state documents and stores deletion only as an occurrence tomb
 
 it('takes independent boolean toggles, preserving legacy defaults when unedited', () => {
   expect(notificationPreferences({reminderLeadDays:3,reminderLeadKm:500})).toMatchObject({days:[3],km:[500],multiThresholds:false});
-  expect(notificationPreferences({reminderLeadDays:3,reminderAt7Days:true,reminderAt14Days:true,reminderAt1000Km:false})).toMatchObject({days:[3,7,14],km:[],multiThresholds:true});
-  expect(notificationPreferences({reminderAt7Days:false,reminderAt1000Km:false})).toMatchObject({days:[7],km:[],leadDays:7,leadKm:0,multiThresholds:true});
+  expect(notificationPreferences({reminderLeadDays:3,reminderAt7Days:true,reminderAt14Days:true,reminderAt1000Km:false})).toMatchObject({days:[3,7,14],km:[1000],multiThresholds:true});
+  expect(notificationPreferences({reminderAt7Days:false,reminderAt1000Km:false})).toMatchObject({days:[7],km:[1000],leadDays:7,leadKm:1000,multiThresholds:true});
 });
 
 
-it('keeps a single effective time choice for old all-off records, but permits a distance-only choice', () => {
+it('preserves an effective choice independently in both groups when reading old all-off records', () => {
   const allOff = { reminderAt1Day:false, reminderAt3Days:false, reminderAt7Days:false, reminderAt14Days:false,
     reminderAt500Km:false, reminderAt1000Km:false, reminderAt2000Km:false };
-  expect(notificationPreferences(allOff)).toMatchObject({ days:[7], km:[] });
-  expect(notificationPreferences({...allOff,reminderAt500Km:true})).toMatchObject({ days:[], km:[500] });
+  expect(notificationPreferences(allOff)).toMatchObject({ days:[7], km:[1000] });
+  expect(notificationPreferences({...allOff,reminderLeadDays:3,reminderLeadKm:2000})).toMatchObject({ days:[3], km:[2000] });
+  expect(notificationPreferences({...allOff,reminderAt500Km:true})).toMatchObject({ days:[7], km:[500] });
+  expect(isLastReminderThreshold({...allOff,reminderAt500Km:true,reminderAt2000Km:true}, 'reminderAt7Days')).toBe(true);
+  expect(isLastReminderThreshold({...allOff,reminderAt3Days:true,reminderAt14Days:true}, 'reminderAt1000Km')).toBe(true);
+  expect(isLastReminderThreshold({reminderAt3Days:true}, 'reminderAt7Days')).toBe(false);
 });
