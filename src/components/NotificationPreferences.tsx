@@ -1,3 +1,4 @@
+import { SETTINGS_SURFACE_STATE } from '../lib/accountRoutes';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { notificationPreferences, REMINDER_LEAD_DAYS, REMINDER_LEAD_KM, DAY_REMINDER_FIELDS, KM_REMINDER_FIELDS, DAY_REMINDER_LABELS, KM_REMINDER_LABELS } from '../lib/vehicle/notificationPreferences';
@@ -27,7 +28,7 @@ export function NotificationSettings({ showInbox = true }: { showInbox?: boolean
       <h2 id="settings-device-notifications" className="account-section-title">במכשיר הזה</h2>
       <div className="tm-group">
         <PushNotificationsSection compact />
-        {showInbox && <GroupRow testId="account-all-notifications" icon={<ArchiveIcon/>} title="כל ההתראות" onClick={() => navigate('/notifications')}/>}
+        {showInbox && <GroupRow testId="account-all-notifications" icon={<ArchiveIcon/>} title="כל ההתראות" onClick={() => navigate('/notifications', {state:SETTINGS_SURFACE_STATE})}/>}
       </div>
     </section>
     <section className="account-section" aria-labelledby="settings-inbox-notifications">

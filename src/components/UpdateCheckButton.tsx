@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CheckIcon, InfoIcon, RefreshIcon } from './icons';
 import { checkAppUpdate, type UpdateCheck, type UpdateCheckResult } from '../lib/appUpdates';
 import { APP_VERSION, BUILD_COMMIT, BUILD_DIRTY } from '../lib/version';
 
@@ -20,8 +21,11 @@ export function UpdateCheckButton({ compact = false }: { compact?: boolean } = {
         catch { setResult({status:'error'}); }
         finally { setChecking(false); }
       }}>
-      {checking ? 'בודקים עדכון…' : 'בדיקת עדכון'}
+      {compact && <RefreshIcon size={15} aria-hidden="true"/>}{checking ? 'בודקים עדכון…' : 'בדיקת עדכון'}
     </button>
-    <p role="status" className={compact ? "settings-update-status" : "px-3 text-center text-[13px] text-muted"}>{result ? RESULT[result.status] : ''}</p>
+    <p role="status" data-update-state={result?.status} className={compact ? "settings-update-status" : "px-3 text-center text-[13px] text-muted"}>
+      {compact && result ? result.status === 'current' ? <CheckIcon size={15} aria-hidden="true"/> : <InfoIcon size={15} aria-hidden="true"/> : null}
+      {result ? RESULT[result.status] : ''}
+    </p>
   </div>;
 }

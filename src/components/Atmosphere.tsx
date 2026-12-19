@@ -19,9 +19,9 @@ function variantFor(route: string): string {
 }
 const serverAtmosphereHost = () => null;
 /** One static SVG: full-screen native entry dialogs can host the same atmosphere. */
-export const Atmosphere = memo(function Atmosphere({ route }: { route: string }) {
+export const Atmosphere = memo(function Atmosphere({ route, solid = false }: { route: string; solid?: boolean }) {
   const host = useSyncExternalStore(subscribeModalLayers, getModalAtmosphereHost, serverAtmosphereHost);
-  const content = <div className="tm-atmosphere" data-variant={variantFor(host?.dataset.atmosphereRoute ?? route)} aria-hidden="true" data-testid="app-atmosphere">
+  const content = <div className="tm-atmosphere" data-variant={solid && !host ? "none" : variantFor(host?.dataset.atmosphereRoute ?? route)} aria-hidden="true" data-testid="app-atmosphere">
     <span className="tm-atmosphere-wash" />
     <span className="tm-atmosphere-glow" />
     <svg className="tm-atmosphere-dial" viewBox="0 0 420 420" fill="none">

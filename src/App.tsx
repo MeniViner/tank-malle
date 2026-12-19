@@ -1,4 +1,4 @@
-import { isActivityDestination } from "./lib/accountRoutes";
+import { isActivityDestination, isSettingsSurface } from "./lib/accountRoutes";
 import { Atmosphere } from "./components/Atmosphere";
 import { VehicleYear, ReminderDetail, IssueDetail } from "./screens/VehicleDetails";
 import { Notifications } from "./screens/Notifications";
@@ -60,14 +60,14 @@ const needsFirstVehicle = (pathname: string, vehicleCount: number, skipped = fal
 
 /** Entry screens can replace a route; keep the one atmosphere on that screen. */
 function AppAtmosphere() {
-  const { pathname } = useLocation();
+  const { pathname, search, state } = useLocation();
   const { user, loading, signingOut } = useAuth();
   const { ready, vehicles, accountDeletionPending } = useData();
   const skipped = useFirstVehicleSkipped(user?.uid);
   const route = pathname.startsWith("/legal") ? pathname : !user ? "/"
-    : !loading && !signingOut && ready && !accountDeletionPending && needsFirstVehicle(pathname, vehicles.length, skipped)
-      ? "/vehicles/new" : pathname;
-  return <Atmosphere route={route} />;
+    : !loading && !signingOut && ready && accountDeletionPending ? "/account"
+    : !loading && !signingOut && ready && needsFirstVehicle(pathname, vehicles.length, skipped) ? "/vehicles/new" : pathname;
+  return <Atmosphere route={route} solid={isSettingsSurface(route, route === pathname ? search : '', route === pathname ? state : undefined)} />;
 }
 
 export default function App() {
@@ -111,7 +111,7 @@ function Shell() {
   // when someone wants to read them.
   if (location.pathname.startsWith("/legal")) {
     return (
-      <div className="app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col">
+      <div data-solid-settings="true" className="app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col">
         <Routes>
           <Route path="/legal/:doc" element={<Legal />} />
           <Route path="*" element={<Navigate to="/legal/terms" replace />} />
@@ -159,7 +159,8 @@ function Shell() {
   const showTabBar = !contextualTankPrefs && !isActivityDestination(location.pathname, location.state) && ["/", "/history", "/stats", "/vehicle"].includes(location.pathname.replace(/\/+$/, "") || "/");
 
   return (
-    <div className={`app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col${tablet ? " tablet-shell" : ""}`}
+    <div data-solid-settings={isSettingsSurface(location.pathname, location.search, location.state) || undefined}
+      className={`app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col${tablet ? " tablet-shell" : ""}`}
       data-rail={tablet && showTabBar ? true : undefined}>
       <DemoBanner />
       <Routes>

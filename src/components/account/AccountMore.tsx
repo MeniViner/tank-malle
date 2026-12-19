@@ -10,7 +10,7 @@ import { GroupRow } from "../DesignPrimitives";
 import { NumRun } from "../Fmt";
 import { Sheet } from "../Sheet";
 import { UpdateCheckButton } from "../UpdateCheckButton";
-import { CheckIcon, CopyIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
+import { CheckIcon, CopyIcon, InfoIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
 
 /** Product sharing never includes the current route, vehicle or account data. */
 export function AccountMore() {
@@ -109,20 +109,25 @@ export function AccountMore() {
       <GroupRow icon={<ShareIcon />} title="שיתוף האפליקציה" testId="account-share"
         onClick={() => void share()} disabled={sharing} chevron={false} />
     </div></section>
-    <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
-      {nativeBuild ? null : <GroupRow icon={<PhoneIcon />} testId="account-install"
+    {!nativeBuild && <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
+      <GroupRow icon={<PhoneIcon />} testId="account-install"
         title={installState === "installed" ? "האפליקציה מותקנת" : "התקנת האפליקציה"}
         subtitle={installState === "manual" ? manualInstall : undefined}
         value={installing ? "ממתינים…" : undefined}
         onClick={installState === "available" ? () => void installApp() : undefined}
         disabled={installing}>
         {installState === "installed" ? <CheckIcon size={20} aria-hidden="true" /> : null}
-      </GroupRow>}
-      <div className="settings-version-panel" data-testid="account-version">
-        <div><strong>גרסה <NumRun>{APP_VERSION}</NumRun></strong><small><NumericVersion /></small></div>
+      </GroupRow>
+    </div></section>}
+    <section className="account-section" aria-labelledby="settings-version-heading">
+      <h2 id="settings-version-heading" className="account-section-title">{nativeBuild ? 'גרסה' : 'גרסה ועדכונים'}</h2>
+      <div className="tm-group settings-version-panel" data-testid="account-version">
+        <div className="settings-build-identity"><span className="settings-tile" aria-hidden="true"><InfoIcon size={18}/></span>
+          <div><strong>גרסה <NumRun>{APP_VERSION}</NumRun></strong><small><NumericVersion /></small></div>
+        </div>
         {nativeBuild ? null : <UpdateCheckButton compact />}
       </div>
-    </div></section>
+    </section>
 
     <Sheet open={manualOpen} onClose={() => setManualOpen(false)} title="שיתוף האפליקציה">
       <div className="flex flex-col gap-4">

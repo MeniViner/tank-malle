@@ -21,3 +21,14 @@ export function isActivityDestination(pathname: string, state: unknown) {
   const origin = state && typeof state === 'object' && 'accountReturn' in state ? state.accountReturn : null;
   return origin === ACTIVITY_RETURN_STATE.accountReturn && ['/history', '/vehicle', '/settings/vehicles'].includes(pathname);
 }
+
+export const SETTINGS_SURFACE_STATE = { fromSettingsSurface: true } as const;
+/** Pushed settings surfaces use solid colors. The regular Home/Vehicle/Journal tabs keep their design. */
+export function isSettingsSurface(pathname: string, search = '', state?: unknown) {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (/^\/(account|settings|legal)(?:\/|$)/.test(path) || path.startsWith('/vehicle/edit/') || path === '/feedback') return true;
+  if (path === '/vehicle' && new URLSearchParams(search).get('tab') === 'prefs') return true;
+  if (isActivityDestination(path, state)) return true;
+  const fromSettings = state && typeof state === 'object' && 'fromSettingsSurface' in state && state.fromSettingsSurface === true;
+  return !!fromSettings && ['/vehicles/new', '/notifications', '/drive-stop', '/admin'].includes(path);
+}

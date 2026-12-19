@@ -9,11 +9,15 @@ body:has(.settings-account) .tm-sheet-panel,body:has(.settings-account) .tm-conf
 .settings-thresholds .tm-segment { display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:2px 3px; }
 .settings-thresholds .tm-segment svg { flex:none; }
 
-.settings-version-panel { padding: 10px 13px; display:grid; gap:7px; border-top: 1px solid var(--line); background:var(--settings-panel); }
-.settings-version-panel>div:first-child strong { font-size:14px; }
-.settings-version-panel small { display:block;color:var(--ink-2);font-size:12px; }
-.settings-update-result { display:flex;flex-direction:column;align-items:flex-start;gap:4px; }
-.settings-check-update { min-height:44px;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--settings-soft);font-size:13px;font-weight:700;color:var(--ink); }
-.settings-check-update:disabled{opacity:.7}
-.settings-update-status { color:var(--ink-2);font-size:13px;line-height:1.4; }
-.settings-update-status:empty { margin:0;display:none; }
+.settings-version-panel { position:relative; padding:12px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px 8px; align-items:center; }
+.settings-build-identity { display:flex; align-items:center; gap:8px; min-width:0; }
+.settings-build-identity strong { font-size:14px; }
+.settings-build-identity small { display:block;color:var(--ink-2);font-size:12px;line-height:1.45;overflow-wrap:anywhere; }
+.settings-update-result { display:contents; }
+.settings-check-update { display:inline-flex;gap:5px;align-items:center;justify-content:center;min-height:44px;padding:6px 9px;border:1px solid var(--line);border-radius:10px;background:var(--settings-soft);font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap; }
+.settings-check-update svg { flex:none; }
+.settings-check-update:disabled { opacity:.7; }
+.settings-update-status { display:flex;align-items:center;gap:6px;grid-column:1/-1;border-radius:9px;background:var(--settings-soft);color:var(--ink-2);font-size:13px;line-height:1.45;padding:8px 9px; }
+.settings-update-status svg { flex:none; }
+.settings-update-status[data-update-state="available"] { background:var(--warning-soft);color:var(--warning-ink); }
+.settings-update-status:not([data-update-state]) { position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%); }

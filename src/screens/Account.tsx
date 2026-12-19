@@ -1,3 +1,4 @@
+import { SETTINGS_SURFACE_STATE } from "../lib/accountRoutes";
 import { type ComponentType } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { GroupRow } from '../components/DesignPrimitives';
@@ -78,7 +79,7 @@ function AccountBody() {
               </Link>;
             })}
           </nav>)}
-          {claimsLoaded && isAdmin ? <section className="account-section" aria-label="ניהול"><div className="tm-group"><GroupRow testId="account-admin" icon={<ShieldIcon />} title="לוח בקרה" onClick={() => navigate('/admin')}/></div></section> : null}
+          {claimsLoaded && isAdmin ? <section className="account-section" aria-label="ניהול"><div className="tm-group"><GroupRow testId="account-admin" icon={<ShieldIcon />} title="לוח בקרה" onClick={() => navigate('/admin', {state:SETTINGS_SURFACE_STATE})}/></div></section> : null}
         </div> : <div className="settings-content" data-category={category}>
           {category === 'profile' && <ProfileSection deletionPending={accountDeletionPending} openDelete={isAccountDeletionEntry(location)}/>}
           {category === 'display' && <AccountDisplay/>}
@@ -114,7 +115,7 @@ function VehicleSettings() {
       <GroupRow icon={<CarIcon/>} title="הרכבים שלי" value={label} testId="settings-vehicles" onClick={() => navigate('/settings/vehicles', {state:{accountReturn:'vehicle'}})}/>
       {activeVehicle && <GroupRow icon={<UserIcon/>} title="פרטי הרכב" testId="settings-vehicle-details" onClick={() => navigate(`/vehicle/edit/${encodeURIComponent(activeVehicle.id)}`, {state:{accountReturn:'vehicle'}})}/>}
       {activeVehicle && !electric && <GroupRow icon={<GaugeIcon/>} title="מיכל והרגלי תדלוק" subtitle="רזרבה, למידה והעדפה ידנית" testId="settings-tank-preferences" onClick={() => navigate('/vehicle?tab=prefs', {state:{accountReturn:'vehicle'}})}/>}
-      {!canCaptureTrips() && !canOfferCarEntryReminder() && activeVehicle ? <GroupRow title="רישום בעצירה" onClick={() => navigate('/drive-stop')} /> : null}
+      {!canCaptureTrips() && !canOfferCarEntryReminder() && activeVehicle ? <GroupRow title="רישום בעצירה" onClick={() => navigate('/drive-stop', {state:SETTINGS_SURFACE_STATE})} /> : null}
     </div></section>
     {activeVehicle && !electric && <AccountFuel key={activeVehicle.id}/>}
     {!electric && <AccountQuickEntry/>}
@@ -128,7 +129,7 @@ function AndroidAutoSettings() {
   return <>
     {activeVehicle && user ? <TripMeasurement key={`${user.uid}/${activeVehicle.id}`} /> : <p className="account-note">בחרו רכב כדי להגדיר מדידת נסיעות ותזכורת כניסה.</p>}
     <section className="account-section"><h2 className="account-section-title">נהיגה ועצירה</h2><div className="tm-group">
-      <GroupRow icon={<CarIcon/>} title="רישום בעצירה" subtitle="להשלמת הטיוטות שנשמרו ברכב" onClick={() => navigate('/drive-stop')}/>
+      <GroupRow icon={<CarIcon/>} title="רישום בעצירה" subtitle="להשלמת הטיוטות שנשמרו ברכב" onClick={() => navigate('/drive-stop', {state:SETTINGS_SURFACE_STATE})}/>
       <CarEntryReminderSetting reminders={notificationPreferences(settings).reminders} />
     </div></section>
   </>;

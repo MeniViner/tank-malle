@@ -73,6 +73,7 @@
 .tm-atmosphere:is([data-variant="journal"],[data-variant="vehicle"],[data-variant="entry"],[data-variant="legal"]) .tm-atmosphere-glow { inset-inline-start:auto; inset-inline-end:-230px; }
 .tm-atmosphere:is([data-variant="journal"],[data-variant="vehicle"],[data-variant="entry"],[data-variant="legal"]) .tm-atmosphere-dial { inset-inline-start:auto; inset-inline-end:-190px; }
 .tm-atmosphere[data-variant="none"] { display:none; }
+.app-shell[data-solid-settings="true"] { background:var(--bg); --tm-atmosphere-text-shadow:none; }
 [data-app-atmosphere-host] { position:absolute; inset:0; z-index:-1; overflow:hidden; pointer-events:none; border-radius:inherit; }
 [data-app-atmosphere-host] > .tm-atmosphere { position:absolute; }
 nav[aria-label="ניווט ראשי"] { background:color-mix(in srgb,var(--bg) 88%,transparent); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
