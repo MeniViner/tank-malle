@@ -71,19 +71,25 @@ export function Toggle({
   onChange,
   ariaLabel,
   disabled = false,
+  id,
+  busy = false,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   ariaLabel: string;
   disabled?: boolean;
+  id?: string;
+  busy?: boolean;
 }) {
   return (
     <button
+      id={id}
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
       disabled={disabled}
+      aria-busy={busy || undefined}
       onClick={() => onChange(!checked)}
       className="tm-switch tm-plate-switch"
     >

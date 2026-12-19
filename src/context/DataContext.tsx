@@ -1,4 +1,4 @@
-import { reminderThresholdSelected, type ReminderThresholdField } from "../lib/vehicle/notificationPreferences";
+import { isLastReminderThreshold, isThresholdField, reminderThresholdSelected, type NotificationPreferenceField } from "../lib/vehicle/notificationPreferences";
 import { documentCounter } from "../lib/monitoring/webCounters";
 import { countWeb, publicWebMeasurement, outboxMeasurement } from "../lib/monitoring/usage";
 import { backupPath, type BackupEntry } from "../lib/vehicle/backup";
@@ -255,8 +255,8 @@ export interface DataContextValue {
   discardOperation: (opId: string) => Promise<void>;
 
   updateSettings: (patch: Partial<UserSettings>) => Promise<void>;
-  pendingReminderThresholds: Partial<Record<ReminderThresholdField, boolean>>;
-  toggleReminderThreshold: (field: ReminderThresholdField) => Promise<void>;
+  pendingNotificationPreferences: Partial<Record<NotificationPreferenceField, boolean>>;
+  toggleNotificationPreference: (field: NotificationPreferenceField) => Promise<void>;
   setActiveVehicle: (vehicleId: string) => Promise<void>;
 
   addVehicle: (vehicle: Omit<Vehicle, "id" | "createdAt">, options?: VehicleCreationOptions) => Promise<string>;
@@ -807,10 +807,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const settingsCacheIntentRef = useRef<object | null>(null);
   type ThresholdIntent = { value: boolean };
   const thresholdQueueRef = useRef<{
-    scope: typeof accountScope; current: Map<ReminderThresholdField, ThresholdIntent>; tail: Promise<void>;
+    scope: typeof accountScope; current: Map<NotificationPreferenceField, ThresholdIntent>; tail: Promise<void>;
   } | null>(null);
   const [thresholdDraft, setThresholdDraft] = useState<{
-    owner: typeof accountScope; values: Partial<Record<ReminderThresholdField, boolean>>;
+    owner: typeof accountScope; values: Partial<Record<NotificationPreferenceField, boolean>>;
   } | null>(null);
 
   const [preferenceSnapshot, setPreferenceSnapshot] = useState<{ scope: object; base: OutboxPayload | null; pending: boolean } | null>(null);
@@ -1684,14 +1684,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, [uid, requireOutbox, refFor, userPath, captureAccountScope, accountScope, applySettings]);
 
-  const toggleReminderThreshold = useCallback((field: ReminderThresholdField) => {
+  const toggleNotificationPreference = useCallback((field: NotificationPreferenceField) => {
     const stillCurrent = () => currentAccountScope.current === accountScope && !deletingRef.current;
     if (!uid || !stillCurrent()) return Promise.reject(new Error('Account is no longer available'));
     if (thresholdQueueRef.current?.scope !== accountScope) {
       thresholdQueueRef.current = { scope: accountScope, current: new Map(), tail: Promise.resolve() };
     }
     const thresholdQueue = thresholdQueueRef.current;
-    const previous = thresholdQueue.current.get(field)?.value ?? reminderThresholdSelected(settingsView.current, field);
+    const displayed = { ...settingsView.current,
+      ...Object.fromEntries([...thresholdQueue.current].map(([key, entry]) => [key, entry.value])) };
+    if (isThresholdField(field) && isLastReminderThreshold(displayed, field)) return Promise.resolve();
+    const previous = isThresholdField(field) ? reminderThresholdSelected(displayed, field) : displayed[field] !== false;
     const intent = { value: !previous };
     thresholdQueue.current.set(field, intent);
     const publish = () => {
@@ -1704,6 +1707,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     // retaining only the latest intent in the UI and outliving route changes.
     const write = thresholdQueue.tail.then(() => {
       assertMutationScope(stillCurrent);
+      // A preceding activation may have failed, so no final off write may
+      // depend on an option that never made it into the SDK's local view.
+      if (!intent.value && isThresholdField(field) && isLastReminderThreshold(settingsView.current, field)) return;
       return updateSettings({ [field]: intent.value });
     }).finally(() => {
       if (thresholdQueue.current.get(field) === intent) {
@@ -1714,7 +1720,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     thresholdQueue.tail = write.catch(() => {});
     return write;
   }, [uid, accountScope, updateSettings]);
-  const pendingReminderThresholds = thresholdDraft?.owner === accountScope ? thresholdDraft.values : undefined;
+  const pendingNotificationPreferences = thresholdDraft?.owner === accountScope ? thresholdDraft.values : undefined;
 
   const setActiveVehicle = useCallback(
     async (vehicleId: string) => {
@@ -3108,8 +3114,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       resolveConflict,
       discardOperation,
       updateSettings,
-      pendingReminderThresholds: pendingReminderThresholds ?? {},
-      toggleReminderThreshold,
+      pendingNotificationPreferences: pendingNotificationPreferences ?? {},
+      toggleNotificationPreference,
       setActiveVehicle,
       addVehicle,
       updateVehicle,
@@ -3185,8 +3191,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       resolveConflict,
       discardOperation,
       updateSettings,
-      pendingReminderThresholds,
-      toggleReminderThreshold,
+      pendingNotificationPreferences,
+      toggleNotificationPreference,
       setActiveVehicle,
       addVehicle,
       updateVehicle,

@@ -18,12 +18,16 @@ test('touch can toggle the same threshold again and leave during an app update n
   const { uid } = await openNotifications(page);
   const choice = threshold(page, 'שבועיים');
   await choice.evaluate(el => {
+    // Ensure the same real touch point can sit beneath a bottom notice even
+    // when short localized copy would otherwise clamp the page scroll.
+    document.querySelector('main')?.style.setProperty('padding-bottom', '180px');
     const targetY = window.innerHeight - 135;
     window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top + el.clientHeight / 2 - targetY);
   });
   const pos = await choice.boundingBox();
   if (!pos) throw new Error('Threshold has no touch target');
   const x = pos.x + pos.width / 2, y = pos.y + pos.height / 2;
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x,y)?.closest('button')?.getAttribute('aria-label'), { x,y })).toBe('שבועיים');
   await page.touchscreen.tap(x, y);
   await expect(choice).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('tm:app-update-available')));
@@ -37,7 +41,7 @@ test('touch can toggle the same threshold again and leave during an app update n
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ reminderAt14Days: false });
 });
 
-test('rapid repeat touch and navigation do not wait for the local write journal', async ({ page }) => {
+test('rapid repeat touch for switches and chips does not wait for the local write journal', async ({ page }) => {
   const { uid } = await openNotifications(page);
   await page.evaluate(async uid => {
     type Journal = { enqueueMany: (...args: unknown[]) => Promise<unknown> };
@@ -55,6 +59,14 @@ test('rapid repeat touch and navigation do not wait for the local write journal'
   }, uid);
   const twoWeeks = threshold(page, 'שבועיים');
   try {
+    const fuel = page.getByRole('switch', { name: 'שינויים במחיר הדלק' });
+    await fuel.tap();
+    await expect(fuel).toHaveAttribute('aria-checked', 'false', { timeout: 1500 });
+    await page.getByText('שינויים במחיר הדלק', { exact: true }).tap();
+    await expect(fuel).toHaveAttribute('aria-checked', 'true', { timeout: 1500 });
+    const issue = page.getByRole('switch', { name: 'תקלות חשובות' });
+    await issue.tap();
+    await expect(issue).toHaveAttribute('aria-checked', 'false', { timeout: 1500 });
     await twoWeeks.tap();
     await expect(twoWeeks).toHaveAttribute('aria-pressed', 'true', { timeout: 1500 });
     await twoWeeks.tap();
@@ -68,8 +80,31 @@ test('rapid repeat touch and navigation do not wait for the local write journal'
     await expect(distance).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'חזרה להגדרות' }).tap();
   } finally { await page.evaluate(() => Reflect.get(window, '__releaseThresholdJournal')()); }
-  await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ reminderAt14Days: false, reminderAt500Km: true });
+  await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ reminderAt14Days: false, reminderAt500Km: true, priceNotifications: true, issueNotifications: false });
   await page.getByTestId('settings-category-notifications').tap();
   await expect(twoWeeks).toHaveAttribute('aria-pressed', 'false');
   await expect(threshold(page, '500 ק״מ')).toHaveAttribute('aria-pressed', 'true');
+});
+
+
+test('the last active reminder remains touch-safe and can be replaced by a time or distance choice', async ({ page }) => {
+  const { uid } = await openNotifications(page);
+  const week = threshold(page, 'שבוע');
+  const km = threshold(page, '1,000 ק״מ');
+  const soon = threshold(page, 'יום');
+  await km.tap();
+  await expect(week).toHaveAttribute('aria-disabled', 'true');
+  await week.scrollIntoViewIfNeeded();
+  const pos = await week.boundingBox();
+  if (!pos) throw new Error('Last selected button is not visible');
+  await page.touchscreen.tap(pos.x + pos.width / 2, pos.y + pos.height / 2);
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  await soon.tap();
+  await week.tap();
+  await expect(week).toHaveAttribute('aria-pressed', 'false');
+  await expect(soon).toHaveAttribute('aria-disabled', 'true');
+  await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ reminderAt7Days: false, reminderAt1Day: true, reminderAt1000Km: false });
+  await expect(page.getByText(/לפחות אפשרות אחת נשארת פעילה/)).toBeVisible();
+  const proof = process.env.SETTINGS_EVIDENCE_DIR;
+  if (proof) await page.screenshot({ path: `${proof}/tank-notifications-one-active-dark-393.png`, fullPage: true, animations: 'disabled' });
 });

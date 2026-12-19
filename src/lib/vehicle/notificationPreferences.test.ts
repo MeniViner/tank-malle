@@ -25,5 +25,13 @@ it('preserves old state documents and stores deletion only as an occurrence tomb
 it('takes independent boolean toggles, preserving legacy defaults when unedited', () => {
   expect(notificationPreferences({reminderLeadDays:3,reminderLeadKm:500})).toMatchObject({days:[3],km:[500],multiThresholds:false});
   expect(notificationPreferences({reminderLeadDays:3,reminderAt7Days:true,reminderAt14Days:true,reminderAt1000Km:false})).toMatchObject({days:[3,7,14],km:[],multiThresholds:true});
-  expect(notificationPreferences({reminderAt7Days:false,reminderAt1000Km:false})).toMatchObject({days:[],km:[],leadDays:0,leadKm:0,multiThresholds:true});
+  expect(notificationPreferences({reminderAt7Days:false,reminderAt1000Km:false})).toMatchObject({days:[7],km:[],leadDays:7,leadKm:0,multiThresholds:true});
+});
+
+
+it('keeps a single effective time choice for old all-off records, but permits a distance-only choice', () => {
+  const allOff = { reminderAt1Day:false, reminderAt3Days:false, reminderAt7Days:false, reminderAt14Days:false,
+    reminderAt500Km:false, reminderAt1000Km:false, reminderAt2000Km:false };
+  expect(notificationPreferences(allOff)).toMatchObject({ days:[7], km:[] });
+  expect(notificationPreferences({...allOff,reminderAt500Km:true})).toMatchObject({ days:[], km:[500] });
 });

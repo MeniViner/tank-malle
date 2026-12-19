@@ -1,22 +1,22 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useAccountScope } from './account/useAccountScope';
 import { SETTINGS_SURFACE_STATE } from '../lib/accountRoutes';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
-import { notificationPreferences, REMINDER_LEAD_DAYS, REMINDER_LEAD_KM, DAY_REMINDER_FIELDS, KM_REMINDER_FIELDS, DAY_REMINDER_LABELS, KM_REMINDER_LABELS, type ReminderThresholdField } from '../lib/vehicle/notificationPreferences';
+import { notificationPreferences, REMINDER_LEAD_DAYS, REMINDER_LEAD_KM, DAY_REMINDER_FIELDS, KM_REMINDER_FIELDS, DAY_REMINDER_LABELS, KM_REMINDER_LABELS, type NotificationPreferenceField } from '../lib/vehicle/notificationPreferences';
 import { Sheet } from './Sheet';
 import { Toggle } from './Segmented';
 import { GroupRow } from './DesignPrimitives';
 import { NumericText } from './Fmt';
 import { ArchiveIcon, CheckIcon } from './icons';
 import { PushNotificationsSection } from './PushNotificationsSection';
-import { useSettingsSave } from './account/useSettingsSave';
 
-function ThresholdPicker({ label, options }: { label: string; options: {label:string; selected:boolean; toggle:()=>void}[] }) {
+function ThresholdPicker({ label, lockLast, options }: { label: string; lockLast: boolean; options: {label:string; selected:boolean; toggle:()=>void}[] }) {
   return <div className="tm-segmented settings-thresholds" role="group" aria-label={label}>
     {options.map(({label, selected, toggle}) => <button type="button" className="tm-segment" key={label}
-      aria-label={label} aria-pressed={selected} onClick={toggle}>
+      aria-label={label} aria-pressed={selected} aria-disabled={selected && lockLast ? true : undefined}
+      onClick={() => { if (!selected || !lockLast) toggle(); }}>
       {selected && <CheckIcon size={12} aria-hidden="true"/>}<NumericText>{label}</NumericText>
     </button>)}
   </div>;
@@ -24,15 +24,16 @@ function ThresholdPicker({ label, options }: { label: string; options: {label:st
 export function NotificationSettings({ showInbox = true }: { showInbox?: boolean } = {}) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { settings, pendingReminderThresholds, toggleReminderThreshold } = useData();
-  const prefs = notificationPreferences({ ...settings, ...pendingReminderThresholds });
-  const save = useSettingsSave();
+  const { settings, pendingNotificationPreferences, toggleNotificationPreference } = useData();
+  const prefs = notificationPreferences({ ...settings, ...pendingNotificationPreferences });
+  const lockLast = prefs.days.length + prefs.km.length === 1;
+  const switchId = useId();
   const capture = useAccountScope(user?.uid);
-  const [thresholdFailure, setThresholdFailure] = useState(false);
-  const toggleThreshold = (field: ReminderThresholdField) => {
+  const [preferenceFailure, setPreferenceFailure] = useState(false);
+  const togglePreference = (field: NotificationPreferenceField) => {
     const current = capture();
-    setThresholdFailure(false);
-    void toggleReminderThreshold(field).catch(() => { if (current()) setThresholdFailure(true); });
+    setPreferenceFailure(false);
+    void toggleNotificationPreference(field).catch(() => { if (current()) setPreferenceFailure(true); });
   };
   return <>
     <section className="account-section" aria-labelledby="settings-device-notifications">
@@ -49,18 +50,18 @@ export function NotificationSettings({ showInbox = true }: { showInbox?: boolean
         ['priceNotifications','שינויים במחיר הדלק',prefs.prices,'account-price-notifications','הודעות מחיר, לפי סוג הדלק ותמיכת המכשיר'],
         ['issueNotifications','תקלות חשובות',prefs.issues,'account-issue-notifications','ברשימת ההתראות באפליקציה'],
         ['syncNotifications','שינויים שלא הסתנכרנו',prefs.sync,'account-sync-notifications','ברשימת ההתראות באפליקציה'],
-      ] as const).map(([key,label,checked,testId,subtitle])=><GroupRow key={key} title={label} subtitle={subtitle} testId={testId}>
-        <Toggle ariaLabel={label} checked={checked} onChange={value=>save({[key]:value})}/>
+      ] as const).map(([key,label,checked,testId,subtitle])=><GroupRow key={key} title={label} subtitle={subtitle} testId={testId} labelFor={`${switchId}-${key}`}>
+        <Toggle id={`${switchId}-${key}`} ariaLabel={label} checked={checked} onChange={()=>togglePreference(key)}/>
       </GroupRow>)}</div>
     </section>
     <section className="account-section" aria-labelledby="settings-notification-lead">
       <h2 id="settings-notification-lead" className="account-section-title">מתי להתריע</h2>
       <div className="tm-group">
-        <div className="settings-choice-row"><h3>זמן לפני טיפול</h3><ThresholdPicker label="זמן התראה מראש" options={REMINDER_LEAD_DAYS.map((v,i)=>({label:DAY_REMINDER_LABELS[i],selected:prefs.days.includes(v),toggle:()=>toggleThreshold(DAY_REMINDER_FIELDS[i])}))}/></div>
-        <div className="settings-choice-row"><h3>מרחק לפני טיפול</h3><ThresholdPicker label="מרחק התראה מראש" options={REMINDER_LEAD_KM.map((v,i)=>({label:KM_REMINDER_LABELS[i],selected:prefs.km.includes(v),toggle:()=>toggleThreshold(KM_REMINDER_FIELDS[i])}))}/></div>
+        <div className="settings-choice-row"><h3>זמן לפני טיפול</h3><ThresholdPicker lockLast={lockLast} label="זמן התראה מראש" options={REMINDER_LEAD_DAYS.map((v,i)=>({label:DAY_REMINDER_LABELS[i],selected:prefs.days.includes(v),toggle:()=>togglePreference(DAY_REMINDER_FIELDS[i])}))}/></div>
+        <div className="settings-choice-row"><h3>מרחק לפני טיפול</h3><ThresholdPicker lockLast={lockLast} label="מרחק התראה מראש" options={REMINDER_LEAD_KM.map((v,i)=>({label:KM_REMINDER_LABELS[i],selected:prefs.km.includes(v),toggle:()=>togglePreference(KM_REMINDER_FIELDS[i])}))}/></div>
       </div>
-      {thresholdFailure && <p className="account-error" role="alert">הסף לא נשמר. בדקו את החיבור ונסו שוב.</p>}
-      <p className="account-note">אפשר לבחור כמה ספים או לבטל בחירה בלחיצה נוספת. התראת מרחק מתבססת על קריאת ק״מ עדכנית. תזכורות טסט וביטוח לא משתנות.</p>
+      {preferenceFailure && <p className="account-error" role="alert">ההעדפה לא נשמרה. בדקו את החיבור ונסו שוב.</p>}
+      <p className="account-note">בחרו מתי תרצו לקבל תזכורת לפני טיפול, למשל שבוע מראש וגם 500 ק״מ לפני. לביטול, הקישו שוב. לפחות אפשרות אחת נשארת פעילה.</p>
     </section>
   </>;
 }

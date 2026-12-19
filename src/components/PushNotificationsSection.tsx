@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { disablePush, enablePush, pushPlatform, pushStatus, type PushStatus } from '../lib/push/client';
 import { nativeBuild } from '../lib/native/platform';
@@ -90,12 +90,13 @@ function usePushControls() {
 export function PushNotificationsSection({ compact = false }: { compact?: boolean } = {}) {
   const { user, status, busy, error, toggle, remote } = usePushControls();
   const [systemError, setSystemError] = useState(false);
+  const switchId = useId();
   const capture = useAccountScope(user?.uid);
   const canToggle = status === 'on' || status === 'off';
   const note = nativeBuild && !remote && canToggle ? 'תזכורות מקומיות לטסט, ביטוח וטיפולים לפי הנתונים שסונכרנו למכשיר.'
     : remote && canToggle ? ANDROID_NOTE : status ? NOTE[status] : 'בודקים את ההרשאה במכשיר…';
-  const row = (trigger?: React.ReactNode) => <GroupRow title="התראות למכשיר" icon={compact ? <BellIcon /> : undefined}>
-    {trigger}{canToggle ? <Toggle ariaLabel="התראות לטלפון" checked={status === 'on'} disabled={busy || !user} onChange={value => void toggle(value)} />
+  const row = (trigger?: React.ReactNode) => <GroupRow title="התראות למכשיר" labelFor={canToggle ? switchId : undefined} icon={compact ? <BellIcon /> : undefined}>
+    {trigger}{canToggle ? <Toggle id={switchId} ariaLabel="התראות לטלפון" checked={status === 'on'} disabled={busy || !user} busy={busy} onChange={value => void toggle(value)} />
       : <span className="text-[13px] text-ink-2">{status === 'needsInstall' ? 'דורש הוספה למסך הבית' : status === 'denied' ? 'חסום' : status === 'unsupported' ? 'לא זמין' : status === 'unavailable' ? 'בדקו חיבור' : 'בודקים…'}</span>}
   </GroupRow>;
   return <div id="device-notifications" className={compact ? 'settings-push' : 'flex flex-col gap-2'} data-testid="push-section" data-push-status={status ?? 'loading'} data-push-platform={pushPlatform()}>
@@ -106,6 +107,7 @@ export function PushNotificationsSection({ compact = false }: { compact?: boolea
       const current = capture(); setSystemError(false);
       void import('../lib/native/remotePush').then(module => { if (current()) return module.TankRemotePush.openSettings(); }).catch(() => { if (current()) setSystemError(true); });
     }} /> : null}
+    {busy && <p role="status" className="settings-push-note">מעדכנים את ההתראות במכשיר…</p>}
     {error || systemError ? <p role="alert" className="account-error settings-push-note">{error || 'הגדרות ההתראות של Android לא נפתחו. אפשר לפתוח אותן ישירות מהמכשיר.'}</p> : null}
   </div>;
 }

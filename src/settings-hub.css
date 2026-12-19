@@ -21,3 +21,9 @@ body:has(.settings-account) .tm-sheet-panel,body:has(.settings-account) .tm-conf
 .settings-update-status svg { flex:none; }
 .settings-update-status[data-update-state="available"] { background:var(--warning-soft);color:var(--warning-ink); }
 .settings-update-status:not([data-update-state]) { position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%); }
+
+.settings-account [data-category=notifications] label.tm-group-row-content,.settings-account [data-category=notifications] .tm-switch{touch-action:manipulation;cursor:pointer}
+.settings-account [data-category=notifications] .tm-switch-track{pointer-events:none}
+.settings-thresholds .tm-segment[aria-disabled=true]{cursor:default}
+
+.settings-account [data-category=notifications] .tm-switch[aria-busy=true] .tm-switch-track{outline:2px solid var(--ink-2);outline-offset:1px}

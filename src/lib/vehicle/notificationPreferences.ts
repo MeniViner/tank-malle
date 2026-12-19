@@ -6,6 +6,17 @@ export const DAY_REMINDER_FIELDS = ['reminderAt1Day','reminderAt3Days','reminder
 export const KM_REMINDER_FIELDS = ['reminderAt500Km','reminderAt1000Km','reminderAt2000Km'] as const satisfies readonly (keyof UserSettings)[];
 export const THRESHOLD_FIELDS = [...DAY_REMINDER_FIELDS, ...KM_REMINDER_FIELDS] as const;
 export type ReminderThresholdField = typeof THRESHOLD_FIELDS[number];
+export type NotificationPreferenceField = ReminderThresholdField |
+  'reminderNotifications' | 'issueNotifications' | 'syncNotifications' | 'priceNotifications';
+
+export function isThresholdField(field: NotificationPreferenceField): field is ReminderThresholdField {
+  return THRESHOLD_FIELDS.some(key => key === field);
+}
+
+export function isLastReminderThreshold(settings: Partial<UserSettings>, field: ReminderThresholdField) {
+  const { days, km } = notificationPreferences(settings);
+  return days.length + km.length === 1 && reminderThresholdSelected(settings, field);
+}
 
 export function reminderThresholdSelected(settings: Partial<UserSettings>, field: ReminderThresholdField) {
   const prefs = notificationPreferences(settings);
@@ -19,9 +30,10 @@ export function notificationPreferences(settings: Partial<UserSettings>) {
   const legacyDays = REMINDER_LEAD_DAYS.find(value => value === settings.reminderLeadDays) ?? 7;
   const legacyKm = REMINDER_LEAD_KM.find(value => value === settings.reminderLeadKm) ?? 1000;
   // Missing per-option fields inherit only the legacy selection on that axis.
-  // Explicit false survives reload, so unselecting every threshold is supported.
-  const days = REMINDER_LEAD_DAYS.filter((value,i) => typeof settings[DAY_REMINDER_FIELDS[i]] === 'boolean' ? settings[DAY_REMINDER_FIELDS[i]] : value === legacyDays);
+  // Explicit false survives reload. A legacy all-off record still has one effective time threshold.
+  const pickedDays = REMINDER_LEAD_DAYS.filter((value,i) => typeof settings[DAY_REMINDER_FIELDS[i]] === 'boolean' ? settings[DAY_REMINDER_FIELDS[i]] : value === legacyDays);
   const km = REMINDER_LEAD_KM.filter((value,i) => typeof settings[KM_REMINDER_FIELDS[i]] === 'boolean' ? settings[KM_REMINDER_FIELDS[i]] : value === legacyKm);
+  const days = pickedDays.length || km.length ? pickedDays : [legacyDays];
   return {
     reminders: settings.reminderNotifications !== false,
     issues: settings.issueNotifications !== false,

@@ -156,6 +156,7 @@ export interface GroupRowProps {
   children?: ReactNode;
   onClick?: () => void;
   href?: string;
+  labelFor?: string;
   chevron?: boolean;
   danger?: boolean;
   className?: string;
@@ -164,12 +165,13 @@ export interface GroupRowProps {
   ariaLabel?: string;
 }
 
-export function GroupRow({ icon, title, subtitle, value, children, onClick, href, chevron = true, danger = false, className = "", disabled, testId, ariaLabel }: GroupRowProps) {
+export function GroupRow({ icon, title, subtitle, value, children, onClick, href, labelFor, chevron = true, danger = false, className = "", disabled, testId, ariaLabel }: GroupRowProps) {
   const classes = `tm-group-row${danger ? " tm-group-row-danger" : ""} ${className}`;
+  const Caption = labelFor ? "label" : "span";
   const content = <>
     {icon ? <span className="tm-group-row-icon" aria-hidden="true">{icon}</span> : null}
-    <span className="tm-group-row-content"><span className="tm-group-row-title">{title}</span>
-      {subtitle ? <span className="tm-group-row-subtitle">{subtitle}</span> : null}</span>
+    <Caption htmlFor={labelFor} className="tm-group-row-content"><span className="tm-group-row-title">{title}</span>
+      {subtitle ? <span className="tm-group-row-subtitle">{subtitle}</span> : null}</Caption>
     {value != null ? <span className="tm-group-row-value">{value}</span> : null}
     {children}
     {(onClick || href) && chevron ? <ChevronStart size={20} /> : null}
