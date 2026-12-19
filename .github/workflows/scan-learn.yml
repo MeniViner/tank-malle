@@ -29,6 +29,9 @@ concurrency:
   group: scan-learn
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   learn:
     name: Tune thresholds from labelled scans

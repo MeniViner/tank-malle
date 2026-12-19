@@ -20,6 +20,9 @@ env:
   # Keeps Playwright and the emulators from being chatty about interactivity.
   CI: "1"
 
+permissions:
+  contents: read
+
 jobs:
   # ---------------------------------------------------------------------------
   # Fast feedback: types, lint, unit tests, and both builds.
