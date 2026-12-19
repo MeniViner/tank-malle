@@ -5,6 +5,7 @@ import type { FirebasePerformance } from 'firebase/performance';
 
 export type UsageEvent = 'usage_open' | 'fillup_started' | 'fillup_submitted' | 'fillup_queued' | 'fillup_save_failed'
   | 'car_entry_reminder_shown' | 'trip_measurement_armed' | 'trip_comparison_scored' | 'car_dashboard_seen' | 'car_vehicle_seen' | 'car_station_map_seen' | 'car_station_navigated' | 'parked_journal_opened' | 'parked_record_saved'
+  | 'car_insights_seen' | 'car_receipt_seen' | 'tablet_brief_open' | 'tablet_station_open'
   | 'tablet_home_seen' | 'tablet_station_directions'
   | 'ota_staged' | 'ota_bundle_open' | 'ota_rolled_back' | 'ota_failed'
   | 'signin_viewed' | 'signin_started' | 'signin_completed' | 'vehicle_wizard_open'

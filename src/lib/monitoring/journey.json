@@ -19,6 +19,10 @@
     "ota_failed": "ניסיונות עדכון שנכשלו בזמן חיבור לרשת"
   },
   "driving": {
+    "car_insights_seen": "סנכרונים עם צפייה בתובנות ב־Android Auto",
+    "car_receipt_seen": "סנכרונים עם פתיחת קבלה ב־Android Auto",
+    "tablet_brief_open": "פתיחות תקציר מבית הרכב בטאבלט",
+    "tablet_station_open": "בחירות תחנה במדריך התחנות בטאבלט",
     "tablet_home_seen": "פתיחות בית הרכב בטאבלט",
     "tablet_station_directions": "בקשות לניווט מהטאבלט לתחנה",
     "car_entry_reminder_shown": "סנכרונים עם התראה בטלפון בכניסה לרכב",
