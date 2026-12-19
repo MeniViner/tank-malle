@@ -27,3 +27,7 @@ body:has(.settings-account) .tm-sheet-panel,body:has(.settings-account) .tm-conf
 .settings-thresholds .tm-segment[aria-disabled=true]{cursor:default}
 
 .settings-account [data-category=notifications] .tm-switch[aria-busy=true] .tm-switch-track{outline:2px solid var(--ink-2);outline-offset:1px}
+
+.settings-account [data-category=notifications] .settings-reminder-example{margin-block:8px 2px}
+.settings-reminder-minimum{display:flex;gap:8px;align-items:flex-start;padding:9px 11px;margin-top:5px;border:1px solid var(--line);border-radius:10px;background:var(--settings-panel);color:var(--ink);font-size:13px;line-height:1.42}
+.settings-reminder-minimum svg{flex:none;margin-top:1px;color:var(--ink-2)}

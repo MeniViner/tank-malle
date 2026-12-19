@@ -104,7 +104,16 @@ test('the last active reminder remains touch-safe and can be replaced by a time 
   await expect(week).toHaveAttribute('aria-pressed', 'false');
   await expect(soon).toHaveAttribute('aria-disabled', 'true');
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ reminderAt7Days: false, reminderAt1Day: true, reminderAt1000Km: false });
-  await expect(page.getByText(/לפחות אפשרות אחת נשארת פעילה/)).toBeVisible();
-  const proof = process.env.SETTINGS_EVIDENCE_DIR;
-  if (proof) await page.screenshot({ path: `${proof}/tank-notifications-one-active-dark-393.png`, fullPage: true, animations: 'disabled' });
+  const notice = page.getByTestId('reminder-minimum');
+  await expect(notice).toHaveText('לפחות אפשרות אחת נשארת פעילה.');
+  for (const [width, color] of [[393, 'dark'], [320, 'light']] as const) {
+    await page.setViewportSize({ width, height: 736 });
+    await page.emulateMedia({ colorScheme: color });
+    const noteBox = await notice.boundingBox(), exampleBox = await page.locator('.settings-reminder-example').boundingBox();
+    if (!noteBox || !exampleBox) throw new Error('Reminder explanation and separate notice must both be visible');
+    expect(noteBox.y - exampleBox.y - exampleBox.height).toBeGreaterThanOrEqual(6);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const proof = process.env.SETTINGS_EVIDENCE_DIR;
+    if (proof) await page.screenshot({ path: `${proof}/tank-notifications-note-${color}-${width}.png`, fullPage: true, animations: 'disabled' });
+  }
 });
