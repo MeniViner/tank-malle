@@ -12,12 +12,17 @@ import { Sheet } from "../Sheet";
 import { UpdateCheckButton } from "../UpdateCheckButton";
 import { CheckIcon, CopyIcon, InfoIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
 
+const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.meniviner.tankmalle";
+
 /** Product sharing never includes the current route, vehicle or account data. */
 export function AccountMore() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
   const { state: installState, install } = useInstallPrompt();
+  const browser = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const canOpenPlay = !nativeBuild && (browser.userAgentData?.platform === "Android" || /Android/i.test(browser.userAgent));
+  const showInstall = !nativeBuild && (installState !== "manual" || canOpenPlay);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualNote, setManualNote] = useState("");
   const [sharing, setSharing] = useState(false);
@@ -78,28 +83,30 @@ export function AccountMore() {
   }
 
   async function installApp() {
-    if (installState !== "available" || installBusy.current) return;
+    if (installBusy.current || installState === "installed") return;
+    if (installState !== "available") {
+      if (canOpenPlay) window.location.assign(GOOGLE_PLAY_URL);
+      return;
+    }
     const token = scope.current;
     installBusy.current = true;
     setInstalling(true);
     try {
       const accepted = await install();
       if (accepted && token?.active && scope.current === token) {
-        showToast({ tone: "success", title: "האפליקציה הותקנה" });
+        if (canOpenPlay) window.location.assign(GOOGLE_PLAY_URL);
+        else showToast({ tone: "success", title: "האפליקציה הותקנה" });
       }
     } catch {
       if (token?.active && scope.current === token) {
-        showToast({ tone: "error", title: "לא ניתן לפתוח את ההתקנה כרגע" });
+        if (canOpenPlay) window.location.assign(GOOGLE_PLAY_URL);
+        else showToast({ tone: "error", title: "לא ניתן לפתוח את ההתקנה כרגע" });
       }
     } finally {
       installBusy.current = false;
       if (token?.active && scope.current === token) setInstalling(false);
     }
   }
-
-  const manualInstall = /iPad|iPhone|iPod/.test(navigator.userAgent)
-    ? "בספארי: שיתוף ← הוספה למסך הבית"
-    : "בתפריט הדפדפן: התקנת אפליקציה";
 
   return <>
     <section className="account-section" aria-labelledby="account-more-title">
@@ -109,12 +116,11 @@ export function AccountMore() {
       <GroupRow icon={<ShareIcon />} title="שיתוף האפליקציה" testId="account-share"
         onClick={() => void share()} disabled={sharing} chevron={false} />
     </div></section>
-    {!nativeBuild && <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
+    {showInstall && <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
       <GroupRow icon={<PhoneIcon />} testId="account-install"
         title={installState === "installed" ? "האפליקציה מותקנת" : "התקנת האפליקציה"}
-        subtitle={installState === "manual" ? manualInstall : undefined}
-        value={installing ? "ממתינים…" : undefined}
-        onClick={installState === "available" ? () => void installApp() : undefined}
+        value={installing ? "ממתינים…" : installState === "manual" ? "Google Play" : undefined}
+        onClick={installState === "installed" ? undefined : () => void installApp()}
         disabled={installing}>
         {installState === "installed" ? <CheckIcon size={20} aria-hidden="true" /> : null}
       </GroupRow>
