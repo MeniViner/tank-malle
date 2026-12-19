@@ -4,17 +4,16 @@
  * (.github/workflows/push-notifications.yml). The decision logic is src/lib/push/run.ts.
  *
  *   # count what would be sent, nothing sent or recorded
- *   FIREBASE_SERVICE_ACCOUNT='{…}' node push.mjs --dry-run
+ *   GOOGLE_APPLICATION_CREDENTIALS=<adc> node push.mjs --dry-run
  *
  *   # send
- *   FIREBASE_SERVICE_ACCOUNT='{…}' WEB_PUSH_PRIVATE_KEY=… node push.mjs
+ *   GOOGLE_APPLICATION_CREDENTIALS=<adc> WEB_PUSH_PRIVATE_KEY=… node push.mjs
  *
  * Bundle first: esbuild scripts/push/sendPushNotifications.ts --bundle --platform=node
  * --format=esm --external:firebase-admin --external:web-push --outfile=push.mjs
  * With FIRESTORE_EMULATOR_HOST set, it reads the local emulator instead.
  */
-import { readFile } from 'node:fs/promises';
-import { cert, initializeApp } from 'firebase-admin/app';
+import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import webpush from 'web-push';
@@ -29,21 +28,14 @@ const TIME_ZONE = 'Asia/Jerusalem';
 process.env.TZ ||= TIME_ZONE;
 const dryRun = process.argv.includes('--dry-run');
 
-async function account(): Promise<Record<string, string> | null> {
-  if (process.env.FIREBASE_SERVICE_ACCOUNT) return JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-  if (process.env.GOOGLE_APPLICATION_CREDENTIALS) return JSON.parse(await readFile(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
-  if (process.env.FIRESTORE_EMULATOR_HOST) return null;
-  throw new Error('set FIREBASE_SERVICE_ACCOUNT (inline JSON) or GOOGLE_APPLICATION_CREDENTIALS (path)');
-}
 
 async function main() {
   const monthly = process.argv.includes('--monthly');
   const now = Date.now();
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now);
   if (monthly && Number(today.slice(8)) > 7) return;
-  const key = await account();
-  const projectId = key?.project_id ?? process.env.GCLOUD_PROJECT ?? 'demo-tankmaleh';
-  initializeApp(key ? { credential: cert(key), projectId } : { projectId });
+  const projectId = process.env.GCLOUD_PROJECT ?? (process.env.FIRESTORE_EMULATOR_HOST ? 'demo-tankmaleh' : 'tank-malle');
+  initializeApp(process.env.FIRESTORE_EMULATOR_HOST ? { projectId } : { credential: applicationDefault(), projectId });
   const db = getFirestore();
   const rows = (snapshot: FirebaseFirestore.QuerySnapshot): RawDoc[] => snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
   const store: PushStore = {

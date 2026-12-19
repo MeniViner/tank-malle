@@ -7,8 +7,8 @@ name: Scan learning
 # in scripts/scan-learn/learn.mjs, written to appConfig/scanTuning, which every
 # device reads on its next scan.
 #
-# Uses the same FIREBASE_SERVICE_ACCOUNT secret as the Fuel price workflow
-# (setup steps are in fuel-prices.yml).
+# Auth: Workload Identity Federation via vars.WIF_PROVIDER and
+# vars.WIF_SERVICE_ACCOUNT_SCAN_LEARN (see PR 2 description).
 
 on:
   schedule:
@@ -31,6 +31,7 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   learn:
@@ -39,6 +40,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT_SCAN_LEARN }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -52,6 +57,4 @@ jobs:
           cp src/lib/scan/engine/accept.ts src/lib/scan/engine/version.ts "$runtime_dir/src/lib/scan/engine/"
           npm install --prefix "$runtime_dir" --no-save --no-audit --no-fund firebase-admin@14
       - name: Learn
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node "$RUNNER_TEMP/tank-scan/scripts/scan-learn/learn.mjs" ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.force && '--force' || '' }}
