@@ -1,0 +1,21 @@
+name: Standalone OBD replay
+on:
+  pull_request:
+    paths:
+      - 'labs/obd/**'
+      - '.github/workflows/obd-lab.yml'
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    defaults:
+      run:
+        working-directory: labs/obd
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v
+      - run: python3 probe.py --replay example.json
