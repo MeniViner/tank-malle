@@ -2,7 +2,7 @@ import { SETTINGS_SURFACE_STATE } from "../lib/accountRoutes";
 import { type ComponentType } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { GroupRow } from '../components/DesignPrimitives';
-import { ArchiveIcon, BellIcon, CarIcon, ChevronEnd, ChevronStart, DeviceIcon, InfoIcon, PumpIcon, ShieldIcon, UserIcon, GaugeIcon } from '../components/icons';
+import { ArchiveIcon, BellIcon, CarIcon, ChevronEnd, ChevronStart, DeviceIcon, InfoIcon, PumpIcon, ShieldIcon, TabPumpIcon, UserIcon, GaugeIcon } from '../components/icons';
 import { AccountActions } from '../components/account/AccountActions';
 import { AccountData } from '../components/account/AccountData';
 import { TripMeasurement } from '../components/TripMeasurement';
@@ -22,7 +22,6 @@ import { accountCategory, accountCategoryName, ACCOUNT_HUB, SETTINGS_CATEGORIES,
 import { isEv } from '../lib/vehicle/v3Fields';
 import { notificationPreferences } from '../lib/vehicle/notificationPreferences';
 import { canCaptureTrips, canOfferCarEntryReminder } from '../lib/native/trips';
-import brand from '../assets/tank-signin-brand.webp';
 import '../account-design.css';
 import '../settings-hub.css';
 
@@ -61,7 +60,7 @@ function AccountBody() {
         <button type="button" className="settings-back" aria-label={hub ? 'חזרה לבית' : 'חזרה להגדרות'} onClick={back} disabled={accountDeletionPending}>
           <span className="settings-back-circle"><ChevronEnd size={19}/></span><span>{hub ? 'בית' : 'הגדרות'}</span>
         </button>
-        {hub && <span className="settings-brand"><span>טנק מלא</span><img src={brand} alt="" width={34} height={34}/></span>}
+        {hub && <span className="settings-brand"><span>טנק מלא</span><span className="settings-brand-mark" aria-hidden="true"><TabPumpIcon size={21}/></span></span>}
       </header>
       <main className="settings-body">
         <div className="settings-heading"><span className="settings-heading-mark" aria-hidden="true" />
