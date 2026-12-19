@@ -537,19 +537,60 @@ service cloud.firestore {
         && settings.diff(previous is map ? previous : {}).affectedKeys().hasOnly(['shareTcoBenchmarks']);
     }
 
+    function validSettings(s) {
+      return s is map
+        && s.keys().hasOnly(['theme','accentColor','customAccent','units','activeVehicleId','onboardingDone','shareBenchmarks','shareTcoBenchmarks','quickEntry','reminderNotifications','issueNotifications','syncNotifications','priceNotifications','reminderLeadDays','reminderLeadKm'])
+        && validSettingsFields(s);
+    }
+    function validSettingsFields(s) {
+      return s is map
+        && (!('theme' in s) || s.theme in ['system','light','dark'])
+        && (!('accentColor' in s) || isString(s.accentColor, 40))
+        && stringOrNull(s.get('customAccent', null), 40)
+        && (!('units' in s) || s.units in ['kmPerLiter','litersPer100'])
+        && stringOrNull(s.get('activeVehicleId', null), 64)
+        && optionalBool(s, 'onboardingDone') && optionalBool(s, 'shareBenchmarks')
+        && optionalBool(s, 'shareTcoBenchmarks') && optionalBool(s, 'quickEntry')
+        && optionalBool(s, 'reminderNotifications') && optionalBool(s, 'issueNotifications')
+        && optionalBool(s, 'syncNotifications') && optionalBool(s, 'priceNotifications')
+        && (!('reminderLeadDays' in s) || careInt(s.reminderLeadDays, 365))
+        && (!('reminderLeadKm' in s) || careInt(s.reminderLeadKm, 1000000));
+    }
+    function validProfile(d) {
+      return d.keys().hasOnly(['displayName','photoURL','email','settings','createdAt','previousLoginAt','currentLoginAt','lastProcessedAuthTime','costSharingUsed','deletionPending','costDeletionAttemptAt','updatedAt'])
+        && validProfileFields(d, null);
+    }
+    // Update path: legacy fields already on the document must not break
+    // unrelated updates, so only affected keys are allowlisted, while every
+    // field present is still type/size checked when it changes.
+    function validProfileUpdate(before, after) {
+      return after.diff(before).addedKeys().union(after.diff(before).changedKeys()).hasOnly(['displayName','photoURL','email','settings','createdAt','previousLoginAt','currentLoginAt','lastProcessedAuthTime','costSharingUsed','deletionPending','costDeletionAttemptAt','updatedAt'])
+        && validProfileFields(after, before.get('settings', {}));
+    }
+    function validProfileFields(d, previousSettings) {
+      return true
+        && stringOrNull(d.get('displayName', null), 200)
+        && stringOrNull(d.get('photoURL', null), 2000)
+        && stringOrNull(d.get('email', null), 320)
+        && (!('settings' in d) || (previousSettings == null ? validSettings(d.settings) : (d.settings is map && d.settings.diff(previousSettings is map ? previousSettings : {}).addedKeys().union(d.settings.diff(previousSettings is map ? previousSettings : {}).changedKeys()).hasOnly(['theme','accentColor','customAccent','units','activeVehicleId','onboardingDone','shareBenchmarks','shareTcoBenchmarks','quickEntry','reminderNotifications','issueNotifications','syncNotifications','priceNotifications','reminderLeadDays','reminderLeadKm']) && validSettingsFields(d.settings))))
+        && (!('createdAt' in d) || d.createdAt is timestamp || isEpochMillis(d.createdAt))
+        && optionalBool(d, 'costSharingUsed')
+        && (!('costDeletionAttemptAt' in d) || d.costDeletionAttemptAt is timestamp)
+        && (!('updatedAt' in d) || d.updatedAt is timestamp || isEpochMillis(d.updatedAt));
+    }
+
     match /users/{uid} {
       // Admins read the PROFILE only — display name, email, join date — which
       // the dashboard needs to list accounts and support needs to find one.
       // Vehicles and fill-ups below are owner-only, with no admin exception.
       allow read: if isOwner(uid) || isAdmin();
-      allow create, update: if isOwner(uid)
+      allow create, update: if isOwner(uid) && (resource == null ? validProfile(request.resource.data) : validProfileUpdate(resource.data, request.resource.data))
         && (accountWritable(uid) || (request.resource.data.deletionPending == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletionPending']))
           || costDeletionAttempt(resource == null ? {} : resource.data, request.resource.data))
         && (resource == null || resource.data.get('costSharingUsed', false) != true || request.resource.data.get('costSharingUsed', false) == true)
         && (resource == null || resource.data.get('costSharingUsed', false) != true || request.resource.data.get('deletionPending', false) != true
           || costDeletionAttempt(resource.data, request.resource.data))
         && request.resource.data.get('deletionPending', false) is bool
-        && (!('settings' in request.resource.data) || request.resource.data.settings is map)
         // Login stamps, rotated once per authentication event. Numbers only,
         // so a client cannot stash arbitrary structures on the profile.
         && optionalEpochMillis(request.resource.data, 'previousLoginAt')
@@ -959,7 +1000,7 @@ service cloud.firestore {
     }
     function validScanPicture(p) {
       return p is map && p.keys().hasOnly(['role','text','confidence','w','h','jpeg'])
-        && careInt(p.w, 2000) && careInt(p.h, 2000) && p.jpeg is string && p.jpeg.size() > 0 && p.jpeg.size() <= 60000
+        && careInt(p.w, 2000) && careInt(p.h, 2000) && p.jpeg is string && p.jpeg.size() >= 4 && p.jpeg.size() <= 60000 && p.jpeg[0:4] == '/9j/'
         && (!('role' in p) || p.role in ['odometer','total','liters','price'])
         && (!('text' in p) || isString(p.text, 16))
         && (!('confidence' in p) || (isNonNaNNumber(p.confidence) && p.confidence >= 0 && p.confidence <= 1));

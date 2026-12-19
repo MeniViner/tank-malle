@@ -182,6 +182,53 @@ describe("user documents", () => {
     );
   });
 
+  it("rejects unauthorized profile fields and oversized values", async () => {
+    await assertFails(setDoc(doc(alice(), "users", ALICE), { settings: {}, admin: true }));
+    await assertFails(setDoc(doc(alice(), "users", ALICE), { settings: {}, displayName: "x".repeat(201) }));
+    await assertFails(setDoc(doc(alice(), "users", ALICE), { settings: { theme: "neon" } }));
+    await assertFails(setDoc(doc(alice(), "users", ALICE), { settings: { hacker: true } }));
+    await assertSucceeds(setDoc(doc(alice(), "users", ALICE), {
+      displayName: "Alice", email: "a@example.com", photoURL: null,
+      settings: { theme: "dark", units: "kmPerLiter", shareBenchmarks: true },
+    }));
+  });
+
+  it("updates a legacy profile without settings, then adds settings", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "users", ALICE), {
+        displayName: "Alice", legacyField: "from an old app version",
+      });
+    });
+    // Unrelated update must not fail on the legacy field or missing settings.
+    await assertSucceeds(updateDoc(doc(alice(), "users", ALICE), { displayName: "Alice B" }));
+    // Settings added for the first time.
+    await assertSucceeds(updateDoc(doc(alice(), "users", ALICE), { settings: { theme: "dark" } }));
+    // But adding a new unauthorized field is still blocked.
+    await assertFails(updateDoc(doc(alice(), "users", ALICE), { admin: true }));
+    await assertFails(updateDoc(doc(alice(), "users", ALICE), { settings: { hacker: true } }));
+    // updatedAt is written as serverTimestamp() on login (AuthContext).
+    await assertSucceeds(updateDoc(doc(alice(), "users", ALICE), { updatedAt: Timestamp.now() }));
+    await assertFails(updateDoc(doc(alice(), "users", ALICE), { updatedAt: "yesterday" }));
+    // Deleting legacy fields, at profile and settings level, is allowed.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "users", ALICE), {
+        displayName: "Alice", legacyField: 1,
+        settings: { theme: "dark", obsoletePreference: true },
+      });
+    });
+    await assertSucceeds(setDoc(doc(alice(), "users", ALICE), {
+      displayName: "Alice", settings: { theme: "light" },
+    }));
+    // Editing an unauthorized existing field is still blocked.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "users", ALICE), {
+        displayName: "Alice", legacyField: 1, settings: { obsoletePreference: true },
+      });
+    });
+    await assertFails(updateDoc(doc(alice(), "users", ALICE), { legacyField: 2 }));
+    await assertFails(updateDoc(doc(alice(), "users", ALICE), { settings: { obsoletePreference: false } }));
+  });
+
   it("rejects a login stamp outside any believable era", async () => {
     await assertFails(
       setDoc(doc(alice(), "users", ALICE), { settings: {}, currentLoginAt: -1 }),

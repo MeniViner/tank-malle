@@ -65,7 +65,7 @@ describe('profile initialization against the actual Firestore SDK and rules', ()
     const db = owner(), ref = doc(db, path);
     await getDocFromServer(ref);
     await disableNetwork(db);
-    const settings = { theme: 'dark', accentColor: 'lilac', activeVehicleId: 'v-authored', shareBenchmarks: false, nested: {} };
+    const settings = { theme: 'dark', accentColor: 'lilac', activeVehicleId: 'v-authored', shareBenchmarks: false };
     const pending = setDoc(ref, { settings }, { mergeFields: ['settings'] });
     let authored: Awaited<ReturnType<typeof seed>>;
     try {

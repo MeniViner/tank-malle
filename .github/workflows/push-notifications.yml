@@ -36,6 +36,9 @@ concurrency:
   group: push-notifications-${{ inputs.prices && 'prices' || 'reminders' }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   send:
     name: Send due reminders
