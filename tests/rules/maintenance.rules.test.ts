@@ -65,3 +65,13 @@ it('receipt import retries cannot overwrite an edited receipt or create an orpha
   await assertSucceeds(deleteDoc(doc(owner(),'users/alice/vehicles/v')));
   await assertFails(setDoc(doc(owner(),'users/alice/vehicles/v/fillups/receipt-other'),payload));
 });
+it('keeps optional parking details private and only allows them on parking expenses',async()=>{
+  const ref=doc(owner(),path('vehicleExpenses'));
+  const parking={...expense,category:'parking',parkingCity:'אשקלון',parkingPlace:'מרכז'};
+  for(const invalid of [{...parking,category:'wash'},{...parking,parkingCity:4},{...parking,parkingPlace:'x'.repeat(121)},{...parking,parkingPlace:''}])
+    await assertFails(setDoc(ref,invalid));
+  await assertSucceeds(setDoc(ref,parking));
+  await assertFails(getDoc(doc(env.authenticatedContext('bob').firestore(),path('vehicleExpenses'))));
+  await assertSucceeds(updateDoc(ref,{version:2,parkingCity:'ירושלים'}));
+  await assertFails(updateDoc(ref,{version:3,category:'other'}));
+});

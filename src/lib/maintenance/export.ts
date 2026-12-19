@@ -48,9 +48,9 @@ export function cell(value:unknown): string {
 export function careCostsCsv(data:CareData): string {
   // Column order is stable; new columns are appended. `excluded_from_tco` is "yes"
   // for an expense switched out of ownership ("לא בעלות הרכב"), empty otherwise.
-  const rows:unknown[][]=[['סוג','תאריך','שם','קילומטראז׳','עלות בש״ח','עבודות / קטגוריה','מוסך','הערות',EXCLUDED_CSV_COLUMN]];
-  const ordered=[...data.serviceEvents.map(r=>['טיפול',r.day,r.title,r.odometer,r.costAgorot===null?'':r.costAgorot/100,r.jobs.map(j=>JOBS[j]).join(', '),r.garage,r.notes,'']),
-    ...data.vehicleExpenses.map(r=>['הוצאה',r.day,r.title,'',r.costAgorot===null?'':r.costAgorot/100*(r.category==='refund'?-1:1),EXPENSES[r.category],'',r.notes,isExcludedRecord(r)?'yes':''])];
+  const rows:unknown[][]=[['סוג','תאריך','שם','קילומטראז׳','עלות בש״ח','עבודות / קטגוריה','מוסך','הערות',EXCLUDED_CSV_COLUMN,'עיר חניה','שם חניון']];
+  const ordered=[...data.serviceEvents.map(r=>['טיפול',r.day,r.title,r.odometer,r.costAgorot===null?'':r.costAgorot/100,r.jobs.map(j=>JOBS[j]).join(', '),r.garage,r.notes,'','','']),
+    ...data.vehicleExpenses.map(r=>['הוצאה',r.day,r.title,'',r.costAgorot===null?'':r.costAgorot/100*(r.category==='refund'?-1:1),EXPENSES[r.category],'',r.notes,isExcludedRecord(r)?'yes':'',r.parkingCity??'',r.parkingPlace??''])];
   ordered.sort((a,b)=>String(b[1]).localeCompare(String(a[1])));
   return '\uFEFF'+[...rows,...ordered].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }

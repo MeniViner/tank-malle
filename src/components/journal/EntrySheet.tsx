@@ -94,6 +94,8 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
         </> : null}
         {service ? <GroupRow title="מה עשו ברכב" value={<NumericText>{serviceJobs(service)}</NumericText>} /> : null}
         {expense ? <GroupRow title="סוג" value={EXPENSES[expense.category]} /> : null}
+        {expense?.parkingCity ? <GroupRow title="עיר" value={<NumericText>{expense.parkingCity}</NumericText>} /> : null}
+        {expense?.parkingPlace ? <GroupRow title="חניון / מקום" value={<NumericText>{expense.parkingPlace}</NumericText>} /> : null}
         {entry.odometer !== null ? <GroupRow title="קילומטראז׳ שנרשם" value={<Distance value={entry.odometer} align="trailing" />} testId="entry-odometer" /> : null}
         {observation?.level != null ? <GroupRow title="מחוון הדלק"
           value={<Percent value={observation.level * 100} align="trailing" />} subtitle={observationLevelLabel(observation)} testId="entry-gauge" /> : null}
