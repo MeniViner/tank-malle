@@ -235,7 +235,7 @@ test("§16.15.14 sharing falls back to copying only the public URL", async ({
     // @ts-expect-error deleting an optional platform API for the test
     delete Navigator.prototype.share;
   });
-  await page.goto("/settings");
+  await page.goto("/account/about");
 
   await page.getByRole("button", { name: /שיתוף האפליקציה/ }).click();
   await expect(page.getByText("הקישור הועתק")).toBeVisible({ timeout: 20_000 });
@@ -262,7 +262,7 @@ test("§16.15.12 sharing uses the native sheet when the platform offers one", as
       },
     });
   });
-  await page.goto("/settings");
+  await page.goto("/account/about");
   await page.getByRole("button", { name: /שיתוף האפליקציה/ }).click();
 
   const shared = await page.evaluate(

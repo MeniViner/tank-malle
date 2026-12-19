@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
@@ -10,10 +10,10 @@ import { GroupRow } from "../DesignPrimitives";
 import { NumRun } from "../Fmt";
 import { Sheet } from "../Sheet";
 import { UpdateCheckButton } from "../UpdateCheckButton";
-import { CheckIcon, CopyIcon, DocumentIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
+import { CheckIcon, CopyIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
 
 /** Product sharing never includes the current route, vehicle or account data. */
-export function AccountMore({ children }: { children?: ReactNode }) {
+export function AccountMore() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -101,12 +101,15 @@ export function AccountMore({ children }: { children?: ReactNode }) {
     ? "בספארי: שיתוף ← הוספה למסך הבית"
     : "בתפריט הדפדפן: התקנת אפליקציה";
 
-  return <section className="account-section" aria-labelledby="account-more-title">
-    <h2 id="account-more-title" className="account-section-title">עוד</h2>
+  return <>
+    <section className="account-section" aria-labelledby="account-more-title">
+    <h2 id="account-more-title" className="account-section-title">עזרה</h2>
     <div className="tm-group">
       <GroupRow icon={<MessageIcon />} title="שליחת משוב" onClick={() => navigate("/feedback")} />
       <GroupRow icon={<ShareIcon />} title="שיתוף האפליקציה" testId="account-share"
         onClick={() => void share()} disabled={sharing} chevron={false} />
+    </div></section>
+    <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
       {nativeBuild ? null : <GroupRow icon={<PhoneIcon />} testId="account-install"
         title={installState === "installed" ? "האפליקציה מותקנת" : "התקנת האפליקציה"}
         subtitle={installState === "manual" ? manualInstall : undefined}
@@ -115,15 +118,9 @@ export function AccountMore({ children }: { children?: ReactNode }) {
         disabled={installing}>
         {installState === "installed" ? <CheckIcon size={20} aria-hidden="true" /> : null}
       </GroupRow>}
-      <GroupRow icon={<DocumentIcon />} title="תנאי שימוש" onClick={() => navigate("/legal/terms")} />
-      <GroupRow icon={<DocumentIcon />} title="מדיניות פרטיות" onClick={() => navigate("/legal/privacy")} />
-      {children}
-    </div>
-    <p className="text-center text-[12px] text-ink-2">
-      טנק מלא · גרסה <NumRun>{APP_VERSION}</NumRun> · בילד <NumRun>{BUILD_COMMIT.slice(0, 10)}</NumRun>
-      {BUILD_DIRTY ? " · שינויים מקומיים" : ""}
-    </p>
-    {nativeBuild ? null : <div className="[&_button]:min-h-11"><UpdateCheckButton /></div>}
+      {nativeBuild ? null : <div className="settings-update"><UpdateCheckButton /></div>}
+      <GroupRow testId="account-version" title="גרסה" value={<NumRun>{APP_VERSION}</NumRun>} subtitle={<NumericVersion />}/>
+    </div></section>
 
     <Sheet open={manualOpen} onClose={() => setManualOpen(false)} title="שיתוף האפליקציה">
       <div className="flex flex-col gap-4">
@@ -139,5 +136,7 @@ export function AccountMore({ children }: { children?: ReactNode }) {
         <p className="text-[13px] text-ink-2">הקישור לעמוד הראשי ואינו כולל נתונים מהחשבון שלך.</p>
       </div>
     </Sheet>
-  </section>;
+  </>;
 }
+
+function NumericVersion() { return <>בילד <NumRun>{BUILD_COMMIT.slice(0,10)}</NumRun>{BUILD_DIRTY ? " · שינויים מקומיים" : null}</>; }

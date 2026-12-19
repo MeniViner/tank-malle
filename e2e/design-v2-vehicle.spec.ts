@@ -225,7 +225,7 @@ test("document Home links, notification occurrence identity and reminder prefere
   expect(await getDocument(`${scope.base}/notificationStates/${state.id}`)).toEqual(state.data);
   expect((await listDocuments(`${scope.base}/notificationStates`)).filter(row => String(row.data.occurrence).startsWith("doc:mandatory:"))).toHaveLength(1);
 
-  await page.goto("/account");
+  await page.goto("/account/notifications");
   const reminderSwitch = page.getByRole("switch", { name: "טסט, ביטוח וטיפולים", exact: true });
   await reminderSwitch.click();
   await expect(reminderSwitch).toHaveAttribute("aria-checked", "false");
@@ -235,7 +235,7 @@ test("document Home links, notification occurrence identity and reminder prefere
   await page.goto("/notifications");
   await expect(documentLink(page, "mandatory", scope.vehicleId)).toHaveCount(0);
   expect((await getDocument(scope.base))?.docs).toEqual({ mandatory: { insurer: "מבטח מתוקן 42", due, cost: 1200 } });
-  await page.goto("/account");
+  await page.goto("/account/notifications");
   await reminderSwitch.click();
   await expect.poll(async () => (await getDocument(`users/${scope.uid}`))?.settings).toMatchObject({ reminderNotifications: true });
   await expect.poll(() => outboxCount(page, scope.uid)).toBe(0);

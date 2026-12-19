@@ -178,6 +178,7 @@ test.describe("Android system Back through the Capacitor adapter", () => {
     await back(page);
     await expect(page).toHaveURL("/");
     await page.getByTestId("open-account").click();
+    await page.getByTestId("settings-category-data").click();
     await page.getByTestId("account-import").click();
     await expect(page).toHaveURL("/settings/import");
     const file = page.locator('input[type="file"]');
@@ -189,8 +190,10 @@ test.describe("Android system Back through the Capacitor adapter", () => {
     await expect(file).toBeAttached();
     await expect(page).toHaveURL("/settings/import");
     await back(page);
-    await expect(page).toHaveURL("/account");
+    await expect(page).toHaveURL("/account/data");
     await expect(page.getByTestId("account-page")).toBeVisible();
+    await back(page);
+    await expect(page).toHaveURL("/account");
     await back(page);
     await expect(page).toHaveURL("/");
     expect(await minimizeCalls(page)).toBe(0);
@@ -201,11 +204,14 @@ test.describe("Android system Back through the Capacitor adapter", () => {
     await page.getByTestId("open-account").click();
     const sheet = page.getByRole("dialog", { name: "פרטי החשבון", exact: true });
     for (const close of ["button", "backdrop"]) {
+      await page.getByTestId("settings-category-profile").click();
       await page.getByTestId("account-identity").click();
       await expect(sheet).toBeVisible();
       if (close === "button") await sheet.getByRole("button", { name: "סגירה", exact: true }).click();
       else await sheet.locator(".tm-modal-scrim").click({ position: { x: 20, y: 20 } });
       await expect(sheet).toHaveCount(0);
+      await back(page);
+      await expect(page).toHaveURL("/account");
       await back(page);
       await expect(page).toHaveURL("/");
       if (close === "button") await page.getByTestId("open-account").click();

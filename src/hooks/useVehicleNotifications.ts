@@ -21,11 +21,11 @@ export function useVehicleNotifications() {
     for(const op of data.outbox.filter(o=>o.status!=='pending'&&(!o.vehicleId||o.vehicleId===v.vehicleId)))rows.push(apply('sync',`sync:${op.opId}:${op.version}`,'פעולה דורשת בדיקה','המידע נשמר בתור הפעולות. ארכיון אינו מבטל כתיבה.','/settings/unsynced',true));
     if(data.outboxReady&&data.outboxHealth.state!=='ok')rows.push(apply('sync','sync:storage','לא ניתן לאמת את תור הפעולות','יש לבדוק את אחסון המכשיר.','/settings/unsynced',true));
   }
-  if(v.notifications.prices&&data.activeVehicle){
+  if(v.notifications.prices&&data.activeVehicle&&!isEv(data.activeVehicle)){
     const fuel=data.activeVehicle.fuelType,lookup=regulatedMaxPrice(data.prices,fuel,v.now);
     if(lookup.price!==null&&lookup.effectiveMonth){
       const label=fuel==='95'?'בנזין 95':fuel==='98'?'בנזין 98':fuel==='diesel'?'סולר':'דלק';
-      rows.push(apply('price',`price:${fuel}:${lookup.effectiveMonth}:${lookup.price}`,`מחיר ${label} · ${priceMonthLabel(lookup.effectiveMonth,v.now)}`,`${price(lookup.price)} לליטר · ${lookup.isManual?'מחיר שהוזן ידנית':'המחיר הרשמי שנשמר'}`,'/settings',false));
+      rows.push(apply('price',`price:${fuel}:${lookup.effectiveMonth}:${lookup.price}`,`מחיר ${label} · ${priceMonthLabel(lookup.effectiveMonth,v.now)}`,`${price(lookup.price)} לליטר · ${lookup.isManual?'מחיר שהוזן ידנית':'המחיר הרשמי שנשמר'}`,'/account/vehicle',false));
     }
   }
   if (data.activeVehicle && !v.incomplete && !data.loadingFillups && !data.fillupsError && !data.malformedFillups.length) {

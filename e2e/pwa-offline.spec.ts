@@ -172,6 +172,7 @@ test("two fill-ups saved across offline restarts are kept through a server rejec
 
   // Honestly labelled — saved on the device, not "synced" — and durably kept.
   await page.getByTestId("open-account").click();
+  await page.getByTestId("settings-category-data").click();
   await expect(page.getByTestId("account-unsynced")).toBeVisible();
   await expect(page.getByTestId("account-unsynced-count")).toHaveText("2");
   expect(await outboxCount(page, uid)).toBe(2);
@@ -229,6 +230,7 @@ test("a fill-up saved after an offline restart reaches the server exactly once w
 
   await fillForm(page, { odometer: 120_000, liters: 35, price: 7.2 });
   await page.getByTestId("open-account").click();
+  await page.getByTestId("settings-category-data").click();
   await expect(page.getByTestId("account-unsynced")).toBeVisible();
   await expect(page.getByTestId("account-unsynced-count")).toHaveText("1");
   expect(await outboxCount(page, uid)).toBe(1);

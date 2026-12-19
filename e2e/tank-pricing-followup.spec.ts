@@ -12,7 +12,7 @@ test('official price stays live; amount and percent discounts persist without a 
  await expect(page.getByLabel('מחיר לליטר',{exact:true})).toHaveValue('7.77');
  await seedRegulatedPrice(8);
  await expect(page.getByLabel('מחיר לליטר',{exact:true})).toHaveValue('8');
- await page.goto('/settings');
+ await page.goto('/account/vehicle');
  await page.getByTestId('account-discount').click();
  await page.getByRole('radio',{name:'אחוזים',exact:true}).click();
  await page.getByLabel('שיעור ההנחה',{exact:true}).fill('5');
@@ -27,7 +27,7 @@ test('official price stays live; amount and percent discounts persist without a 
  await expect.poll(async()=>(await getDocument(path))?.manualPricePerLiter,{timeout:20000}).toBeNull();
  await seedRegulatedPrice(7.77);
  await expect(page.getByLabel('מחיר לליטר',{exact:true})).toHaveValue('7.382');
- await page.goto('/settings');
+ await page.goto('/account/vehicle');
  await page.getByTestId('account-discount').click();
  await page.getByRole('radio',{name:'₪ לליטר',exact:true}).click();
  await page.getByLabel('הנחה לליטר',{exact:true}).fill('0.2');

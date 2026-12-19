@@ -19,7 +19,7 @@ test("Escape closes a pending offline restore preview, keeps focus in backup and
     ] },
     local: { pendingOperations: [], drafts: [], attachmentsIncluded: false },
   };
-  await page.goto("/account");
+  await page.goto("/account/data");
   await page.getByTestId("account-backup").click();
   const outer = page.getByRole("dialog", { name: "גיבוי", exact: true });
   const file = page.getByTestId("backup-file");
@@ -53,7 +53,7 @@ test("Escape closes a pending offline restore preview, keeps focus in backup and
   await expect(outer.getByRole("status")).toContainText("נוספו 1 רשומות באישור השרת.");
   expect(await listDocuments(`${path}/vehicleExpenses`)).toHaveLength(1);
   await page.keyboard.press("Escape");
-  await page.reload();
-  await page.getByTestId("account-identity").click();
+  await page.goto("/account/profile");
+  await page.getByTestId("account-activity").click();
   await expect(page.getByTestId("account-summary")).toContainText("25\u202F₪");
 });

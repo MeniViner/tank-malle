@@ -141,8 +141,8 @@ test("Home sparkline uses the last six canonical intervals, correct usual band a
   await expect(page).toHaveURL(/\/fillup\/home-7$/);
   await expect(page.getByLabel(/^קילומטראז׳/)).toHaveValue("172595");
 
-  await page.goto("/account");
-  await page.getByTestId("account-units").click();
+  await page.goto("/account/display");
+
   await page.getByRole("radio", { name: "ליטר ל-100 ק״מ", exact: true }).click();
   await expect.poll(() => outboxCount(page, uid)).toBe(0);
   await page.goto("/");

@@ -4,16 +4,17 @@ import { fullDate, loginMoment, num, price, time } from "../../lib/format";
 import { vehicleMoney } from "../../lib/vehicle/format";
 import { EXCLUDED_LABEL } from "../../lib/vehicle/ownership";
 import { Avatar } from "../Avatar";
-import { Pill } from "../DesignPrimitives";
+import { GroupRow, Pill } from "../DesignPrimitives";
 import { Fact, FactsStrip } from "../FactsStrip";
 import { NumericText, NumRun } from "../Fmt";
-import { ChevronStart, ShieldIcon } from "../icons";
+import { ChevronStart, GaugeIcon, ShieldIcon, UserIcon } from "../icons";
 import { Sheet } from "../Sheet";
 import type { AccountSummary } from "./useAccountSummary";
 
 export function AccountIdentity({ summary }: { summary: AccountSummary }) {
   const { user, isAdmin, previousLoginAt } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"identity" | "activity" | null>(null);
+  const method = user?.providerData.some(provider => provider.providerId === "password") ? "אימייל וסיסמה" : user?.providerData.some(provider => provider.providerId === "google.com") ? "חשבון Google" : "לא זוהתה";
   const joined = user?.metadata.creationTime ? new Date(user.metadata.creationTime).getTime() : null;
   const joinedAt = joined !== null && Number.isFinite(joined) ? joined : null;
   const { records, snapshot, liveReady, incomplete, activeVehicle, vehicles } = summary;
@@ -22,26 +23,31 @@ export function AccountIdentity({ summary }: { summary: AccountSummary }) {
     ? records.fuelCost / records.totalLiters : null;
 
   return <>
-    <button type="button" className="account-identity" data-testid="account-identity"
-      aria-label={`${user?.displayName || "החשבון שלי"}, ${user?.email || ""} · פרטי החשבון והפעילות שלי`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <span className="account-avatar"><Avatar name={user?.displayName} photoURL={user?.photoURL} size={61} /></span>
+    <button type="button" className="account-identity settings-profile-card" data-testid="settings-profile-card"
+      aria-label={`${user?.displayName || "החשבון שלי"}, ${user?.email || ""} · הפעילות שלי`} aria-haspopup="dialog" onClick={() => setOpen("activity")}>
+      <span className="account-avatar"><Avatar name={user?.displayName} photoURL={user?.photoURL} size={56} /></span>
       <span className="account-identity-copy">
         <span className="account-name"><NumericText>{user?.displayName || "החשבון שלי"}</NumericText></span>
         <bdi dir="ltr" className="account-email">{user?.email}</bdi>
         {isAdmin ? <Pill><ShieldIcon size={14} />מנהל מערכת</Pill> : null}
       </span>
-      <ChevronStart size={20} />
+      <ChevronStart size={18}/><span className="sr-only">פתיחת הפעילות שלי</span>
     </button>
-    <Sheet open={open} onClose={() => setOpen(false)} title="פרטי החשבון">
+    <section className="account-section"><h2 className="account-section-title">פרטי חשבון</h2><div className="tm-group">
+      <GroupRow title="שיטת התחברות" icon={<ShieldIcon/>} value={method}/>
+      <GroupRow title="פרטי החשבון" icon={<UserIcon/>} testId="account-identity" onClick={() => setOpen('identity')}/>
+      <GroupRow title="הפעילות שלי" icon={<GaugeIcon/>} subtitle="בכל הרכבים, כולל הארכיון" testId="account-activity" onClick={() => setOpen('activity')}/>
+    </div></section>
+    <Sheet open={open !== null} onClose={() => setOpen(null)} title={open === 'activity' ? 'הפעילות שלי' : 'פרטי החשבון'}>
       <div data-testid="account-summary" className="account-sheet-stack">
-        <FactsStrip label="פרטי החשבון" testId="account-identity-facts">
-          <Fact label="שיטת התחברות" valueKind="text" value={user?.providerData.some(provider => provider.providerId === "password") ? "אימייל וסיסמה" : "חשבון Google"} />
+        {open === 'identity' && <FactsStrip label="פרטי החשבון" testId="account-identity-facts">
+          <Fact label="שיטת התחברות" valueKind="text" value={method} />
           <Fact label="חבר מאז" valueKind="text" value={joinedAt === null ? null : fullDate(joinedAt)} />
           <Fact label="התחברות קודמת" valueKind="text" value={previousLoginAt === undefined ? "טוענים…" : previousLoginAt === null
             ? "זו ההתחברות הראשונה" : `נכנס לאחרונה ${loginMoment(previousLoginAt)}`} muted={previousLoginAt === undefined} />
           {isAdmin ? <Fact label="הרשאות" valueKind="text" value="מנהל מערכת" /> : null}
-        </FactsStrip>
-        <section data-testid="profile-summary" className="account-sheet-stack">
+        </FactsStrip>}
+        {open === 'activity' && <section data-testid="profile-summary" className="account-sheet-stack">
           <h3 className="account-section-title">הפעילות שלי</h3>
           <p className="account-note">כל הרכבים, כולל הארכיון</p>
           <FactsStrip label="הפעילות שלי בכל הרכבים" testId="account-activity-facts">
@@ -68,7 +74,7 @@ export function AccountIdentity({ summary }: { summary: AccountSummary }) {
           <button type="button" className="account-text-action" disabled={summary.loading || !summary.canRefresh} onClick={summary.refresh}>
             {summary.loading ? "מרעננים…" : "רענון הסיכום"}
           </button>
-        </section>
+        </section>}
       </div>
     </Sheet>
   </>;

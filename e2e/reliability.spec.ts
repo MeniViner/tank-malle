@@ -167,6 +167,7 @@ test("three fill-ups saved offline survive a reload and reach the server exactly
 
   // Locally saved, honestly labelled, and durably recorded.
   await page.getByTestId("open-account").click();
+  await page.getByTestId("settings-category-data").click();
   await expect(page.getByTestId("account-unsynced")).toBeVisible();
   await expect(page.getByTestId("account-unsynced-count")).toHaveText("3");
   expect(await outboxCount(page, uid)).toBe(3);
@@ -211,6 +212,7 @@ test("a fill-up the server rejects is kept with its input, and a retry after the
 
   // Account exposes the durable rejected write; the entry retains its input.
   await page.getByTestId("open-account").click();
+  await page.getByTestId("settings-category-data").click();
   await expect(page.getByTestId("account-unsynced")).toBeVisible({
     timeout: 20_000,
   });
@@ -369,7 +371,7 @@ test("a pending record survives sign-out A → B → A and never shows up for B"
   expect(await outboxCount(page, aliceUid)).toBe(1);
 
   // Signing out with an unacknowledged write warns and keeps it.
-  await page.goto("/account");
+  await page.goto("/account/profile");
   await page.getByTestId("account-signout").click();
   await expect(page.getByRole("alertdialog", { name: "שינויים שעוד לא עלו לענן", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "התנתקות בכל זאת" }).click();

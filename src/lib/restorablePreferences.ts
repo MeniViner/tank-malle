@@ -1,11 +1,12 @@
 import type { UserSettings } from "./types";
 
-/** Cost-sharing consent requires a fresh explicit action, never a restored preference. */
+/** A backup can restore an opt-out but must not grant or re-grant sharing. */
 export const restorablePreferences = (raw: Record<string, unknown>): Partial<UserSettings> => {
   const out: Partial<UserSettings> = {};
-  for (const key of ["quickEntry", "reminderNotifications", "issueNotifications", "syncNotifications", "priceNotifications", "shareBenchmarks"] as const) {
+  for (const key of ["quickEntry", "reminderNotifications", "issueNotifications", "syncNotifications", "priceNotifications"] as const) {
     if (typeof raw[key] === "boolean") out[key] = raw[key];
   }
+  if (raw.shareBenchmarks === false) out.shareBenchmarks = false;
   if ([1, 3, 7, 14].includes(Number(raw.reminderLeadDays)) && typeof raw.reminderLeadDays === "number") out.reminderLeadDays = raw.reminderLeadDays;
   if ([500, 1000, 2000].includes(Number(raw.reminderLeadKm)) && typeof raw.reminderLeadKm === "number") out.reminderLeadKm = raw.reminderLeadKm;
   if (["light", "dark", "system"].includes(String(raw.theme))) out.theme = raw.theme as UserSettings["theme"];

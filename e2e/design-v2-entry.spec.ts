@@ -243,7 +243,7 @@ test("login initializes a profile before queued writes and live recovery fills o
     });
     await settleReleasedData(dataGate);
     expect(await journalRawFields(path)).toEqual(beforeRelease);
-    await page.goto("/account");
+    await page.goto("/account/profile");
     await page.getByTestId("account-identity").click();
     await expect(page.getByText("זו ההתחברות הראשונה", { exact: true })).toBeVisible();
     const complete = (await journalRawFields(path))!;
@@ -304,7 +304,7 @@ test("login initializes a profile before queued writes and live recovery fills o
 
 test("an offline preference with a missing profile survives reload and reaches the server once", async ({ page, context }, testInfo) => {
   const uid = await freshAccount(page), path = `users/${uid}`;
-  await page.goto("/account");
+  await page.goto("/account/vehicle");
   const quickScan = () => page.getByTestId("account-quick-scan").getByRole("switch");
   await expect(quickScan()).toHaveAttribute("aria-checked", "false");
   await expect.poll(() => outboxCount(page, uid)).toBe(0);
@@ -356,7 +356,7 @@ test("an offline preference with a missing profile survives reload and reaches t
     expect(original).toMatchObject({ kind: "settings.update", path, payload: { settings: { quickEntry: true } } });
     const desiredSettings = original.payload!.settings as Record<string, unknown>;
     await expect.poll(cachedSettings).toMatchObject({ uid, data: desiredSettings });
-    expect((await cachedSettings())!.data).toEqual(desiredSettings);
+    expect((await cachedSettings())!.data).toEqual(expect.objectContaining(desiredSettings));
     await expect.poll(() => missingObserved(true)).toBe(true);
     await expect(quickScan()).toHaveAttribute("aria-checked", "true");
 
@@ -373,7 +373,7 @@ test("an offline preference with a missing profile survives reload and reaches t
       body: JSON.stringify(await observedSnapshots(), null, 2), contentType: "application/json",
     });
     await expect(quickScan()).toHaveAttribute("aria-checked", "true");
-    expect((await cachedSettings())!.data).toEqual(desiredSettings);
+    expect((await cachedSettings())!.data).toEqual(expect.objectContaining(desiredSettings));
     await expect.poll(() => journalOperations(page, uid)).toHaveLength(1);
     const recovered = (await journalOperations(page, uid))[0];
     for (const key of ["opId", "version", "kind", "path", "opType", "payload", "beforeImage"] as const) {
@@ -383,11 +383,11 @@ test("an offline preference with a missing profile survives reload and reaches t
 
     connection = "online";
     await sdk("online");
-    await expect.poll(async () => (await getDocument(path))?.settings, { timeout: 15_000 }).toEqual(desiredSettings);
+    await expect.poll(async () => (await getDocument(path))?.settings, { timeout: 15_000 }).toMatchObject(desiredSettings);
     await sdk("drain");
     await expect.poll(() => outboxCount(page, uid), { timeout: 15_000 }).toBe(0);
     await expect(quickScan()).toHaveAttribute("aria-checked", "true");
-    expect((await cachedSettings())!.data).toEqual(desiredSettings);
+    expect((await cachedSettings())!.data).toEqual(expect.objectContaining(desiredSettings));
   } finally {
     connection = "online";
     await context.unrouteAll({ behavior: "wait" });

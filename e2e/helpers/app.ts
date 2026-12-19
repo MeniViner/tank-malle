@@ -93,7 +93,7 @@ export async function completeGooglePopup(popup: Page, account: TestAccount): Pr
 
 /** Sign out through the UI, the way a user does. */
 export async function signOut(page: Page): Promise<void> {
-  await page.goto("/account");
+  await page.goto("/account/profile");
   await page.getByTestId("account-signout").click();
   // With nothing waiting to sync, signing out is immediate (and wipes the device). Only unsynced
   // changes bring up a confirmation, scoped here so the Account row with the same label is never retargeted.

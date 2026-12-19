@@ -19,7 +19,7 @@ export function AndroidBackNavigation() {
     onBack.current = () => {
       // Back follows the app's hierarchy, never the visit history (see parentRoute).
       // The address at the moment of the press: a Back right after a link may beat React's commit.
-      const parent = parentRoute(window.location.pathname);
+      const parent = parentRoute(window.location.pathname, window.location.search, window.history.state?.usr?.accountReturn);
       const atRoot = parent === null;
       const waiting = loading || signingOut || (Boolean(user) && !ready);
       controller.current?.back({

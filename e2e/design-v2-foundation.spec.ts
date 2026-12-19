@@ -40,11 +40,10 @@ async function fixture(page: Page, count = dates.length) {
 }
 
 async function appearance(page: Page, uid: string, theme: "light" | "dark", accent: string) {
-  await page.goto("/settings");
-  await page.getByRole("button", { name: /^מראה/ }).click();
+  await page.goto("/account/display");
+
   await page.getByRole("radio", { name: theme === "light" ? "בהיר" : "כהה", exact: true }).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ theme });
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^צבע/ }).click();
   await page.getByTestId(`accent-${accent}`).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ accentColor: accent });
@@ -343,9 +342,8 @@ test("fuel and shared segmented reminder labels isolate numbers from their Hebre
     await expect(choice.locator("bdi")).toHaveCSS("unicode-bidi", "isolate");
     expect(await choice.locator("bdi").textContent()).not.toMatch(/[א-ת]/);
   }
-  await page.goto("/settings");
-  await page.getByRole("button", { name: /העדפות התראות/ }).click();
-  const dialog = page.getByRole("dialog", { name: "העדפות התראות", exact: true });
+  await page.goto("/account/notifications");
+  const dialog = page.getByTestId("settings-scene");
   for (const [label, value] of [["3 ימים", "3"], ["500 ק״מ", "500"], ["1,000 ק״מ", "1,000"], ["2,000 ק״מ", "2,000"]]) {
     const island = dialog.getByRole("radio", { name: label, exact: true }).locator('bdi[dir="ltr"]');
     await expect(island).toHaveText(value);

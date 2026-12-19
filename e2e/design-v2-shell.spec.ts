@@ -42,11 +42,10 @@ async function fixture(page: Page) {
 }
 
 async function appearance(page: Page, uid: string, theme: "light" | "dark", accent: "plate" | "mint") {
-  await page.goto("/account");
-  await page.getByRole("button", { name: /^מראה/ }).click();
+  await page.goto("/account/display");
+
   await page.getByRole("radio", { name: theme === "light" ? "בהיר" : "כהה", exact: true }).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ theme });
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^צבע/ }).click();
   await page.getByTestId(`accent-${accent}`).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ accentColor: accent });
@@ -108,16 +107,16 @@ test("five navigation slots keep the visible refuel label and only the four main
   await expect(header.getByRole("button", { name: /סנכרון|ענן/ })).toHaveCount(0);
   await page.getByTestId("open-account").click();
   await expect(page).toHaveURL(/\/account$/);
-  await expect(page.getByRole("heading", { name: "חשבון", exact: true })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "הגדרות", exact: true })).toBeInViewport();
   await expect(page.getByTestId("account-unsynced")).toHaveCount(0);
   await expect(page.getByTestId("account-admin")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /ניהול רכבים|רכבים וארכיון/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "חזרה", exact: true }).click();
+  await page.getByRole("button", { name: "חזרה לבית", exact: true }).click();
   await page.getByRole("button", { name: "התראות", exact: true }).click();
   await expect(page).toHaveURL(/\/notifications$/);
 
   for (const [route, title] of [
-    ["/account", "חשבון"], ["/settings", "חשבון"], ["/settings/profile", "חשבון"],
+    ["/account", "הגדרות"], ["/settings", "הגדרות"], ["/settings/profile", "החשבון שלי"],
     ["/settings/vehicles", "הרכבים שלי"], ["/settings/import", "ייבוא נתונים"],
     ["/settings/unsynced", "סנכרון"], ["/notifications", "התראות"],
     ["/feedback", "משוב"], ["/legal/terms", "תנאי שימוש"], ["/fillup/new", "תדלוק חדש"],
@@ -126,7 +125,8 @@ test("five navigation slots keep the visible refuel label and only the four main
     await expect(page.getByRole("heading", { name: title, level: 1, exact: true })).toBeVisible();
     if (route === "/settings/unsynced") await expect(page.getByRole("heading", { name: "הכל מעודכן", exact: true })).toBeVisible();
     await expect(page.getByTestId("tab-bar")).toHaveCount(0);
-    if (route === "/settings" || route === "/settings/profile") await expect(page).toHaveURL(/\/account$/);
+    if (route === "/settings") await expect(page).toHaveURL(/\/account$/);
+    if (route === "/settings/profile") await expect(page).toHaveURL(/\/account\/profile$/);
   }
   await page.goto("/vehicle?tab=prefs");
   const manage = page.getByRole("link", { name: /^ניהול רכבים/ });
@@ -186,14 +186,15 @@ test("the FAB starts manually by default and the saved camera choice keeps the m
   await expect(page).toHaveURL(/\/fillup\/new$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByLabel("ליטרים", { exact: true })).toBeVisible();
-  await page.goto("/account");
+  await page.goto("/account/vehicle");
   const quick = page.getByRole("switch", { name: "כפתור תדלקתי פותח מצלמה", exact: true });
   await expect(quick).not.toBeChecked();
   await quick.click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ quickEntry: true });
   await page.reload();
   await expect(quick).toBeChecked();
-  await page.getByRole("button", { name: "חזרה", exact: true }).click();
+  await page.getByRole("button", { name: "חזרה להגדרות", exact: true }).click();
+  await page.getByRole("button", { name: "חזרה לבית", exact: true }).click();
   await page.getByTestId("refuel-fab").click();
   const camera = page.getByRole("dialog");
   await expect(camera).toBeVisible();
@@ -204,10 +205,11 @@ test("the FAB starts manually by default and the saved camera choice keeps the m
   await page.getByTestId("refuel-fab").click();
   await camera.getByRole("button", { name: "סגירה", exact: true }).click();
   await expect(page.getByLabel("ליטרים", { exact: true })).toHaveValue("17.5");
-  await page.goto("/account");
+  await page.goto("/account/vehicle");
   await quick.click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ quickEntry: false });
-  await page.getByRole("button", { name: "חזרה", exact: true }).click();
+  await page.getByRole("button", { name: "חזרה להגדרות", exact: true }).click();
+  await page.getByRole("button", { name: "חזרה לבית", exact: true }).click();
   await page.getByTestId("refuel-fab").click();
   await expect(camera).toHaveCount(0);
   await expect(page.getByLabel("ליטרים", { exact: true })).toHaveValue("17.5");
@@ -219,9 +221,13 @@ test("a new account can reach Account and both legacy routes before creating a v
   const uid = await uidOf(ALICE);
   for (const route of ["/account", "/settings", "/settings/profile"]) {
     await page.goto(route);
-    await expect(page).toHaveURL(/\/account$/);
-    await expect(page.getByRole("heading", { name: "חשבון", exact: true })).toBeVisible();
-    await expect(page.getByTestId("account-identity")).toContainText(ALICE.email);
+    if (route !== "/settings/profile") {
+      await expect(page).toHaveURL(/\/account$/);
+      await page.getByTestId("settings-category-profile").click();
+    }
+    await expect(page).toHaveURL(/\/account\/profile$/);
+    await expect(page.getByRole("heading", { name: "החשבון שלי", exact: true })).toBeVisible();
+    await expect(page.getByTestId("settings-profile-card")).toContainText(ALICE.email);
     await expect(page.getByTestId("account-signout")).toBeEnabled();
     await expect(page.getByTestId("account-delete")).toBeEnabled();
     await expect(page.getByTestId("tab-bar")).toHaveCount(0);
@@ -229,10 +235,12 @@ test("a new account can reach Account and both legacy routes before creating a v
   await page.getByTestId("account-identity").click();
   await expect(page.getByTestId("account-summary")).toContainText("זו ההתחברות הראשונה");
   await page.keyboard.press("Escape");
+  await page.goto("/account/data");
   await page.getByTestId("account-backup").click();
   await expect(page.getByTestId("backup-download")).toBeEnabled();
   await expect(page.getByTestId("account-legacy-backup")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await page.goto("/account/profile");
   await page.getByTestId("account-delete").click();
   await expect(page.getByRole("alertdialog", { name: "למחוק את החשבון?", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -269,13 +277,13 @@ test("unknown outbox health keeps Account actionable and prevents clearing an un
   const { uid } = await fixture(page);
   const unreadable = '{"operations":invalid-preserve-these-bytes';
   await page.evaluate(({ uid, unreadable }) => localStorage.setItem(`tm.outbox.v1.${uid}`, unreadable), { uid, unreadable });
-  await page.goto("/account");
+  await page.goto("/account/data");
   await expect(page.getByTestId("account-unsynced")).toContainText("מצב האחסון לא ידוע");
   await expect(page.getByTestId("account-unsynced-count")).toHaveCount(0);
   await page.getByTestId("account-unsynced").click();
   await expect(page).toHaveURL(/\/settings\/unsynced$/);
   await expect(page.getByText(/לא ניתנת לקריאה ונשמרה בצד/)).toBeVisible();
-  await page.goto("/account");
+  await page.goto("/account/profile");
   await page.getByTestId("account-signout").click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("הנתונים המקומיים לא יימחקו");
@@ -306,16 +314,16 @@ test("a delayed vehicle selection cannot close or toast into a later Account scr
   await expect.poll(() => outboxCount(page, uid)).toBe(0);
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText("הרכב הפעיל הוחלף", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "חזרה", exact: true }).click();
+  await page.getByRole("button", { name: "חזרה לבית", exact: true }).click();
   await expect(page.getByTestId("open-car-switch")).toContainText("לעבודה");
 });
 
 test("an export finishing after Account unmount cannot download from the retired screen", async ({ page }) => {
   await fixture(page);
-  await page.goto("/account");
-  await page.getByTestId("account-identity").click();
+  await page.goto("/account/profile");
+  await page.getByTestId("account-activity").click();
   await expect(page.getByRole("button", { name: "רענון הסיכום", exact: true })).toBeEnabled();
-  await page.keyboard.press("Escape");
+  await page.goto("/account/data");
   await page.getByTestId("account-export").click();
   const downloads: Download[] = [];
   page.on("download", download => downloads.push(download));
@@ -324,7 +332,8 @@ test("an export finishing after Account unmount cannot download from the retired
     await page.getByTestId("account-export-fillups").click();
     await expect(page.getByTestId("account-export-fillups")).toBeDisabled();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "חזרה", exact: true }).click();
+    await page.getByRole("button", { name: "חזרה להגדרות", exact: true }).click();
+    await page.getByRole("button", { name: "חזרה לבית", exact: true }).click();
     await expect(page.getByTestId("home-header")).toBeVisible();
     await page.getByTestId("open-account").click();
   } finally {
@@ -332,7 +341,8 @@ test("an export finishing after Account unmount cannot download from the retired
   }
   // A fresh summary performs the same complete server reads after the old
   // request, so waiting for it proves the disk gate has actually drained.
-  await page.getByTestId("account-identity").click();
+  await page.getByTestId("settings-category-profile").click();
+  await page.getByTestId("account-activity").click();
   await expect(page.getByTestId("account-summary")).toContainText("80 ליטר בסך הכול");
   await expect(page.getByRole("button", { name: "רענון הסיכום", exact: true })).toBeEnabled();
   await expect(page.getByText("הקובץ הוכן להורדה", { exact: true })).toHaveCount(0);
@@ -351,20 +361,22 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
     await capture(page, `car-switch-${suffix}`);
     await page.keyboard.press("Escape");
     await page.getByTestId("open-account").click();
-    await expect(page.getByTestId("account-unsynced")).toHaveCount(0);
-    await expect(page.getByTestId("account-page").locator("section > h2")).toHaveText([
-      "דלק ומחיר", "תצוגה", "התראות", "השוואה לנהגים", "הנתונים שלי", "עוד",
-    ]);
+    const categories = ["profile", "display", "vehicle", "notifications", "data", "privacy", "about"];
+    await expect(page.getByTestId("settings-hub").getByRole("link")).toHaveCount(categories.length);
     await capture(page, `account-${suffix}`, true);
-    for (const [name, id] of [
-      ["notifications", "account-all-notifications"],
-      ["data", "account-export"], ["more", "account-share"], ["actions", "account-delete"],
-    ]) {
-      await page.getByTestId(id).scrollIntoViewIfNeeded();
-      await capture(page, `account-${name}-${suffix}`);
-    }
-    for (const id of ["account-identity", "account-discount", "account-fuel-price", "account-export", "account-backup", "account-import", "account-signout", "account-delete"]) {
-      await targetSize(page.getByTestId(id));
+    for (const [category, controls] of [
+      ["profile", ["account-identity", "account-signout", "account-delete"]],
+      ["display", ["account-accent"]], ["vehicle", ["account-discount", "account-fuel-price"]],
+      ["notifications", ["account-all-notifications"]],
+      ["data", ["account-export", "account-backup", "account-import"]],
+      ["privacy", []], ["about", ["account-share"]],
+    ] as const) {
+      await page.getByTestId(`settings-category-${category}`).click();
+      await expect(page).toHaveURL(new RegExp(`/account/${category}$`));
+      await capture(page, `settings-${category}-${suffix}`, true);
+      for (const id of controls) await targetSize(page.getByTestId(id));
+      await page.getByRole("button", { name: "חזרה להגדרות", exact: true }).click();
+      await expect(page.getByTestId(`settings-category-${category}`)).toBeFocused();
     }
 
     async function sheet(trigger: Locator, title: string | RegExp, name: string) {
@@ -378,20 +390,23 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
       await expect(dialog).toHaveCount(0);
       await expect(trigger).toBeFocused();
     }
+    await page.goto("/account/profile");
     await sheet(page.getByTestId("account-identity"), "פרטי החשבון", "account-identity");
+    await page.goto("/account/vehicle");
     await sheet(page.getByTestId("account-fuel-price"), "מחיר בנזין 95", "account-price");
     await sheet(page.getByTestId("account-discount"), "הנחה בתדלוק", "account-discount");
-    await sheet(page.getByRole("button", { name: /^מראה/ }), "מראה", "account-theme");
-    await sheet(page.getByRole("button", { name: /^יחידת צריכה/ }), "יחידת צריכה", "account-unit");
-    await page.getByRole("button", { name: /^צבע/ }).click();
+    await page.goto("/account/display");
+    for (const label of ["מראה", "יחידת צריכה"]) for (const option of await page.getByRole("radiogroup", {name:label, exact:true}).getByRole("radio").all()) await targetSize(option);
+    await page.getByTestId("account-accent").click();
     const colors = page.getByRole("dialog", { name: "צבע", exact: true });
     await expect(colors.getByTestId(/^accent-/)).toHaveCount(6);
     for (const swatch of await colors.getByTestId(/^accent-/).all()) await targetSize(swatch);
     await capture(page, `account-accent-${suffix}`);
     await page.keyboard.press("Escape");
-    await sheet(page.getByTestId("account-notification-preferences"), "העדפות התראות", "account-notification-preferences");
+    await page.goto("/account/privacy");
     await sheet(page.getByRole("button", { name: "מה משותף בהשוואה", exact: true }), "השוואה לנהגים", "account-sharing-details");
 
+    await page.goto("/account/data");
     await page.getByTestId("account-export").click();
     const exportSheet = page.getByRole("dialog", { name: "ייצוא נתונים", exact: true });
     await capture(page, `account-export-${suffix}`);
@@ -437,12 +452,14 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("account-backup")).toBeFocused();
 
+    await page.goto("/account/about");
     // Force the existing manual-share fallback, without sharing with anyone.
     await page.evaluate(() => {
       Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
     });
     await sheet(page.getByTestId("account-share"), "שיתוף האפליקציה", "account-share");
+    await page.goto("/account/profile");
     await page.getByTestId("account-delete").click();
     const confirmation = page.getByRole("alertdialog", { name: "למחוק את החשבון?", exact: true });
     await expect(confirmation.getByRole("button", { name: "ביטול", exact: true })).toBeFocused();
@@ -488,8 +505,12 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
     const bobUid = await uidOf(BOB);
     await expect.poll(async () => (await getDocument(`users/${bobUid}`))?.settings).toBeTruthy();
     await appearance(page, bobUid, theme, accent);
-    await expect(page.getByTestId("account-identity")).toContainText(BOB.email);
+    await page.goto("/account");
     await expect(page.getByTestId("account-admin")).toHaveCount(0);
+    await page.getByTestId("settings-category-profile").click();
+    await expect(page.getByTestId("settings-profile-card")).toContainText(BOB.email);
+    await page.getByRole("button",{name:"חזרה להגדרות"}).click();
+    await page.getByTestId("settings-category-vehicle").click();
     await expect(page.getByTestId("account-discount")).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, `account-no-vehicle-${suffix}`, true);

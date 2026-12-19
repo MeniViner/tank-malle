@@ -36,7 +36,7 @@ async function startDeletion(page: Page) {
 test("F03: Settings withdraws every contribution and reports the server result", async ({ page }) => {
   const { uid } = await signedInWithData(page);
   for (const suffix of ["", "__v1", "__archived", "__deleted"]) await setDocument(`benchmarks/${uid}${suffix}`, { modelKey: "x", fuelType: "95", year: 2020, avgKmPerLiter: 12, segments: 3, avgPricePerLiter: 7 });
-  await page.goto("/settings");
+  await page.goto("/account/privacy");
   await page.getByRole("switch", { name: "שיתוף סיכום דלק להשוואה" }).click();
   await expect(page.getByText("שיתוף הדלק כבוי. סיכומי הדלק הוסרו מהשרת.")).toBeVisible();
   expect((await listDocuments("benchmarks")).filter((d) => d.id.startsWith(uid))).toHaveLength(0);
@@ -159,6 +159,7 @@ test("F07: invalid vehicle edits stay open, rejected valid edits never report su
     await expect(page.getByTestId("open-account")).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByTestId("open-account").click();
+    await page.getByTestId("settings-category-data").click();
     await expect(page.getByTestId("account-unsynced")).toBeVisible();
     await expect(page.getByTestId("account-unsynced-count")).toHaveText("1");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -204,9 +205,9 @@ test("F08: profile counts and exports all vehicles including archived ones", asy
   await seedFillups(uid, "v2", [{ id: "b", date: new Date(row.date), odometer: 200000, liters: 20, pricePerLiter: 7 }]);
   await setDocument(`users/${uid}/vehicles/v2/observations/o1`, { observedAt: new Date(row.date), recordedAt: new Date(row.date), kind: "both", odometer: 200100, level: 0.5, confirmed: true });
   await page.goto("/settings/profile");
-  await page.getByTestId("account-identity").click();
+  await page.getByTestId("account-activity").click();
   await expect(page.getByText("60 ליטר בסך הכול", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.goto("/account/data");
   await page.getByTestId("account-export").click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: /^ייצוא תדלוקים/ }).click();
@@ -278,16 +279,16 @@ test("F09/F12: unknown stays unknown and a draft survives navigation and reload"
 
 test("F13/F14: modal focus and segmented keyboard navigation", async ({ page }) => {
   await signedInWithData(page);
-  await page.goto("/settings");
-  await page.getByRole("button", { name: /^מראה/ }).click();
+  await page.goto("/account/display");
+
   const group = page.getByRole("radiogroup", { name: "מראה" });
   const selected = group.getByRole("radio", { checked: true });
   await selected.focus();
   await page.keyboard.press("ArrowLeft");
   await expect(group.getByRole("radio", { checked: true })).toBeFocused();
   await expect(group.locator('[tabindex="0"]')).toHaveCount(1);
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /^מראה/ })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("account-accent")).toBeFocused();
   await page.goto("/settings/profile");
   await page.getByTestId("account-delete").click();
   const modal = page.getByRole("alertdialog", { name: "למחוק את החשבון?" });
@@ -308,7 +309,7 @@ test("F15/F16: narrow header contains long names, pushed screens start at the he
   await expect(page.getByTestId("tank-recommended")).toBeVisible();
   expect(await page.getByTestId("tank-sheet").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.goto("/settings");
+  await page.goto("/account/privacy");
   await page.getByRole("button", { name: "מדיניות פרטיות", exact: true }).scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "מדיניות פרטיות", exact: true }).click();
   await expect(page.getByRole("heading", { name: "מדיניות פרטיות", exact: true })).toBeInViewport();

@@ -117,23 +117,24 @@ test('care is compact, has no duplicate mileage action and preserves several job
 });
 
 test('every setting uses the same compact accessible switch and quick entry persists',async({page})=>{
-  const {uid}=await signedInWithData(page,{vehicle:car});await page.goto('/settings');
+  const {uid}=await signedInWithData(page,{vehicle:car});await page.goto('/account/vehicle');
   const checkSwitches=async(switches:Locator,count:number)=>{await expect(switches).toHaveCount(count);for(const sw of await switches.all()){
     const target=await sw.boundingBox();expect(target!.width).toBeCloseTo(52,3);expect(target!.height).toBeCloseTo(44,3);
     const track=await sw.locator('.tm-switch-track').boundingBox();expect(track!.width).toBeCloseTo(52,3);expect(track!.height).toBeCloseTo(32,3);
   }};
-  await checkSwitches(page.getByRole('switch'),5);
-  for(const label of ['טסט, ביטוח וטיפולים','שינוי במחיר הדלק','שיתוף סיכום דלק להשוואה','שיתוף סיכום עלות הרכב'])await expect(page.getByRole('switch',{name:label,exact:true})).toBeVisible();
+  await checkSwitches(page.getByRole('switch'),1);
   const quick=page.getByRole('switch',{name:'כפתור תדלקתי פותח מצלמה',exact:true});await quick.click();await expect(quick).toBeChecked();
   await expect(async()=>expect((await getDocument(`users/${uid}`))?.settings).toMatchObject({quickEntry:true})).toPass();await page.reload();await expect(quick).toBeChecked();
   await page.goto('/vehicle?tab=prefs');await checkSwitches(page.getByRole('switch'),1);await expect(page.getByRole('switch',{name:'התאמה אישית אוטומטית',exact:true})).toBeVisible();
-  await page.goto('/settings');await page.getByTestId('account-notification-preferences').click();
-  const preferences=page.getByRole('dialog',{name:'העדפות התראות',exact:true});
+  await page.goto('/account/privacy');
+  await checkSwitches(page.getByRole('switch'),2);
+  for(const label of ['שיתוף סיכום דלק להשוואה','שיתוף סיכום עלות הרכב'])await expect(page.getByRole('switch',{name:label,exact:true})).toBeVisible();
+  await page.goto('/account/notifications');
+  const preferences=page.getByTestId('settings-scene');
   await checkSwitches(preferences.getByRole('switch'),4);
-  for(const label of ['טסט, ביטוח וטיפולים','עדכון מחיר דלק','תקלות שסימנתי כחשובות','התראות סנכרון'])await expect(preferences.getByRole('switch',{name:label,exact:true})).toBeVisible();
-  const sync=preferences.getByRole('switch',{name:'התראות סנכרון',exact:true});
+  for(const label of ['טסט, ביטוח וטיפולים','שינויים במחיר הדלק','תקלות חשובות','שינויים שלא הסתנכרנו'])await expect(preferences.getByRole('switch',{name:label,exact:true})).toBeVisible();
+  const sync=preferences.getByRole('switch',{name:'שינויים שלא הסתנכרנו',exact:true});
   await expect(sync).toBeChecked();await sync.click();await expect(sync).not.toBeChecked();
   await expect(async()=>expect((await getDocument(`users/${uid}`))?.settings).toMatchObject({syncNotifications:false})).toPass();
-  await preferences.getByRole('button',{name:'סגירה',exact:true}).click();
   await page.goto('/notifications');await expect(page.getByRole('switch')).toHaveCount(0);await expect(page.getByRole('checkbox')).toHaveCount(0);
 });

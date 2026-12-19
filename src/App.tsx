@@ -177,9 +177,9 @@ function Shell() {
             </Suspense>
           }
         />
-        <Route path="/account" element={<Account />} />
+        <Route path="/account/*" element={<Account />} />
         <Route path="/settings" element={<Navigate to="/account" replace />} />
-        <Route path="/settings/profile" element={<Navigate to="/account" replace />} />
+        <Route path="/settings/profile" element={<Navigate to="/account/profile" replace />} />
         <Route path="/settings/vehicles" element={<VehicleManager />} />
         <Route path="/settings/import" element={<ImportData />} />
         <Route path="/settings/unsynced" element={<Unsynced />} />

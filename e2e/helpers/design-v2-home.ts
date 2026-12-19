@@ -102,11 +102,10 @@ export async function homeAlternative(scope: HomeFixture, vehicleId: string, kin
 }
 
 export async function homeAppearance(page: Page, uid: string, theme: "light" | "dark", accent: "plate" | "mint") {
-  await page.goto("/account");
-  await page.getByRole("button", { name: /^מראה/ }).click();
+  await page.goto("/account/display");
+
   await page.getByRole("radio", { name: theme === "light" ? "בהיר" : "כהה", exact: true }).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ theme });
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^צבע/ }).click();
   await page.getByTestId(`accent-${accent}`).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ accentColor: accent });

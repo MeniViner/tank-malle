@@ -108,6 +108,7 @@ import {
   type FillupWrite,
 } from "../lib/fillupSerializer";
 import { genericPayloadMatches } from "../lib/writesPayload";
+import { isPreferenceEdit, preferenceBaseMatches, preferenceEdit, preferenceEditMatches, preferenceEntries, preferenceRecoveryGroups } from "../lib/settingsPatch";
 import { conditionalFillupWrite, fillupBaseMatches, FillupConflictError, parkedFillupExists } from "../lib/writesConditional";
 import { APP_VERSION } from "../lib/version";
 import { missingProfileFields, type LoginProfile } from "../lib/profileBootstrap";
@@ -605,7 +606,8 @@ function settleOrphans(outbox: Outbox, stillCurrent: () => boolean): () => void 
     const records = ordinary.filter(isRecordUndoOperation);
     const documentWrites = ordinary.filter(isVehicleDocumentOperation);
     const selections = ordinary.filter(isVehicleSelectionOperation);
-    for (const group of [...recoveryGroupsWithVehicleEnrichment(ordinary.filter(op => !isRecordUndoOperation(op) && !isVehicleDocumentOperation(op) && !isVehicleSelectionOperation(op))),
+    for (const group of [...recoveryGroupsWithVehicleEnrichment(ordinary.filter(op => !isRecordUndoOperation(op) && !isVehicleDocumentOperation(op) && !isVehicleSelectionOperation(op) && !isPreferenceEdit(op))),
+      ...preferenceRecoveryGroups(ordinary),
       ...selections.filter(op => op.status !== 'conflict').map(newest => ({ newest, superseded: [] })),
       ...documentWrites.filter(op => op.status !== 'conflict').map(newest => ({ newest, superseded: [] })),
       ...records.filter(op => op.status !== 'conflict').map(newest => ({ newest, superseded: [] })),
@@ -665,6 +667,13 @@ function settleOrphans(outbox: Outbox, stillCurrent: () => boolean): () => void 
             if (isVehicleEnrichmentOperation(current)) {
               if (snapshot.metadata.hasPendingWrites) return;
               verdicts = [vehicleEnrichmentVerdict(current, snapshot.exists() ? snapshot.data() : null)];
+            } else if (isPreferenceEdit(current)) {
+              if (snapshot.metadata.hasPendingWrites) return;
+              const data = snapshot.exists() ? snapshot.data() as OutboxPayload : null;
+              const handle = {opId: current.opId, version: current.version};
+              verdicts = data && preferenceEditMatches(current, data) ? [{...handle, verdict:'synced'}]
+                : data && !preferenceBaseMatches(current, data) ? [{...handle, verdict:'conflict', serverImage:data}]
+                  : [{...handle, verdict:'unconfirmed', reason:'עדכון ההעדפה טרם אושר'}];
             } else {
               verdicts = reconcileWithServer(
                 [current], collectionPath, documents, matches, snapshot.metadata.hasPendingWrites,
@@ -790,6 +799,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [withdrawalAttempt, setWithdrawalAttempt] = useState(0);
   const retryBenchmarkWithdrawal = useCallback(() => setWithdrawalAttempt((n) => n + 1), []);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+  const settingsView = useRef<UserSettings>(DEFAULT_SETTINGS);
+  const applySettings = useCallback((next: UserSettings) => { settingsView.current = next; setSettings(next); }, []);
   const settingsCacheIntentRef = useRef<object | null>(null);
   const [preferenceSnapshot, setPreferenceSnapshot] = useState<{ scope: object; base: OutboxPayload | null; pending: boolean } | null>(null);
   const selectionIntentRef = useRef({ scope: accountScope, version: 0 });
@@ -963,7 +974,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     trackerRef.current = tracker;
 
     // Reset everything user-scoped, synchronously.
-    setSettings(DEFAULT_SETTINGS);
+    applySettings(DEFAULT_SETTINGS);
     settingsCacheIntentRef.current = null;
     setPreferenceSnapshot(null);
     setVehicleSnapshot(null);
@@ -1046,7 +1057,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const cachedPrices = readCache<RegulatedPriceConfig>(uid, "prices");
     if (generation !== generationRef.current) return;
 
-    if (cachedSettings) setSettings({ ...DEFAULT_SETTINGS, ...cachedSettings });
+    if (cachedSettings) applySettings({ ...DEFAULT_SETTINGS, ...cachedSettings });
     if (cachedVehicles?.length) {
       setVehicleSnapshot({ scope: accountScope, records: cachedVehicles, documentImages: new Map(), identities: new Map(), pendingIds: new Set() });
       setFromCache(true);
@@ -1130,7 +1141,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         }
         const next: UserSettings = { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) };
         settingsCacheIntentRef.current = null;
-        setSettings(next);
+        applySettings(next);
         writeCache(uid, "settings", next);
         setReady(true);
       },
@@ -1628,34 +1639,39 @@ export function DataProvider({ children }: { children: ReactNode }) {
       (operation, data) => genericPayloadMatches(operation.payload ?? {}, data), stillCurrent);
   }, [user, isAdmin, captureAccountScope, submit]);
 
-  const updateSettings = useCallback(
-    async (patch: Partial<UserSettings>) => {
-      if (!uid) return;
-      const stillCurrent = captureAccountScope();
+  const updateSettings = useCallback(async (patch: Partial<UserSettings>) => {
+    if (!uid) throw new Error('not signed in');
+    const stillCurrent = captureAccountScope();
+    assertMutationScope(stillCurrent);
+    const entries = preferenceEntries(settingsView.current, patch);
+    if (!entries.length) return;
+    if (entries.some(entry => entry.key === 'activeVehicleId')) {
+      selectionIntentRef.current = { scope: accountScope, version: selectionIntentRef.current.version + 1 };
+    }
+    const path = userPath(), ref = refFor(path);
+    const outbox = await requireOutbox();
+    assertMutationScope(stillCurrent);
+    const patchMap = Object.fromEntries(entries.map(({key,value}) => [key,value]));
+    const mergeFields = entries.map(({ key }) => `settings.${key}`);
+    const tracker = trackerRef.current;
+    let accepted: Promise<void> = Promise.resolve();
+    const cacheIntent = {};
+    settingsCacheIntentRef.current = cacheIntent;
+    await submitMany(outbox, entries.map(({payload,beforeImage}) => ({ kind: 'settings.update', path, vehicleId: null, opType: 'update', payload, beforeImage })), operations => {
       assertMutationScope(stillCurrent);
-      if (Object.hasOwn(patch, 'activeVehicleId')) {
-        selectionIntentRef.current = { scope: accountScope, version: selectionIntentRef.current.version + 1 };
-      }
-      const next = { ...settings, ...patch };
-      const cacheIntent = {};
-      settingsCacheIntentRef.current = cacheIntent;
-      setSettings(next);
-      const payload = { settings: stripUndefined(next) as OutboxPayload };
-      await submit(
-        { kind: "settings.update", path: userPath(), vehicleId: null, payload, opType: "update" },
-        // Own exactly the same whole settings map as updateDoc, while allowing
-        // this explicit preference to create an absent parent atomically. A
-        // separate empty parent write has no durable SDK overlay and can make
-        // a queued preference look absent during reconnect reconciliation.
-        () => { assertMutationScope(stillCurrent); return setDoc(doc(db, "users", uid), payload, { mergeFields: ["settings"] }); }, undefined, stillCurrent,
-      );
-      // After durable local acceptance, retain the same UID-scoped view across
-      // offline reloads independently of the next SDK snapshot callback.
-      // A newer preference or an actual settings snapshot owns the cache first.
-      if (stillCurrent() && settingsCacheIntentRef.current === cacheIntent) writeCache(uid, 'settings', next);
-    },
-    [uid, settings, submit, userPath, captureAccountScope, accountScope],
-  );
+      const result = writeWithLocalAcceptance(ref, data => operations.every(op => preferenceEditMatches(op, data)),
+        () => setDoc(ref, { settings: patchMap }, { mergeFields }));
+      accepted = result.accepted;
+      return result.settled;
+    }, (kind, promise) => tracker ? tracker.track(kind, promise) : { id: '', settled: promise.then(() => true, () => false) });
+    await accepted;
+    // The listener normally owns the UI. Rely on the local acceptance signal
+    // only if no newer edit or snapshot already owns the cache.
+    if (stillCurrent() && settingsCacheIntentRef.current === cacheIntent) {
+      const next = { ...settingsView.current, ...patchMap } as UserSettings;
+      applySettings(next); writeCache(uid, 'settings', next);
+    }
+  }, [uid, requireOutbox, refFor, userPath, captureAccountScope, accountScope, applySettings]);
 
   const setActiveVehicle = useCallback(
     async (vehicleId: string) => {
@@ -2251,6 +2267,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
             ? outbox.markConflict(opId, version, error.serverImage)
             : outbox.fail(opId, version, { code: errorCode(error), message: errorMessage(error), at: Date.now() }),
         );
+        return;
+      }
+
+      if (isPreferenceEdit(claimed)) {
+        const edit = preferenceEdit(claimed);
+        if (!edit) { await outbox.fail(opId, version, unverified()); return; }
+        const ref = refFor(claimed.path);
+        const mutation = runTransaction(db, async tx => {
+          assertMutationScope(stillCurrent);
+          const snap = await tx.get(ref);
+          assertMutationScope(stillCurrent);
+          const data = snap.exists() ? snap.data() as OutboxPayload : null;
+          if (data && preferenceEditMatches(claimed, data)) return;
+          if (!preferenceBaseMatches(claimed, data)) throw new FillupConflictError(data ?? {});
+          tx.set(ref, {settings:{[edit.key]:edit.value}}, {mergeFields:[`settings.${edit.key}`]});
+        });
+        trackAttempt(claimed.kind, mutation);
+        await mutation.then(() => outbox.acknowledge(opId, version), error => error instanceof FillupConflictError
+          ? outbox.markConflict(opId, version, error.serverImage)
+          : outbox.fail(opId, version, { code: errorCode(error), message: errorMessage(error), at: Date.now() }));
         return;
       }
 

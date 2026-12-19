@@ -222,16 +222,16 @@ test("same-child concurrency retains the exact reviewed raw conflict across relo
     expect(recovered.beforeImage).toEqual(submitted.beforeImage);
     expect(decodeRawDocument(recovered.serverImage!)).toMatchObject({ selected: { present: true, value: concurrent.mandatory } });
     for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "mint"] as const) {
-      await page.goto("/account");
-      await page.getByRole("button", { name: /^מראה/ }).click();
+      await page.goto("/account/display");
+
       await page.getByRole("radio", { name: theme === "light" ? "בהיר" : "כהה", exact: true }).click();
       await expect.poll(async () => (await getDocument(`users/${scope.uid}`))?.settings).toMatchObject({ theme });
-      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: /^צבע/ }).click();
       await page.getByTestId(`accent-${accent}`).click();
       await expect.poll(async () => (await getDocument(`users/${scope.uid}`))?.settings).toMatchObject({ accentColor: accent });
       await page.keyboard.press("Escape");
       await expect.poll(() => outboxCount(page, scope.uid)).toBe(1);
+      await page.goto("/account/data");
       await page.getByTestId("account-unsynced").click();
       await expect(card.getByTestId("outbox-overwrite")).toBeEnabled();
       await captureJournal(page, `vehicle-document-conflict-${theme}-${accent}`, true);

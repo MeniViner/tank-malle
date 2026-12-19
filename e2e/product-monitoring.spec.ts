@@ -25,7 +25,7 @@ const events = (page: Page): Promise<string[]> => page.frameLocator('iframe[src=
 test('the optional usage report follows one new fill-up from opening to local handoff', async ({ page }) => {
   await isolateCollectors(page);
   await fillupFixture(page, { history: 'none' });
-  await page.goto('/account');
+  await page.goto('/account/privacy');
   const toggle = page.getByRole('switch', { name: 'שיתוף נתוני שימוש מהמכשיר הזה' });
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await page.goto('/');
@@ -35,7 +35,7 @@ test('the optional usage report follows one new fill-up from opening to local ha
   await expect(page.getByTestId('fillup-saved')).toBeVisible();
   await expect.poll(() => events(page)).toContain('write_synced');
   expect(await events(page)).toEqual(expect.arrayContaining(['usage_open', 'fillup_started', 'fillup_submitted', 'write_local', 'fillup_queued']));
-  await page.goto('/account');
+  await page.goto('/account/privacy');
   await toggle.click();
   await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
   await page.goto('/legal/terms');
@@ -58,7 +58,7 @@ test('accepting without measurement works immediately and a later sign-in respec
   await completeGooglePopup(popup, ALICE);
   await expect(page.getByTestId('vehicle-wizard')).toBeVisible();
   await expect(page.locator('iframe[src="/usage-metrics.html"]')).toHaveCount(0);
-  await page.goto('/account');
+  await page.goto('/account/privacy');
   await expect(page.getByRole('switch', { name: 'שיתוף נתוני שימוש מהמכשיר הזה' })).toHaveAttribute('aria-checked', 'false');
   await signOut(page);
   await page.getByTestId('signin-consent').check();
@@ -126,4 +126,22 @@ test('the first terms checkbox enables measurement through sign-in and the first
   await expect.poll(async () => (await events(page)).filter(name => name === 'write_synced').length).toBe(2);
   expect((await events(page)).filter(name => name === 'write_local')).toHaveLength(2);
   expect(await listDocuments('users/' + uid + '/vehicles/' + vehicle.id + '/fillups')).toHaveLength(1);
+});
+
+test('a blocked device storage write does not report that usage measurement changed', async ({page}) => {
+  await isolateCollectors(page);
+  await fillupFixture(page,{history:'none'});
+  await page.goto('/account/privacy');
+  const toggle=page.getByRole('switch',{name:'שיתוף נתוני שימוש מהמכשיר הזה'});
+  await expect(toggle).toBeChecked();
+  await page.evaluate(()=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key==='tm.measurement.enabled.v1') throw new DOMException('blocked by test','QuotaExceededError');
+      original.call(this,key,value);
+    };
+  });
+  await toggle.click();
+  await expect(page.getByText('העדפת המדידה לא נשמרה במכשיר')).toBeVisible();
+  await expect(toggle).toBeChecked();
 });

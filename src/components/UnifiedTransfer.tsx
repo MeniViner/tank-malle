@@ -126,6 +126,7 @@ export function UnifiedTransfer({ onImported }: { onImported?: () => void }) {
         <p><NumRun>{candidate.preview.additions.length}</NumRun> רשומות חדשות · <NumRun>{candidate.preview.duplicates}</NumRun> זהות · <NumRun>{candidate.preview.conflicts.length}</NumRun> התנגשויות שלא יוחלפו.</p>
         <p className="account-note">מזהי הרכב והרשומות והקשרים ביניהם נשמרים. השחזור מוסיף רשומות חסרות בלבד. היסטוריה קיימת אינה מוחלפת.</p>
         <label className="account-checkbox-row"><input type="checkbox" checked={restorePrefs} disabled={busy} onChange={event => setRestorePrefs(event.target.checked)} /><span>שחזור העדפות אישיות</span></label>
+        {restorePrefs ? <p className="account-note">שחזור לא מפעיל מחדש את שיתוף נתוני הדלק או העלות.</p> : null}
         <label className="account-checkbox-row"><input type="checkbox" checked={restoreDrafts} disabled={busy} onChange={event => setRestoreDrafts(event.target.checked)} /><span>שחזור <NumRun>{candidate.backup.local.drafts.length}</NumRun> טיוטות במכשיר הזה</span></label>
         <p className="account-note"><NumRun>{candidate.backup.local.pendingOperations.length}</NumRun> שינויים ממתינים נשמרו בקובץ בנפרד. הם אינם משוחזרים אוטומטית לתור, כדי למנוע הפעלה חוזרת של מחיקות או כתיבות ישנות. בדקו אותם מול היומן והמסך ״שינויים שעוד לא עלו לענן״. תמונות אינן כלולות בגיבוי.</p>
         {error ? <p role="alert" className="account-error"><NumericText>{error}</NumericText></p> : null}

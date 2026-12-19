@@ -10,8 +10,8 @@ import { outboxCount } from "./helpers/pwa";
 test.use({ viewport: { width: 390, height: 844 } });
 
 async function units(page: Page, uid: string, value: "kmPerLiter" | "litersPer100") {
-  await page.goto("/account");
-  await page.getByRole("button", { name: /^יחידת צריכה/ }).click();
+  await page.goto("/account/display");
+
   await page.getByRole("radio", { name: value === "litersPer100" ? "ליטר ל-100 ק״מ" : "ק״מ לליטר", exact: true }).click();
   await expect.poll(() => outboxCount(page, uid)).toBe(0);
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ units: value });
@@ -189,7 +189,7 @@ test("comparison waits for four vehicle summaries, states percentile direction t
   await page.goto("/stats?tab=community");
   await expect(page.getByTestId("insights-community-status")).toHaveAttribute("data-state", "ready");
   await expect(page.getByTestId("insights-community-status")).toContainText("50% מהסיכומים מצביעים על צריכת דלק גבוהה משלך לק״מ");
-  await page.goto("/account");
+  await page.goto("/account/privacy");
   await page.getByRole("switch", { name: "שיתוף סיכום דלק להשוואה", exact: true }).click();
   await expect.poll(() => outboxCount(page, scope.uid)).toBe(0);
   await page.goto("/stats?tab=community");
@@ -387,7 +387,7 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
     await expect(page.getByTestId("insights-consumption-average")).toContainText("8.4");
     await expect(page.getByTestId("insights-source-status")).toHaveCount(0);
     await capture("insights-liters-per-100");
-    await page.goto("/account");
+    await page.goto("/account/privacy");
     await page.getByRole("switch", { name: "שיתוף סיכום דלק להשוואה", exact: true }).click();
     await expect.poll(() => outboxCount(page, scope.uid)).toBe(0);
     await page.goto("/stats?tab=community");

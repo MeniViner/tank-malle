@@ -14,6 +14,7 @@ interface Plugin {
 }
 const plugin = registerPlugin<Plugin>('TankTrips');
 export const canCaptureTrips = () => nativeBuild && Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('TankTrips');
+export const canOfferCarEntryReminder = () => canCaptureTrips() && Capacitor.isPluginAvailable('CarDashboard');
 const empty: Snapshot = { status: 'off', trips: [], capturedAt: 0 };
 let current = '', snapshot = empty;
 let generation = 0;

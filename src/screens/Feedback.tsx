@@ -78,11 +78,11 @@ function AccountFeedback() {
   }
 
   return <main className="tm-secondary-page" data-testid="feedback-page">
-    <ScreenHeader title="משוב" onBack={() => navigate("/account")} />
+    <ScreenHeader title="משוב" onBack={() => navigate("/account/about")} />
     {sent ? <div className="tm-secondary-body tm-feedback-result" role="status">
       <h2 className="tm-secondary-title tm-secondary-title-result">תודה!</h2>
       <p className="tm-secondary-copy">ההודעה התקבלה. תודה שעזרתם לשפר את טנק מלא.</p>
-      <Button full variant="ink" onClick={() => navigate("/account")}>חזרה לחשבון</Button>
+      <Button full variant="ink" onClick={() => navigate("/account/about")}>חזרה לעזרה ואודות</Button>
       <button type="button" className="tm-secondary-link" onClick={() => { setSent(false); setMessage(""); setError(null); }}>
         שליחת משוב נוסף
       </button>
