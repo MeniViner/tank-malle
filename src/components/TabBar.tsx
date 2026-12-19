@@ -5,7 +5,7 @@ import { useData } from "../context/DataContext";
 import { isEv } from "../lib/vehicle/v3Fields";
 import { int } from "../lib/format";
 import { NumRun } from "./Fmt";
-import { BatteryIcon, TabCarIcon, TabHomeIcon, TabInsightsIcon, TabJournalIcon, TabPumpIcon } from "./icons";
+import { PinIcon, BatteryIcon, TabCarIcon, TabHomeIcon, TabInsightsIcon, TabJournalIcon, TabPumpIcon } from "./icons";
 
 const TABS = [
   { to: "/", label: "בית", Icon: TabHomeIcon },
@@ -15,7 +15,7 @@ const TABS = [
 ];
 
 /** The camera preference is consumed by the existing new-fill-up controller. */
-export function TabBar({ canAddFillup }: { canAddFillup: boolean }) {
+export function TabBar({ canAddFillup, tablet }: { canAddFillup: boolean; tablet?: boolean }) {
   const navigate = useNavigate();
   const vehicle = useVehicleData();
   const electric = isEv(useData().activeVehicle);
@@ -28,6 +28,7 @@ export function TabBar({ canAddFillup }: { canAddFillup: boolean }) {
 
   return <nav aria-label="ניווט ראשי" className="tm-tabbar" data-testid="tab-bar">
     {TABS.slice(0, 2).map(tab => <Tab key={tab.to} {...tab} />)}
+    {tablet && <Tab to="/stations" label="תחנות" Icon={PinIcon} />}
     <button type="button" className="tm-refuel-fab" data-testid="refuel-fab"
       aria-label={action} disabled={!canAddFillup} onClick={() => navigate("/fillup/new")}>
       <EntryIcon size={26} /><span>{action}</span>

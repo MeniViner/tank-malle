@@ -29,7 +29,7 @@ import { HomeSpotlight } from "../components/home/HomeSpotlight";
 import { ConsumptionComparison } from "../components/home/ConsumptionComparison";
 import { MeasurementSheet } from "../components/tank/MeasurementSheet";
 import { HomeFuelPrice } from "../components/home/HomeFuelPrice";
-import { TabletStations } from "../components/home/TabletStations";
+import { TabletBriefs } from "../components/home/TabletBriefs";
 import { trackUsage } from "../lib/monitoring/usage";
 import { SegmentSheet } from "../components/home/SegmentSheet";
 import { TankHero, type TankSheetEntry } from "../components/tank/TankHero";
@@ -121,11 +121,10 @@ function HomeBody({ stats, tank, enriching, tablet }: { stats: Stats; tank: Tank
         <Button full data-testid="first-fillup" onClick={() => navigate("/fillup/new")}><PumpIcon size={22} />{ev ? "רישום הטעינה הראשונה" : "רישום התדלוק הראשון"}</Button>
         {tank.estimate.available ? <button type="button" className="home-text-action" onClick={() => setTankEntry("gauge")}>עדכון המחוון</button> : null}
       </section> : null}
-      {tablet && <div className="tablet-home-overview">
-        <TcoBlock tco={tco} />
-        <TabletStations electric={ev} />
-      </div>}
-      <FactsStrip label="הרכב במספרים" testId="home-facts" layout="tiles">
+      {tablet && <TabletBriefs tco={tco} electric={ev} level={level}
+        openTank={() => setTankEntry(level === null ? "gauge" : "summary")}
+        openSegment={() => stats.lastSegment ? setSegmentId(stats.lastSegment.endId) : navigate("/stats?tab=cons")} />}
+      <FactsStrip label="הרכב במספרים" testId="home-facts" layout={tablet ? undefined : "tiles"}>
         <Fact testId="home-km-day" label="נוסע ביום" onClick={() => navigate("/vehicle")}
           sub={kmPerDay !== null && kmPerDay > 0 ? kmPerDay < .5 ? "פחות מקילומטר ביום" : <>כ־<NumRun>{int(kmPerDay * 30)}</NumRun> ק״מ בחודש</> : "אחרי כמה רישומים"}
           value={kmPerDay !== null && kmPerDay >= .5 ? int(kmPerDay) : null} unit="ק״מ" />
