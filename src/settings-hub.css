@@ -6,7 +6,7 @@ body:has(.settings-account) .tm-sheet-panel,body:has(.settings-account) .tm-conf
 @media(max-width:350px){.settings-body,.settings-nav{padding-inline:15px}.settings-heading h1{font-size:44px}.settings-category-link{min-height:62px}.settings-account .tm-group-row{padding-inline:9px;gap:6px}.settings-info{width:44px}.settings-account .tm-group-row-icon{width:32px;height:32px}.settings-account .tm-group-row-title{overflow-wrap:anywhere}.settings-car-state{max-width:91px}}
 @media(prefers-reduced-motion:reduce){.settings-entering-forward,.settings-entering-back,.settings-leaving-forward,.settings-leaving-back{animation:none}}
 
-.settings-thresholds .tm-segment { display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:2px 3px; }
+.settings-thresholds .tm-segment { touch-action:manipulation;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:2px 3px; }
 .settings-thresholds .tm-segment svg { flex:none; }
 
 .settings-version-panel { position:relative; padding:12px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px 8px; align-items:center; }

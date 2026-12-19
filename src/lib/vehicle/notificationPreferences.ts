@@ -5,6 +5,13 @@ export const REMINDER_LEAD_KM = [500, 1000, 2000] as const;
 export const DAY_REMINDER_FIELDS = ['reminderAt1Day','reminderAt3Days','reminderAt7Days','reminderAt14Days'] as const satisfies readonly (keyof UserSettings)[];
 export const KM_REMINDER_FIELDS = ['reminderAt500Km','reminderAt1000Km','reminderAt2000Km'] as const satisfies readonly (keyof UserSettings)[];
 export const THRESHOLD_FIELDS = [...DAY_REMINDER_FIELDS, ...KM_REMINDER_FIELDS] as const;
+export type ReminderThresholdField = typeof THRESHOLD_FIELDS[number];
+
+export function reminderThresholdSelected(settings: Partial<UserSettings>, field: ReminderThresholdField) {
+  const prefs = notificationPreferences(settings);
+  return DAY_REMINDER_FIELDS.some((key, i) => key === field && prefs.days.includes(REMINDER_LEAD_DAYS[i])) ||
+    KM_REMINDER_FIELDS.some((key, i) => key === field && prefs.km.includes(REMINDER_LEAD_KM[i]));
+}
 export const DAY_REMINDER_LABELS = ['יום', '3 ימים', 'שבוע', 'שבועיים'] as const;
 export const KM_REMINDER_LABELS = ['500 ק״מ', '1,000 ק״מ', '2,000 ק״מ'] as const;
 

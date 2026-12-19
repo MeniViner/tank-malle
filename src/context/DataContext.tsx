@@ -1,3 +1,4 @@
+import { reminderThresholdSelected, type ReminderThresholdField } from "../lib/vehicle/notificationPreferences";
 import { documentCounter } from "../lib/monitoring/webCounters";
 import { countWeb, publicWebMeasurement, outboxMeasurement } from "../lib/monitoring/usage";
 import { backupPath, type BackupEntry } from "../lib/vehicle/backup";
@@ -254,6 +255,8 @@ export interface DataContextValue {
   discardOperation: (opId: string) => Promise<void>;
 
   updateSettings: (patch: Partial<UserSettings>) => Promise<void>;
+  pendingReminderThresholds: Partial<Record<ReminderThresholdField, boolean>>;
+  toggleReminderThreshold: (field: ReminderThresholdField) => Promise<void>;
   setActiveVehicle: (vehicleId: string) => Promise<void>;
 
   addVehicle: (vehicle: Omit<Vehicle, "id" | "createdAt">, options?: VehicleCreationOptions) => Promise<string>;
@@ -802,6 +805,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const settingsView = useRef<UserSettings>(DEFAULT_SETTINGS);
   const applySettings = useCallback((next: UserSettings) => { settingsView.current = next; setSettings(next); }, []);
   const settingsCacheIntentRef = useRef<object | null>(null);
+  type ThresholdIntent = { value: boolean };
+  const thresholdQueueRef = useRef<{
+    scope: typeof accountScope; current: Map<ReminderThresholdField, ThresholdIntent>; tail: Promise<void>;
+  } | null>(null);
+  const [thresholdDraft, setThresholdDraft] = useState<{
+    owner: typeof accountScope; values: Partial<Record<ReminderThresholdField, boolean>>;
+  } | null>(null);
+
   const [preferenceSnapshot, setPreferenceSnapshot] = useState<{ scope: object; base: OutboxPayload | null; pending: boolean } | null>(null);
   const selectionIntentRef = useRef({ scope: accountScope, version: 0 });
   useLayoutEffect(() => { selectionIntentRef.current = { scope: accountScope, version: 0 }; }, [accountScope]);
@@ -1672,6 +1683,38 @@ export function DataProvider({ children }: { children: ReactNode }) {
       applySettings(next); writeCache(uid, 'settings', next);
     }
   }, [uid, requireOutbox, refFor, userPath, captureAccountScope, accountScope, applySettings]);
+
+  const toggleReminderThreshold = useCallback((field: ReminderThresholdField) => {
+    const stillCurrent = () => currentAccountScope.current === accountScope && !deletingRef.current;
+    if (!uid || !stillCurrent()) return Promise.reject(new Error('Account is no longer available'));
+    if (thresholdQueueRef.current?.scope !== accountScope) {
+      thresholdQueueRef.current = { scope: accountScope, current: new Map(), tail: Promise.resolve() };
+    }
+    const thresholdQueue = thresholdQueueRef.current;
+    const previous = thresholdQueue.current.get(field)?.value ?? reminderThresholdSelected(settingsView.current, field);
+    const intent = { value: !previous };
+    thresholdQueue.current.set(field, intent);
+    const publish = () => {
+      if (stillCurrent()) setThresholdDraft({ owner: accountScope,
+        values: Object.fromEntries([...thresholdQueue.current].map(([key, entry]) => [key, entry.value])) });
+    };
+    publish();
+    // Show the user's last tap immediately, even while IndexedDB is slow.
+    // Persist in order through the normal durable per-field update path,
+    // retaining only the latest intent in the UI and outliving route changes.
+    const write = thresholdQueue.tail.then(() => {
+      assertMutationScope(stillCurrent);
+      return updateSettings({ [field]: intent.value });
+    }).finally(() => {
+      if (thresholdQueue.current.get(field) === intent) {
+        thresholdQueue.current.delete(field);
+        publish();
+      }
+    });
+    thresholdQueue.tail = write.catch(() => {});
+    return write;
+  }, [uid, accountScope, updateSettings]);
+  const pendingReminderThresholds = thresholdDraft?.owner === accountScope ? thresholdDraft.values : undefined;
 
   const setActiveVehicle = useCallback(
     async (vehicleId: string) => {
@@ -3065,6 +3108,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       resolveConflict,
       discardOperation,
       updateSettings,
+      pendingReminderThresholds: pendingReminderThresholds ?? {},
+      toggleReminderThreshold,
       setActiveVehicle,
       addVehicle,
       updateVehicle,
@@ -3140,6 +3185,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       resolveConflict,
       discardOperation,
       updateSettings,
+      pendingReminderThresholds,
+      toggleReminderThreshold,
       setActiveVehicle,
       addVehicle,
       updateVehicle,

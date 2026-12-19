@@ -1,3 +1,4 @@
+import { setUpdateNoticeHost } from "../updateNoticeHost";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -10,7 +11,7 @@ import { GroupRow } from "../DesignPrimitives";
 import { NumRun } from "../Fmt";
 import { Sheet } from "../Sheet";
 import { UpdateCheckButton } from "../UpdateCheckButton";
-import { CheckIcon, CopyIcon, InfoIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
+import { CheckIcon, CopyIcon, DownloadIcon, InfoIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
 
 const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.meniviner.tankmalle";
 
@@ -20,13 +21,11 @@ export function AccountMore() {
   const { user } = useAuth();
   const { showToast } = useToast();
   const { state: installState, install } = useInstallPrompt();
-  const browser = navigator as Navigator & { userAgentData?: { platform?: string } };
-  const canOpenPlay = !nativeBuild && (browser.userAgentData?.platform === "Android" || /Android/i.test(browser.userAgent));
-  const showInstall = !nativeBuild && (installState !== "manual" || canOpenPlay);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualNote, setManualNote] = useState("");
   const [sharing, setSharing] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [installNote, setInstallNote] = useState("");
   const shareBusy = useRef(false);
   const installBusy = useRef(false);
   const linkInput = useRef<HTMLInputElement>(null);
@@ -85,22 +84,18 @@ export function AccountMore() {
   async function installApp() {
     if (installBusy.current || installState === "installed") return;
     if (installState !== "available") {
-      if (canOpenPlay) window.location.assign(GOOGLE_PLAY_URL);
+      setInstallNote("התקנה למסך הבית לא זמינה כאן כרגע.");
       return;
     }
     const token = scope.current;
     installBusy.current = true;
+    setInstallNote("");
     setInstalling(true);
     try {
-      const accepted = await install();
-      if (accepted && token?.active && scope.current === token) {
-        if (canOpenPlay) window.location.assign(GOOGLE_PLAY_URL);
-        else showToast({ tone: "success", title: "האפליקציה הותקנה" });
-      }
+      await install();
     } catch {
       if (token?.active && scope.current === token) {
-        if (canOpenPlay) window.location.assign(GOOGLE_PLAY_URL);
-        else showToast({ tone: "error", title: "לא ניתן לפתוח את ההתקנה כרגע" });
+        setInstallNote("לא ניתן לפתוח את ההתקנה כרגע. אפשר לנסות שוב.");
       }
     } finally {
       installBusy.current = false;
@@ -116,15 +111,19 @@ export function AccountMore() {
       <GroupRow icon={<ShareIcon />} title="שיתוף האפליקציה" testId="account-share"
         onClick={() => void share()} disabled={sharing} chevron={false} />
     </div></section>
-    {showInstall && <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
+    {!nativeBuild && <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
       <GroupRow icon={<PhoneIcon />} testId="account-install"
-        title={installState === "installed" ? "האפליקציה מותקנת" : "התקנת האפליקציה"}
-        value={installing ? "ממתינים…" : installState === "manual" ? "Google Play" : undefined}
+        title="התקנה למסך הבית"
+        value={installing ? "ממתינים…" : installState === "installed" ? "מותקנת" : undefined}
         onClick={installState === "installed" ? undefined : () => void installApp()}
         disabled={installing}>
         {installState === "installed" ? <CheckIcon size={20} aria-hidden="true" /> : null}
       </GroupRow>
-    </div></section>}
+      <GroupRow icon={<DownloadIcon />} testId="account-play-store" href={GOOGLE_PLAY_URL}
+        title="התקנה מחנות האפליקציות" value={<bdi>Google Play</bdi>} />
+    </div>
+    {installNote && installState !== "installed" && <p className="account-note" role="status">{installNote}</p>}
+    </section>}
     <section className="account-section" aria-labelledby="settings-version-heading">
       <h2 id="settings-version-heading" className="account-section-title">{nativeBuild ? 'גרסה' : 'גרסה ועדכונים'}</h2>
       <div className="tm-group settings-version-panel" data-testid="account-version">
@@ -133,6 +132,7 @@ export function AccountMore() {
         </div>
         {nativeBuild ? null : <UpdateCheckButton compact />}
       </div>
+      {!nativeBuild && <div ref={setUpdateNoticeHost} className="empty:hidden" />}
     </section>
 
     <Sheet open={manualOpen} onClose={() => setManualOpen(false)} title="שיתוף האפליקציה">

@@ -20,72 +20,67 @@ async function offerInstall(page: Page, choice?: 'accepted' | 'dismissed') {
 }
 
 async function openAbout(page: Page) {
-  await page.getByTestId('open-account').click();
-  await page.getByTestId('settings-category-about').click();
+  await page.getByTestId('open-account').tap();
+  await page.getByTestId('settings-category-about').tap();
   await expect(page).toHaveURL(/\/account\/about$/);
 }
 
 const installRow = (page: Page) => page.getByTestId('account-install');
+const storeRow = (page: Page) => page.getByRole('link', { name: /התקנה מחנות האפליקציות/ });
 
-test.describe('About install in an Android browser', () => {
-  test.use({ userAgent: androidUserAgent, viewport: { width: 320, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce' });
+test.describe('About separate home-screen and Play Store actions', () => {
+  test.use({ userAgent: androidUserAgent, viewport: { width: 320, height: 740 }, isMobile: true, hasTouch: true, colorScheme: 'dark', reducedMotion: 'reduce' });
 
   test.beforeEach(async ({ page }) => {
     await page.route(playUrl, route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'Google Play handoff target' }));
     await signedInWithData(page);
   });
 
-  test('an install offer captured on Home is used before handoff to the clean Play URL', async ({ page }) => {
+  test('an offer captured on Home installs the PWA without opening Google Play', async ({ page }) => {
     await offerInstall(page, 'accepted');
     await openAbout(page);
-    await expect(installRow(page)).not.toContainText(/Google Play|בתפריט הדפדפן/);
-    let sawPrompt = false;
-    await page.exposeFunction('recordInstallBeforePlay', () => { sawPrompt = true; });
-    await page.evaluate(() => {
-      const observer = new MutationObserver(() => {
-        const record = Reflect.get(window, 'recordInstallBeforePlay');
-        if (document.documentElement.dataset.installCalls === '1') void record();
-      });
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-install-calls'] });
-    });
-    await installRow(page).click();
-    await expect(page).toHaveURL(playUrl);
-    expect(sawPrompt).toBe(true);
+    await expect(installRow(page)).toHaveText('התקנה למסך הבית');
+    await installRow(page).tap();
+    await expect(page.locator('html')).toHaveAttribute('data-install-calls', '1');
+    await expect(installRow(page)).toContainText('מותקנת');
+    await expect(page).toHaveURL(/\/account\/about$/);
+    await expect(storeRow(page)).toHaveAttribute('href', playUrl);
   });
 
-  test('without a browser prompt, the row opens Play directly and does not mention any menu', async ({ page }) => {
+  test('without a browser prompt the install row explains unavailable; below it the Play link still opens directly', async ({ page }) => {
     await openAbout(page);
-    await expect(installRow(page)).toContainText('Google Play');
     await expect(page.getByText(/בתפריט הדפדפן/)).toHaveCount(0);
+    expect(await installRow(page).evaluate(el => el.nextElementSibling?.getAttribute('data-testid'))).toBe('account-play-store');
     const proof = process.env.SETTINGS_EVIDENCE_DIR;
-    if (proof) await page.screenshot({ path: `${proof}/tank-about-play-dark-320.png`, animations: 'disabled' });
-    await installRow(page).click();
+    if (proof) await page.screenshot({ path: `${proof}/tank-about-split-install-dark-320.png`, animations: 'disabled' });
+    await installRow(page).tap();
+    await expect(page.getByText('התקנה למסך הבית לא זמינה כאן כרגע.')).toBeVisible();
+    await expect(page).toHaveURL(/\/account\/about$/);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('tm:app-update-available')));
+    await expect(page.locator('[data-update-prompt=inline]')).toBeVisible();
+    await expect(page.locator('[data-update-prompt=floating]')).toHaveCount(0);
+    await storeRow(page).tap();
     await expect(page).toHaveURL(playUrl);
   });
 
-  test('dismissing a prompt stays on About; a new failed prompt safely falls back to Play', async ({ page }) => {
+  test('dismissed and failed PWA prompts do not send the user to Play or lock navigation', async ({ page }) => {
     await offerInstall(page, 'dismissed');
     await openAbout(page);
-    await installRow(page).click();
+    await installRow(page).tap();
     await expect(page.locator('html')).toHaveAttribute('data-install-calls', '1');
     await expect(page).toHaveURL(/\/account\/about$/);
-    await expect(installRow(page)).toContainText('Google Play');
     await offerInstall(page);
-    await expect(installRow(page)).not.toContainText('Google Play');
-    await installRow(page).click();
-    await expect(page).toHaveURL(playUrl);
+    await installRow(page).tap();
+    await expect(page.getByText('לא ניתן לפתוח את ההתקנה כרגע. אפשר לנסות שוב.')).toBeVisible();
+    await page.getByRole('button', { name: 'חזרה להגדרות' }).tap();
+    await expect(page).toHaveURL(/\/account$/);
   });
 
-  test('a browser-reported installation does not offer to install again', async ({ page }) => {
+  test('while already installed, the home-screen row is not a button but Play remains a separate link', async ({ page }) => {
     await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
     await openAbout(page);
-    await expect(installRow(page)).toHaveText('האפליקציה מותקנת');
+    await expect(installRow(page)).toContainText('מותקנת');
     await expect(installRow(page).and(page.getByRole('button'))).toHaveCount(0);
+    await expect(storeRow(page)).toHaveAttribute('href', playUrl);
   });
-});
-
-test('without an Android device or an install offer About does not show a dead install CTA', async ({ page }) => {
-  await signedInWithData(page);
-  await openAbout(page);
-  await expect(installRow(page)).toHaveCount(0);
 });
