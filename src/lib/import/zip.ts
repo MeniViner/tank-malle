@@ -17,6 +17,11 @@ const CENTRAL_SIGNATURE = 0x02014b50;
 
 export class UnsupportedArchiveError extends Error {}
 
+/** Zip-bomb guard: caps on inflated bytes, per entry and across one archive. */
+export const MAX_ENTRY_BYTES = 16_000_000;
+export const MAX_ARCHIVE_BYTES = 32_000_000;
+const inflatedTotals = new WeakMap<Map<string, Entry>, number>();
+
 /** True when this runtime can inflate — checked before the file is read. */
 export function canReadZip(): boolean {
   return typeof DecompressionStream === "function";
@@ -66,12 +71,27 @@ function readEntries(buffer: ArrayBuffer): Map<string, Entry> {
   return entries;
 }
 
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+async function inflateRaw(data: Uint8Array, budget: number): Promise<Uint8Array> {
   const stream = new Blob([data as BlobPart])
     .stream()
     .pipeThrough(new DecompressionStream("deflate-raw"));
-  const buffer = await new Response(stream).arrayBuffer();
-  return new Uint8Array(buffer);
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > budget) {
+      await reader.cancel();
+      throw new UnsupportedArchiveError("archive entry inflates beyond the size limit");
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) { out.set(chunk, at); at += chunk.length; }
+  return out;
 }
 
 /** Read one entry out of the archive as UTF-8 text. */
@@ -92,16 +112,21 @@ export async function readZipText(
 
   const raw = new Uint8Array(buffer, start, entry.compressedSize);
 
+  const already = inflatedTotals.get(entries) ?? 0;
+  const budget = Math.min(MAX_ENTRY_BYTES, MAX_ARCHIVE_BYTES - already);
+  if (budget <= 0) throw new UnsupportedArchiveError("archive inflates beyond the size limit");
   let bytes: Uint8Array;
   if (entry.method === 0) {
+    if (raw.length > budget) throw new UnsupportedArchiveError("archive entry exceeds the size limit");
     bytes = raw;
   } else if (entry.method === 8) {
     if (!canReadZip()) throw new UnsupportedArchiveError("no DecompressionStream");
-    bytes = await inflateRaw(raw);
+    bytes = await inflateRaw(raw, budget);
   } else {
     throw new UnsupportedArchiveError(`unsupported compression method ${entry.method}`);
   }
 
+  inflatedTotals.set(entries, already + bytes.length);
   return new TextDecoder("utf-8").decode(bytes as BufferSource);
 }
 

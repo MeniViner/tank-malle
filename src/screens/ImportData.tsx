@@ -123,6 +123,7 @@ function AccountImportData() {
       undoAcceptedBatchId.current = null;
       setUndoError(null);
       setConfirmUndo(false);
+      if (file.size > 10_000_000) { setError("הקובץ גדול מדי. אפשר לייבא קובץ עד 10 MB."); setStage("choose"); return; }
       setStage("parsing");
       setFileName(file.name);
 

@@ -23,7 +23,7 @@ const sample = {
   session: 'b6c1e9d2-7a51-4a37-9d59-0f6a8a4f5f10', attempt: 1, outcome: 'read', guess: '168053', confidence: .71, ms: 840, frames: 6,
   seconds: 4.2, width: 1920, height: 1440, journal: true, platform: 'android', final: null, result: null, labeledAt: null,
 };
-const strip = { role: 'odometer', text: '168053', confidence: .71, w: 420, h: 64, jpeg: 'AAAA' };
+const strip = { role: 'odometer', text: '168053', confidence: .71, w: 420, h: 64, jpeg: '/9j/AAAA' };
 const images = { uid: 'alice', createdAt: 1794000000000, strips: [strip], thumb: null };
 
 describe('scanSamples', () => {
@@ -77,8 +77,8 @@ describe('scanSamples', () => {
 describe('scanImages', () => {
   it('accepts up to three strips and an optional thumbnail', async () => {
     await assertSucceeds(setDoc(doc(alice(), 'scanImages/a'), images));
-    await assertSucceeds(setDoc(doc(alice(), 'scanImages/b'), { ...images, strips: [strip, strip, strip], thumb: { w: 250, h: 188, jpeg: 'BBBB' } }));
-    await assertSucceeds(setDoc(doc(alice(), 'scanImages/c'), { ...images, strips: [], thumb: { w: 250, h: 188, jpeg: 'BBBB' } }));
+    await assertSucceeds(setDoc(doc(alice(), 'scanImages/b'), { ...images, strips: [strip, strip, strip], thumb: { w: 250, h: 188, jpeg: '/9j/BBBB' } }));
+    await assertSucceeds(setDoc(doc(alice(), 'scanImages/c'), { ...images, strips: [], thumb: { w: 250, h: 188, jpeg: '/9j/BBBB' } }));
   });
   it('rejects oversized or malformed pictures, a fourth strip and another uid', async () => {
     await assertFails(setDoc(doc(alice(), 'scanImages/a'), { ...images, strips: [strip, strip, strip, strip] }));
@@ -87,6 +87,7 @@ describe('scanImages', () => {
     await assertFails(setDoc(doc(alice(), 'scanImages/a'), { ...images, strips: [{ ...strip, url: 'https://x' }] }));
     await assertFails(setDoc(doc(alice(), 'scanImages/a'), { ...images, thumb: { w: 250, h: 188 } }));
     await assertFails(setDoc(doc(alice(), 'scanImages/a'), { ...images, extra: true }));
+    await assertFails(setDoc(doc(alice(), 'scanImages/a'), { ...images, strips: [{ ...strip, jpeg: 'AAAA' }] }));
     await assertFails(setDoc(doc(bob(), 'scanImages/a'), images));
   });
   it('is immutable; owner and admin read and delete, others do not', async () => {
