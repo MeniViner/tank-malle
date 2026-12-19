@@ -206,6 +206,9 @@ describe("user documents", () => {
     // But adding a new unauthorized field is still blocked.
     await assertFails(updateDoc(doc(alice(), "users", ALICE), { admin: true }));
     await assertFails(updateDoc(doc(alice(), "users", ALICE), { settings: { hacker: true } }));
+    // updatedAt is written as serverTimestamp() on login (AuthContext).
+    await assertSucceeds(updateDoc(doc(alice(), "users", ALICE), { updatedAt: Timestamp.now() }));
+    await assertFails(updateDoc(doc(alice(), "users", ALICE), { updatedAt: "yesterday" }));
   });
 
   it("rejects a login stamp outside any believable era", async () => {
