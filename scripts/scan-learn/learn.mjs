@@ -12,7 +12,7 @@
  * 3. Writes `appConfig/scanTuning`; every device reads it on its next scan (the engine clamps it).
  * 4. Deletes scan pictures older than a year (the privacy policy promises this).
  *
- *   FIREBASE_SERVICE_ACCOUNT='{"type":"service_account",…}' node scripts/scan-learn/learn.mjs [--dry-run] [--days 180]
+ *   GOOGLE_APPLICATION_CREDENTIALS=<adc> node scripts/scan-learn/learn.mjs [--dry-run] [--days 180]
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8087 GCLOUD_PROJECT=demo-x node scripts/scan-learn/learn.mjs   (emulator, no key)
  */
 import { ACCEPT, ACCEPT_RANGE, tunedAccept } from '../../src/lib/scan/engine/accept.ts';
@@ -55,10 +55,9 @@ export async function learn(db, { now = Date.now(), write = true, force = false,
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('learn.mjs')) {
-  const { initializeApp, cert, applicationDefault } = await import('firebase-admin/app');
+  const { initializeApp, applicationDefault } = await import('firebase-admin/app');
   const { getFirestore } = await import('firebase-admin/firestore');
-  const key = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!key && !process.env.FIRESTORE_EMULATOR_HOST) { console.error('FIREBASE_SERVICE_ACCOUNT is not set (see .github/workflows/fuel-prices.yml for the one-time setup).'); process.exit(1); }
-  initializeApp(key ? { credential: cert(JSON.parse(key)) } : { credential: applicationDefault(), projectId: process.env.GCLOUD_PROJECT });
+  if (!process.env.GOOGLE_APPLICATION_CREDENTIALS && !process.env.FIRESTORE_EMULATOR_HOST) { console.error('No Application Default Credentials: run via the WIF workflow or set GOOGLE_APPLICATION_CREDENTIALS.'); process.exit(1); }
+  initializeApp({ credential: applicationDefault(), projectId: process.env.GCLOUD_PROJECT ?? 'tank-malle' });
   await learn(getFirestore(), { write: !dryRun, force: args.includes('--force') });
 }

@@ -1,7 +1,7 @@
 /** Collect project-wide service counts without exporting request bodies or identities. */
 import { pathToFileURL } from 'node:url';
 import { monitoringToken } from './monitoringToken.mjs';
-import { applicationDefault, cert, deleteApp, initializeApp } from 'firebase-admin/app';
+import { applicationDefault, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { probe, publishOwnerTelemetry } from './collectOwnerTelemetry.mjs';
 
@@ -110,17 +110,14 @@ export async function collectOperations(token, now = Date.now()) {
 async function main() {
   if (process.env.FIRESTORE_EMULATOR_HOST) throw new Error('The production collector cannot run with a Firestore emulator.');
   const dryRun = process.argv.includes('--dry-run');
-  const inline = process.env.FIREBASE_SERVICE_ACCOUNT;
-  const key = inline ? JSON.parse(inline) : null;
-  if (key && key.project_id !== PROJECT) throw new Error('Unexpected monitoring project.');
-  if (!dryRun && !key) throw new Error('The repository service account is required to publish.');
-  const credential = key ? cert(key) : applicationDefault();
+  if (!dryRun && !process.env.GOOGLE_APPLICATION_CREDENTIALS) throw new Error('Application Default Credentials are required to publish (WIF workflow).');
+  const credential = applicationDefault();
   const app = initializeApp({ projectId: PROJECT, credential });
   try {
     const { access_token: token } = await credential.getAccessToken();
     const spark = process.argv.includes('--spark');
     const monitoring = spark ? null : process.env.GITHUB_ACTIONS === 'true' ? await monitoringToken() : token;
-    const [snapshot, journey] = await Promise.all([collectOperations(monitoring), collectProductJourney(key ?? undefined)]);
+    const [snapshot, journey] = await Promise.all([collectOperations(monitoring), collectProductJourney(undefined)]);
     console.log(`Product journey: funnel ${journey.funnel.status}, writes ${journey.operations.status}, website opens ${journey.opens.status}, traffic ${journey.traffic.status}`);
     const db = getFirestore(app);
     const check = await probe(db, snapshot.collectedAt);
