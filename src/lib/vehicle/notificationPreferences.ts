@@ -1,13 +1,26 @@
 import type { UserSettings } from '../types';
 export const REMINDER_LEAD_DAYS = [1, 3, 7, 14] as const;
 export const REMINDER_LEAD_KM = [500, 1000, 2000] as const;
+// Independent boolean leaves let two quick taps (or two devices) keep both choices.
+export const DAY_REMINDER_FIELDS = ['reminderAt1Day','reminderAt3Days','reminderAt7Days','reminderAt14Days'] as const satisfies readonly (keyof UserSettings)[];
+export const KM_REMINDER_FIELDS = ['reminderAt500Km','reminderAt1000Km','reminderAt2000Km'] as const satisfies readonly (keyof UserSettings)[];
+export const THRESHOLD_FIELDS = [...DAY_REMINDER_FIELDS, ...KM_REMINDER_FIELDS] as const;
+export const DAY_REMINDER_LABELS = ['יום', '3 ימים', 'שבוע', 'שבועיים'] as const;
+export const KM_REMINDER_LABELS = ['500 ק״מ', '1,000 ק״מ', '2,000 ק״מ'] as const;
+
 export function notificationPreferences(settings: Partial<UserSettings>) {
+  const legacyDays = REMINDER_LEAD_DAYS.find(value => value === settings.reminderLeadDays) ?? 7;
+  const legacyKm = REMINDER_LEAD_KM.find(value => value === settings.reminderLeadKm) ?? 1000;
+  // Missing per-option fields inherit only the legacy selection on that axis.
+  // Explicit false survives reload, so unselecting every threshold is supported.
+  const days = REMINDER_LEAD_DAYS.filter((value,i) => typeof settings[DAY_REMINDER_FIELDS[i]] === 'boolean' ? settings[DAY_REMINDER_FIELDS[i]] : value === legacyDays);
+  const km = REMINDER_LEAD_KM.filter((value,i) => typeof settings[KM_REMINDER_FIELDS[i]] === 'boolean' ? settings[KM_REMINDER_FIELDS[i]] : value === legacyKm);
   return {
     reminders: settings.reminderNotifications !== false,
     issues: settings.issueNotifications !== false,
     sync: settings.syncNotifications !== false,
     prices: settings.priceNotifications !== false,
-    leadDays: REMINDER_LEAD_DAYS.includes(settings.reminderLeadDays as typeof REMINDER_LEAD_DAYS[number]) ? settings.reminderLeadDays! : 7,
-    leadKm: REMINDER_LEAD_KM.includes(settings.reminderLeadKm as typeof REMINDER_LEAD_KM[number]) ? settings.reminderLeadKm! : 1000,
+    days, km, leadDays: days.at(-1) ?? 0, leadKm: km.at(-1) ?? 0,
+    multiThresholds: THRESHOLD_FIELDS.some(key => typeof settings[key] === 'boolean'),
   };
 }

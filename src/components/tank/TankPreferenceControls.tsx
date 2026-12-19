@@ -5,7 +5,7 @@ import type { TankEstimate } from "../../lib/tank";
 import { useAccountScope } from "../account/useAccountScope";
 import { Button } from "../Button";
 import { Gauge, GroupRow } from "../DesignPrimitives";
-import { GaugeIcon, RestoreIcon } from "../icons";
+import { GaugeIcon, PumpIcon, RestoreIcon, SlidersIcon } from "../icons";
 import { Toggle } from "../Segmented";
 import { ConfirmDialog, Sheet } from "../Sheet";
 import { TankHabitLevel, TankLevel } from "./TankPresentation";
@@ -42,16 +42,18 @@ export function TankPreferenceControls({ estimate, embedded = false }: { estimat
   const rows = <>
     <GroupRow testId="tank-open-reserve" icon={<GaugeIcon />} title="רזרבה — מתי להתריע"
       value={<TankLevel level={tankPreferences.reserveFraction} />} disabled={saving} onClick={() => setEditor("reserve")} />
-    <GroupRow testId="tank-open-habit" title="מתי נוח לתדלק"
+    <GroupRow testId="tank-open-habit" icon={embedded ? <PumpIcon/> : undefined} title="מתי נוח לתדלק"
       value={overridden ? <><TankLevel level={tankPreferences.refuelLevelOverride} /> · ידני</>
         : estimate.habit.canClaim ? <><TankHabitLevel habit={estimate.habit} /> · נלמד</> : "עוד לומדים"}
       disabled={saving} onClick={() => setEditor("habit")} />
     <fieldset disabled={saving} className="tm-tank-preference-toggle">
+      {embedded ? <span className="tm-group-row-icon" aria-hidden="true"><SlidersIcon/></span> : null}
       <span>התאמה אישית אוטומטית</span>
       <Toggle checked={!overridden} ariaLabel="התאמה אישית אוטומטית"
         onChange={automatic => { if (busy.current) return; if (automatic) void returnToLearning(); else setEditor("habit"); }} />
     </fieldset>
-    <GroupRow icon={<RestoreIcon />} title="איפוס פרופיל ההרגלים" subtitle="התדלוקים נשמרים — רק הלמידה מתחילה מחדש"
+    <GroupRow icon={<RestoreIcon />} testId="tank-open-habit-reset" title="איפוס פרופיל ההרגלים"
+      subtitle={embedded ? "רשומות התדלוק נשמרות" : "התדלוקים נשמרים — רק הלמידה מתחילה מחדש"}
       disabled={saving} onClick={() => setEditor("reset")} />
   </>;
 

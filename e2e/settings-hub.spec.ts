@@ -82,13 +82,16 @@ test('notification controls drive real inbox items and mileage thresholds withou
   for (const label of ['תקלות חשובות','שינויים במחיר הדלק','שינויים שלא הסתנכרנו']) {
     const toggle = page.getByRole('switch',{name:label,exact:true}); await expect(toggle).toBeChecked();await toggle.click();await expect(toggle).not.toBeChecked();
   }
-  await page.getByRole('radio',{name:'500 ק״מ',exact:true}).click();
-  await expect.poll(()=>profileSettings(uid)).toMatchObject({issueNotifications:false,priceNotifications:false,syncNotifications:false,reminderLeadKm:500});
+  const defaultKm=page.getByRole('button',{name:'1,000 ק״מ',exact:true});
+  await defaultKm.click();
+  await expect(defaultKm).toHaveAttribute('aria-pressed','false');
+  await page.getByRole('button',{name:'500 ק״מ',exact:true}).click();
+  await expect.poll(()=>profileSettings(uid)).toMatchObject({issueNotifications:false,priceNotifications:false,syncNotifications:false,reminderAt500Km:true,reminderAt1000Km:false});
   await page.getByTestId('account-all-notifications').click();
   for (const title of [issue.title,plan.title,/מחיר בנזין 95/]) await expect(heading(title)).toHaveCount(0);
   await page.getByRole('button',{name:'הגדרת התראות למכשיר'}).click();
-  await page.getByRole('radio',{name:'2,000 ק״מ',exact:true}).click();
-  await expect.poll(()=>profileSettings(uid)).toMatchObject({reminderLeadKm:2000});
+  await page.getByRole('button',{name:'2,000 ק״מ',exact:true}).click();
+  await expect.poll(()=>profileSettings(uid)).toMatchObject({reminderAt2000Km:true});
   await page.getByTestId('account-all-notifications').click();
   await expect(heading(plan.title)).toBeVisible();
   expect(await getDocument(`${path}/maintenancePlans/p`)).toEqual(plan);
@@ -102,8 +105,8 @@ test('maintenance advance time moves the inbox and vehicle badge, but not the ma
   await page.goto('/notifications');
   await expect(page.getByRole('heading',{name:'טיפול בעוד עשרה ימים'})).toHaveCount(0);
   await page.getByRole('button',{name:'הגדרת התראות למכשיר'}).click();
-  await page.getByRole('radio',{name:'שבועיים',exact:true}).click();
-  await expect.poll(()=>profileSettings(uid)).toMatchObject({reminderLeadDays:14});
+  await page.getByRole('button',{name:'שבועיים',exact:true}).click();
+  await expect.poll(()=>profileSettings(uid)).toMatchObject({reminderAt14Days:true});
   await page.getByTestId('account-all-notifications').click();
   await expect(page.getByRole('heading',{name:'טיפול בעוד עשרה ימים'})).toBeVisible();
   await page.goto('/'); await expect(page.getByTestId('vehicle-alert-count')).toHaveText('1');
@@ -157,4 +160,86 @@ test('a rejected preference appears in the real sync inbox, can be hidden, and r
   await page.getByRole('button',{name:'ניסיון חוזר',exact:true}).click();
   await expect.poll(()=>profileSettings(uid)).toMatchObject({theme:'dark',syncNotifications:false});
   await expect.poll(()=>outboxCount(page,uid)).toBe(0);
+});
+
+test('advance reminders are independently toggleable and create separate in-app occurrences', async ({page}) => {
+  const {uid,vehicleId}=await signedInWithData(page,{fillups:[{id:'base',date:new Date(Date.now()-5*86400000),odometer:100000,liters:15}]});
+  const root=`users/${uid}/vehicles/${vehicleId}`;
+  const plan={schemaVersion:1,version:1,job:'oil',dueDay:null,dueOdometer:null,intervalMonths:null,intervalKm:null,basis:'manual',source:'owner',notes:'',active:true};
+  await setDocument(`${root}/maintenancePlans/date`,{...plan,title:'בדיקה לפי תאריך',dueDay:addCivilDays(today(),7)});
+  await setDocument(`${root}/maintenancePlans/km`,{...plan,title:'בדיקה לפי מרחק',dueOdometer:101600});
+  await page.goto('/account/notifications');
+  const days = page.getByRole('group',{name:'זמן התראה מראש',exact:true});
+  const km = page.getByRole('group',{name:'מרחק התראה מראש',exact:true});
+  const week = days.getByRole('button',{name:'שבוע',exact:true}), fortnight=days.getByRole('button',{name:'שבועיים',exact:true});
+  const medium=km.getByRole('button',{name:'1,000 ק״מ',exact:true}), wide=km.getByRole('button',{name:'2,000 ק״מ',exact:true});
+  await expect(week).toHaveAttribute('aria-pressed','true');
+  await fortnight.click();
+  await week.press('Space');
+  await expect(week).toHaveAttribute('aria-pressed','false');
+  await expect(fortnight).toHaveAttribute('aria-pressed','true');
+  await week.press('Enter');
+  await wide.click();
+  await expect.poll(()=>profileSettings(uid)).toMatchObject({reminderAt7Days:true,reminderAt14Days:true,reminderAt2000Km:true});
+  await page.reload();
+  for(const item of [week,fortnight,medium,wide]) await expect(item).toHaveAttribute('aria-pressed','true');
+  const proof=process.env.SETTINGS_EVIDENCE_DIR;
+  if(proof){
+    await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+    await page.setViewportSize({width:390,height:844});
+    await page.screenshot({path:`${proof}/tank-reminder-thresholds-dark-390.png`,fullPage:true,animations:'disabled'});
+  }
+  await page.getByTestId('account-all-notifications').click();
+  const threshold=(suffix:string)=>page.locator(`article[data-occurrence$=":${suffix}"]`);
+  await expect(threshold('lead-days-7')).toContainText('שבוע מראש');
+  await expect(threshold('lead-days-14')).toContainText('שבועיים מראש');
+  await expect(threshold('lead-km-2000')).toBeVisible();
+  await expect(threshold('lead-km-1000')).toHaveCount(0);
+  await setDocument(`${root}/odometerReadings/latest`,{schemaVersion:1,version:1,day:today(),odometer:100600,notes:''});
+  await expect(threshold('lead-km-1000')).toBeVisible();
+  const first = threshold('lead-days-14');
+  await first.getByRole('button',{name:/^העברה לארכיון/}).click();
+  await expect(page.getByRole('region',{name:'בארכיון',exact:true}).locator('article[data-occurrence$=":lead-days-14"]')).toBeVisible();
+  await expect(page.getByRole('region',{name:'חדש',exact:true}).locator('article[data-occurrence$=":lead-days-7"]')).toBeVisible();
+  await threshold('lead-days-7').getByRole('button',{name:'רישום טיפול',exact:true}).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'הגדרת התראות למכשיר'}).click();
+  await week.click();await fortnight.click();
+  await expect(week).toHaveAttribute('aria-pressed','false');
+  await expect(fortnight).toHaveAttribute('aria-pressed','false');
+  await expect.poll(()=>profileSettings(uid)).toMatchObject({reminderAt7Days:false,reminderAt14Days:false});
+  await page.getByTestId('account-all-notifications').click();
+  await expect(threshold('lead-days-7').or(threshold('lead-days-14'))).toHaveCount(0);
+  await expect(threshold('lead-km-1000')).toBeVisible();
+});
+
+test('About shows running build once with current, newer and failed update checks', async ({page}) => {
+  await signedInWithData(page);
+  await page.setViewportSize({width:320,height:844});
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  await page.goto('/account/about');
+  const identity=await page.evaluate(async()=>{
+    const path='/src/lib/version.ts';
+    const {APP_VERSION,BUILD_COMMIT,BUILD_DIRTY}=await import(path);
+    return {version:APP_VERSION,commit:BUILD_COMMIT,dirty:BUILD_DIRTY};
+  });
+  let mode:'current'|'error'|'new'='current';
+  await page.route('**/build-info.json',route=> mode==='error' ? route.fulfill({status:503,body:'unavailable'})
+    : route.fulfill({json:mode==='current'?identity:{...identity,commit:'f'.repeat(40)}}));
+  const version=page.getByTestId('account-version');
+  const check=version.getByRole('button',{name:'בדיקת עדכון',exact:true});
+  await expect(version).toContainText(identity.version);
+  await check.click();
+  await expect(version.getByRole('status')).toHaveText('לא נמצא עדכון חדש.');
+  await expect(page.getByText(/בשרת: גרסה/)).toHaveCount(0);
+  expect((await version.textContent())?.split(identity.commit.slice(0,10))).toHaveLength(2);
+  const proof=process.env.SETTINGS_EVIDENCE_DIR;
+  if(proof) await page.screenshot({path:`${proof}/tank-update-status-dark-320.png`,animations:'disabled'});
+  mode='error';await check.click();
+  await expect(version.getByRole('status')).toHaveText('לא ניתן לבדוק עדכון כרגע. אפשר לנסות שוב.');
+  mode='new';await check.click();
+  await expect(version.getByRole('status')).toContainText('גרסה חדשה זמינה');
+  await expect(page.getByRole('button',{name:'רענון',exact:true})).toBeVisible();
+  await expect(version).not.toContainText('ffffffffff');
 });

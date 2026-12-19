@@ -21,3 +21,9 @@ it('preserves old state documents and stores deletion only as an occurrence tomb
   expect(vehiclePayload('notificationStates',{...old,version:2,deleted:true})).toMatchObject({occurrence:old.occurrence,deleted:true,archived:true});
   expect(validVehicleRecord('notificationStates',{...old,deleted:'true'})).toBe(false);expect(validVehicleRecord('notificationStates',{...old,deleted:true,costAgorot:5})).toBe(false);
 });
+
+it('takes independent boolean toggles, preserving legacy defaults when unedited', () => {
+  expect(notificationPreferences({reminderLeadDays:3,reminderLeadKm:500})).toMatchObject({days:[3],km:[500],multiThresholds:false});
+  expect(notificationPreferences({reminderLeadDays:3,reminderAt7Days:true,reminderAt14Days:true,reminderAt1000Km:false})).toMatchObject({days:[3,7,14],km:[],multiThresholds:true});
+  expect(notificationPreferences({reminderAt7Days:false,reminderAt1000Km:false})).toMatchObject({days:[],km:[],leadDays:0,leadKm:0,multiThresholds:true});
+});

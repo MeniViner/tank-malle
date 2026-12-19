@@ -150,7 +150,7 @@ export function Notifications() {
         const ready = v.notificationBase(n).kind !== 'unavailable';
         const { label, icon: Icon } = notificationKinds[n.kind];
         const openPrice = () => { setPriceInfo(viewScope); if (ready && !n.state?.read && !pending) void update(n, { read: true }, false); };
-        return <article key={n.id} className="notes-row" data-urgent={n.urgent} data-notification-ready={ready}>
+        return <article key={n.id} className="notes-row" data-occurrence={n.occurrence} data-urgent={n.urgent} data-notification-ready={ready}>
           <Icon size={20} className="notes-glyph" /><div className="notes-main">
             <Link to={n.to} onClick={event => {
               if (n.kind === 'price') { event.preventDefault(); openPrice(); }
@@ -161,7 +161,7 @@ export function Notifications() {
             {n.snoozed ? <small><NumericText>{`תופיע שוב ב־${vehicleDay(n.state!.snoozeUntilDay!)}. מועד התזכורת לא השתנה.`}</NumericText></small> : null}
             {!n.state?.archived && (n.kind === 'reminder' || n.kind === 'document') ? <div className="notes-actions">
               {n.kind === 'reminder' ? <button type="button" className="notes-text-action" onClick={() => {
-                const row = v.reminders.find(r => r.occurrence === n.occurrence); if (row) v.edit({ collection: 'serviceEvents', completePlan: row.plan });
+                const row = v.reminders.find(r => r.plan.id === n.planId); if (row) v.edit({ collection: 'serviceEvents', completePlan: row.plan });
               }}>רישום טיפול</button> : null}
               <button type="button" className="notes-text-action" disabled={busy || pending || !ready} onClick={() => {
                 setSelected({ scope: viewScope, note: n }); setUntil(''); setError('');

@@ -137,3 +137,25 @@
 .v-details-facts { margin-block: 4px 12px; }
 button.tm-vehicle-link { border: 0; background: none; font: inherit; cursor: pointer; }
 .tm-vehicle-links > button.tm-vehicle-link + .tm-vehicle-link, .tm-vehicle-links > .tm-vehicle-link + button.tm-vehicle-link { border-block-start: 1px solid var(--hairline); }
+
+/* Tank controls are shared with Home; only the standalone Vehicle page needs these row insets. */
+.vehicle-settings-page .v-page-heading h1 { font-size: clamp(36px, 10vw, 52px); max-width: 100%; overflow-wrap: anywhere; }
+.vehicle-settings-page .v-vehicle-choice { max-width: min(100%, 170px); }
+.vehicle-tank-preferences .v-group { border: 1px solid var(--line); }
+.vehicle-tank-preferences .v-group:empty { display: none; }
+.vehicle-tank-preferences :is(.tm-group-row, .tm-tank-preference-toggle) {
+  min-height: 64px; padding: 11px 15px; gap: 9px;
+}
+.vehicle-tank-preferences .tm-group-row { text-align: start; }
+.vehicle-tank-preferences .tm-group-row:last-child { border-bottom: 0; }
+.vehicle-tank-preferences .tm-group-row-subtitle { margin-block-start: 2px; overflow-wrap: anywhere; }
+.vehicle-tank-preferences .tm-group-row-title { overflow-wrap: anywhere; }
+.vehicle-tank-preferences .tm-group-row-value { max-width: 37%; line-height: 1.3; overflow-wrap: anywhere; }
+.vehicle-tank-preferences :is(.tm-group-row-icon, .tm-tank-preference-toggle > .tm-group-row-icon) { width: 33px; height: 33px; flex: none; background: var(--surface-2); }
+.vehicle-tank-preferences .tm-group-row > svg { width: 16px; }
+.vehicle-tank-preferences .tm-switch { flex: none; }
+@media (max-width: 350px) {
+  .vehicle-settings-page .tm-page { padding-inline: 16px; }
+  .vehicle-tank-preferences :is(.tm-group-row, .tm-tank-preference-toggle) { padding-inline: 12px; gap: 8px; }
+  .vehicle-tank-preferences .tm-group-row-title { font-size: 14px; }
+}

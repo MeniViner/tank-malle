@@ -6,7 +6,7 @@ import { monthlyRecap, previousCalendarMonth } from '../lib/home/monthlyRecap';
 import { isEv } from '../lib/vehicle/v3Fields';
 import { price } from '../lib/format';
 import { vehicleDocumentOccurrences } from '../lib/vehicle/documentNotifications';
-export interface VehicleNotification { occurrence:string; id:string; title:string; detail:string; to:string; urgent:boolean; state:NotificationState|null; snoozed:boolean; kind:'reminder'|'document'|'issue'|'sync'|'price'|'recap' }
+export interface VehicleNotification { occurrence:string; id:string; title:string; detail:string; to:string; urgent:boolean; state:NotificationState|null; snoozed:boolean; kind:'reminder'|'document'|'issue'|'sync'|'price'|'recap'; planId?:string }
 export function useVehicleNotifications() {
   const v=useVehicleData(),data=useData();
   const apply=(kind:VehicleNotification['kind'],occurrence:string,title:string,detail:string,to:string,urgent:boolean):VehicleNotification=>{
@@ -15,7 +15,8 @@ export function useVehicleNotifications() {
   };
   const rows:VehicleNotification[]=[];
   if(v.notifications.reminders)for(const item of vehicleDocumentOccurrences(data.activeVehicle,v.today))rows.push(apply('document',item.occurrence,item.title,item.detail,item.to,item.urgent));
-  if(v.notifications.reminders)for(const r of v.reminders)if(r.plan.active&&['due','soon'].includes(r.status))rows.push(apply('reminder',r.occurrence,r.plan.title,r.status==='due'?'הגיע מועד הטיפול':'הטיפול מתקרב',`/vehicle/reminders/${encodeURIComponent(r.plan.id)}`,r.status==='due'));
+  for (const alert of v.maintenance) rows.push({ ...apply('reminder',alert.occurrence,alert.plan.title,alert.detail,
+    `/vehicle/reminders/${encodeURIComponent(alert.plan.id)}`,alert.stage === 'due'), planId:alert.plan.id });
   if(v.notifications.issues)for(const issue of v.extra.vehicleIssues)if(issue.status!=='resolved'&&issue.importance==='important')rows.push(apply('issue',`issue:${issue.id}:${issue.status}:${issue.day}`,issue.title,'תקלה שסימנתם כחשובה',`/vehicle/issues/${encodeURIComponent(issue.id)}`,true));
   if(v.notifications.sync){
     for(const op of data.outbox.filter(o=>o.status!=='pending'&&(!o.vehicleId||o.vehicleId===v.vehicleId)))rows.push(apply('sync',`sync:${op.opId}:${op.version}`,'פעולה דורשת בדיקה','המידע נשמר בתור הפעולות. ארכיון אינו מבטל כתיבה.','/settings/unsynced',true));

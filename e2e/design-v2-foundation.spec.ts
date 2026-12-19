@@ -345,7 +345,7 @@ test("fuel and shared segmented reminder labels isolate numbers from their Hebre
   await page.goto("/account/notifications");
   const dialog = page.getByTestId("settings-scene");
   for (const [label, value] of [["3 ימים", "3"], ["500 ק״מ", "500"], ["1,000 ק״מ", "1,000"], ["2,000 ק״מ", "2,000"]]) {
-    const island = dialog.getByRole("radio", { name: label, exact: true }).locator('bdi[dir="ltr"]');
+    const island = dialog.getByRole("button", { name: label, exact: true }).locator('bdi[dir="ltr"]');
     await expect(island).toHaveText(value);
     await expect(island).toHaveCSS("unicode-bidi", "isolate");
   }

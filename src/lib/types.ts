@@ -25,6 +25,13 @@ export interface UserSettings {
   priceNotifications?: boolean;
   reminderLeadDays?: number;
   reminderLeadKm?: number;
+  reminderAt1Day?: boolean;
+  reminderAt3Days?: boolean;
+  reminderAt7Days?: boolean;
+  reminderAt14Days?: boolean;
+  reminderAt500Km?: boolean;
+  reminderAt1000Km?: boolean;
+  reminderAt2000Km?: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {

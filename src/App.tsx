@@ -1,3 +1,4 @@
+import { isActivityDestination } from "./lib/accountRoutes";
 import { Atmosphere } from "./components/Atmosphere";
 import { VehicleYear, ReminderDetail, IssueDetail } from "./screens/VehicleDetails";
 import { Notifications } from "./screens/Notifications";
@@ -153,7 +154,9 @@ function Shell() {
   if (needsFirstVehicle(location.pathname, vehicles.length, firstVehicleSkipped)) return <VehicleWizard key={user.uid} firstRun />;
 
   // Only the four primary destinations keep tabs. Pushed screens have a back control.
-  const showTabBar = ["/", "/history", "/stats", "/vehicle"].includes(location.pathname.replace(/\/+$/, "") || "/");
+  const contextualTankPrefs = location.pathname === "/vehicle" && location.state?.accountReturn === "vehicle"
+    && new URLSearchParams(location.search).get("tab") === "prefs";
+  const showTabBar = !contextualTankPrefs && !isActivityDestination(location.pathname, location.state) && ["/", "/history", "/stats", "/vehicle"].includes(location.pathname.replace(/\/+$/, "") || "/");
 
   return (
     <div className={`app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col${tablet ? " tablet-shell" : ""}`}

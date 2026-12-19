@@ -1,15 +1,22 @@
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
-import { notificationPreferences, REMINDER_LEAD_DAYS, REMINDER_LEAD_KM } from '../lib/vehicle/notificationPreferences';
+import { notificationPreferences, REMINDER_LEAD_DAYS, REMINDER_LEAD_KM, DAY_REMINDER_FIELDS, KM_REMINDER_FIELDS, DAY_REMINDER_LABELS, KM_REMINDER_LABELS } from '../lib/vehicle/notificationPreferences';
 import { Sheet } from './Sheet';
-import { Segmented, Toggle } from './Segmented';
+import { Toggle } from './Segmented';
 import { GroupRow } from './DesignPrimitives';
-import { ArchiveIcon } from './icons';
+import { NumericText } from './Fmt';
+import { ArchiveIcon, CheckIcon } from './icons';
 import { PushNotificationsSection } from './PushNotificationsSection';
 import { useSettingsSave } from './account/useSettingsSave';
 
-const dayLabels = ['יום', '3 ימים', 'שבוע', 'שבועיים'];
-const kmLabels = ['500 ק״מ', '1,000 ק״מ', '2,000 ק״מ'];
+function ThresholdPicker({ label, options }: { label: string; options: {label:string; selected:boolean; toggle:()=>void}[] }) {
+  return <div className="tm-segmented settings-thresholds" role="group" aria-label={label}>
+    {options.map(({label, selected, toggle}) => <button type="button" className="tm-segment" key={label}
+      aria-label={label} aria-pressed={selected} onClick={toggle}>
+      {selected && <CheckIcon size={12} aria-hidden="true"/>}<NumericText>{label}</NumericText>
+    </button>)}
+  </div>;
+}
 export function NotificationSettings({ showInbox = true }: { showInbox?: boolean } = {}) {
   const navigate = useNavigate();
   const { settings } = useData();
@@ -37,10 +44,10 @@ export function NotificationSettings({ showInbox = true }: { showInbox?: boolean
     <section className="account-section" aria-labelledby="settings-notification-lead">
       <h2 id="settings-notification-lead" className="account-section-title">מתי להתריע</h2>
       <div className="tm-group">
-        <div className="settings-choice-row"><h3>זמן לפני טיפול</h3><Segmented ariaLabel="זמן התראה מראש" value={String(prefs.leadDays)} onChange={value=>save({reminderLeadDays:Number(value)})} options={REMINDER_LEAD_DAYS.map((v,i)=>({value:String(v),label:dayLabels[i]}))}/></div>
-        <div className="settings-choice-row"><h3>מרחק לפני טיפול</h3><Segmented ariaLabel="מרחק התראה מראש" value={String(prefs.leadKm)} onChange={value=>save({reminderLeadKm:Number(value)})} options={REMINDER_LEAD_KM.map((v,i)=>({value:String(v),label:kmLabels[i]}))}/></div>
+        <div className="settings-choice-row"><h3>זמן לפני טיפול</h3><ThresholdPicker label="זמן התראה מראש" options={REMINDER_LEAD_DAYS.map((v,i)=>({label:DAY_REMINDER_LABELS[i],selected:prefs.days.includes(v),toggle:()=>save({[DAY_REMINDER_FIELDS[i]]:!prefs.days.includes(v)})}))}/></div>
+        <div className="settings-choice-row"><h3>מרחק לפני טיפול</h3><ThresholdPicker label="מרחק התראה מראש" options={REMINDER_LEAD_KM.map((v,i)=>({label:KM_REMINDER_LABELS[i],selected:prefs.km.includes(v),toggle:()=>save({[KM_REMINDER_FIELDS[i]]:!prefs.km.includes(v)})}))}/></div>
       </div>
-      <p className="account-note">הספים משנים מתי טיפול נחשב קרוב, לא את תאריך הטיפול. תזכורות טסט וביטוח פועלות לפי מועדי המסמכים.</p>
+      <p className="account-note">אפשר לבחור כמה ספים או לבטל בחירה בלחיצה נוספת. התראת מרחק מתבססת על קריאת ק״מ עדכנית. תזכורות טסט וביטוח לא משתנות.</p>
     </section>
   </>;
 }

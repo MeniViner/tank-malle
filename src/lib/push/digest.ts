@@ -1,3 +1,4 @@
+import { maintenanceAlerts } from "../vehicle/maintenanceAlerts";
 import type { CareData } from '../maintenance/model';
 import type { TankObservation } from '../tank/types';
 import type { Fillup, UserSettings } from '../types';
@@ -19,8 +20,8 @@ export interface PushItem<Category extends PushCategory = PushCategory> {
   /** The car's name when the account has more than one, else ''. */
   vehicleName: string;
   /**
-   * A reminder's stage. The in-app occurrence stays the same from "approaching" to "due", but
-   * each stage is worth its own push: one that was pushed early must still be pushed on the day.
+   * A reminder's stage. Legacy reminders keep their in-app occurrence from "approaching" to "due", but
+   * each stage is worth its own push. Multi-select advance thresholds already have distinct occurrences.
    */
   stage?: 'soon' | 'due';
 }
@@ -61,11 +62,11 @@ export function pushDigest(input: PushDigestInput): PushItem<ReminderCategory>[]
   for (const doc of vehicleDocumentOccurrences(vehicle, today))
     items.push({ category: doc.key === 'test' ? 'inspection' : doc.key, occurrence: doc.occurrence, vehicleId: vehicle.id, vehicleName, title: doc.title, body: prefix + doc.detail, url: notificationLink(vehicle.id, doc.to), urgent: doc.urgent });
   const evidence = mileageEvidence(input.fillups as Fillup[], input.observations as TankObservation[], input.care);
-  for (const row of reminderRows(input.care, evidence, today, { days: prefs.leadDays, km: prefs.leadKm })) {
-    if (!row.plan.active || (row.status !== 'due' && row.status !== 'soon')) continue;
-    items.push({ category: 'maintenance', occurrence: row.occurrence, vehicleId: vehicle.id, vehicleName, stage: row.status, title: row.plan.title,
-      body: prefix + (row.status === 'due' ? 'הגיע מועד הטיפול' : 'הטיפול מתקרב'),
-      url: notificationLink(vehicle.id, `/vehicle/reminders/${encodeURIComponent(row.plan.id)}`), urgent: row.status === 'due' });
+  const reminders = reminderRows(input.care, evidence, today, { days: prefs.leadDays, km: prefs.leadKm });
+  for (const alert of maintenanceAlerts(reminders, evidence, today, prefs)) {
+    items.push({ category: 'maintenance', occurrence: alert.occurrence, vehicleId: vehicle.id, vehicleName,
+      stage: alert.stage, title: alert.plan.title, body: prefix + alert.detail,
+      url: notificationLink(vehicle.id, `/vehicle/reminders/${encodeURIComponent(alert.plan.id)}`), urgent: alert.stage === 'due' });
   }
   return items.filter(item => {
     const state = input.states.find(s => s.id === notificationId(item.occurrence) && s.occurrence === item.occurrence);

@@ -48,11 +48,31 @@ export async function loadAccountExport(db: Firestore, uid: string): Promise<Acc
 
 export function accountTotals(data: AccountExport, today = localDay()) {
   return data.vehicles.reduce((total, vehicle) => {
-    const stats = computeStats(data.rows.filter((row) => row.vehicle?.id === vehicle.id).map((row) => row.fillup), vehicle);
-    const costs=data.vehicleCare?.[vehicle.id] ? careCosts(data.vehicleCare[vehicle.id],data.rows.filter(row=>row.vehicle?.id===vehicle.id).map(row=>row.fillup),'1900-01-01',today,false) : null;
-    const covered=data.vehicleCare?.[vehicle.id]?periodSummary(buildLedger(data.rows.filter(row=>row.vehicle?.id===vehicle.id).map(row=>row.fillup),data.observations.filter(o=>o.vehicleId===vehicle.id),data.vehicleCare[vehicle.id],EMPTY_EXTRA),mileageEvidence(data.rows.filter(row=>row.vehicle?.id===vehicle.id).map(row=>row.fillup),data.observations.filter(o=>o.vehicleId===vehicle.id),data.vehicleCare[vehicle.id]),'1900-01-01',today):null;
-    return { unknownFuelCosts:total.unknownFuelCosts+data.rows.filter(row=>row.vehicle?.id===vehicle.id&&row.fillup.totalCostUnknown).length,distanceUnknown:total.distanceUnknown+(covered?.distance===null?1:0), fuelCost:total.fuelCost+stats.records.totalCost, unknownCosts:total.unknownCosts+(costs?.unknown??0), fillupCount: total.fillupCount + stats.records.fillupCount, totalLiters: total.totalLiters + stats.records.totalLiters,
-      totalCost: total.totalCost + (costs?costs.total/100:stats.records.totalCost), totalKm: total.totalKm + (covered?covered.distance??0:stats.records.totalKm),
-      excludedAgorot: total.excludedAgorot + (costs?.excludedAgorot ?? 0), excludedCount: total.excludedCount + (costs?.excludedCount ?? 0) };
-  }, { unknownFuelCosts:0,distanceUnknown:0, fuelCost:0, unknownCosts:0, fillupCount: 0, totalLiters: 0, totalCost: 0, totalKm: 0, excludedAgorot: 0, excludedCount: 0 });
+    const fillups = data.rows.filter(({vehicle:owner}) => owner?.id === vehicle.id).map(({fillup}) => fillup);
+    const stats = computeStats(fillups, vehicle);
+    const care = data.vehicleCare?.[vehicle.id];
+    const costs = care ? careCosts(care, fillups, '1900-01-01', today, false) : null;
+    const observations = data.observations.filter(o => o.vehicleId === vehicle.id);
+    const covered = care ? periodSummary(buildLedger(fillups, observations, care, EMPTY_EXTRA),
+      mileageEvidence(fillups, observations, care), '1900-01-01', today) : null;
+    // Keep known distance even if another vehicle does not have an interval.
+    // Do not convert missing/ambiguous evidence into a measured zero.
+    const distance = covered ? covered.distance : stats.records.totalKm > 0 ? stats.records.totalKm : null;
+    return {
+      distanceKnown: total.distanceKnown + Number(distance !== null),
+      distanceUnknown: total.distanceUnknown + Number(distance === null),
+      totalKm: total.totalKm + (distance ?? 0),
+      fillupCount: total.fillupCount + stats.records.fillupCount,
+      totalLiters: total.totalLiters + stats.records.totalLiters,
+      totalCost: total.totalCost + (costs ? costs.total / 100 : stats.records.totalCost),
+      fuelCost: total.fuelCost + stats.records.totalCost,
+      unknownFuelCosts: total.unknownFuelCosts + fillups.filter(row => row.totalCostUnknown).length,
+      unknownCosts: total.unknownCosts + (costs?.unknown ?? 0),
+      excludedAgorot: total.excludedAgorot + (costs?.excludedAgorot ?? 0),
+      excludedCount: total.excludedCount + (costs?.excludedCount ?? 0),
+    };
+  }, {
+    distanceKnown: 0, distanceUnknown: 0, totalKm: 0, fillupCount: 0, totalLiters: 0, totalCost: 0,
+    fuelCost: 0, unknownFuelCosts: 0, unknownCosts: 0, excludedAgorot: 0, excludedCount: 0,
+  });
 }

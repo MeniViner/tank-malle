@@ -128,7 +128,7 @@ test("five navigation slots keep the visible refuel label and only the four main
     if (route === "/settings") await expect(page).toHaveURL(/\/account$/);
     if (route === "/settings/profile") await expect(page).toHaveURL(/\/account\/profile$/);
   }
-  await page.goto("/vehicle?tab=prefs");
+  await page.goto("/vehicle");
   const manage = page.getByRole("link", { name: /^ניהול רכבים/ });
   await targetSize(manage);
 });

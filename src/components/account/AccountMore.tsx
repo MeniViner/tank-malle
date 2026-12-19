@@ -118,8 +118,10 @@ export function AccountMore() {
         disabled={installing}>
         {installState === "installed" ? <CheckIcon size={20} aria-hidden="true" /> : null}
       </GroupRow>}
-      {nativeBuild ? null : <div className="settings-update"><UpdateCheckButton /></div>}
-      <GroupRow testId="account-version" title="גרסה" value={<NumRun>{APP_VERSION}</NumRun>} subtitle={<NumericVersion />}/>
+      <div className="settings-version-panel" data-testid="account-version">
+        <div><strong>גרסה <NumRun>{APP_VERSION}</NumRun></strong><small><NumericVersion /></small></div>
+        {nativeBuild ? null : <UpdateCheckButton compact />}
+      </div>
     </div></section>
 
     <Sheet open={manualOpen} onClose={() => setManualOpen(false)} title="שיתוף האפליקציה">

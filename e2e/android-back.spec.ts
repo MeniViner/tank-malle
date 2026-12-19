@@ -225,6 +225,22 @@ test.describe("Android system Back through the Capacitor adapter", () => {
     expect(await minimizeCalls(page)).toBe(0);
   });
 
+  test("system Back from an activity destination returns to the open sheet", async ({ page }) => {
+    await signedInWithData(page);
+    await page.getByTestId("open-account").click();
+    await page.getByTestId("settings-category-profile").click();
+    await page.getByTestId("account-activity").click();
+    await page.getByTestId("activity-fuel-link").click();
+    await expect(page).toHaveURL("/history?kind=fuel");
+    await back(page);
+    await expect(page).toHaveURL("/account/profile?sheet=activity");
+    await expect(page.getByRole("dialog",{name:"הפעילות שלי",exact:true})).toBeVisible();
+    await back(page);
+    await expect(page).toHaveURL("/account/profile");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await minimizeCalls(page)).toBe(0);
+  });
+
   test("Back retraces the vehicle wizard steps and then returns to the opening screen", async ({ page }) => {
     await signedInWithData(page);
     let serveCatalog: () => void = () => {};

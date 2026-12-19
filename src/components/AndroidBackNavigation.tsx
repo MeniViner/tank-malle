@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { useData } from "../context/DataContext";
 import { useToast } from "../context/ToastContext";
 import { createBackController, EXIT_WINDOW_MS, parentRoute, subscribeBackLayers } from "../lib/backNavigation";
+import { ACCOUNT_ACTIVITY, isActivityDestination } from "../lib/accountRoutes";
 import { listenForNativeBack, minimizeNativeApp } from "../lib/nativeBack";
 
 /** One system Back listener for the whole Capacitor app, including entry flows. */
@@ -19,12 +20,14 @@ export function AndroidBackNavigation() {
     onBack.current = () => {
       // Back follows the app's hierarchy, never the visit history (see parentRoute).
       // The address at the moment of the press: a Back right after a link may beat React's commit.
-      const parent = parentRoute(window.location.pathname, window.location.search, window.history.state?.usr?.accountReturn);
+      const stack = window.history.state;
+      const fromActivity = isActivityDestination(window.location.pathname, stack?.usr);
+      const parent = fromActivity ? ACCOUNT_ACTIVITY : parentRoute(window.location.pathname, window.location.search, stack?.usr?.accountReturn);
       const atRoot = parent === null;
       const waiting = loading || signingOut || (Boolean(user) && !ready);
       controller.current?.back({
         returnHome: parent !== null && !waiting && !accountDeletionPending
-          ? () => navigate(parent, { replace: true }) : undefined,
+          ? () => { if (fromActivity && stack?.idx > 0) navigate(-1); else navigate(parent, { replace: true }); } : undefined,
         canMinimize: atRoot && !waiting && !accountDeletionPending,
       });
     };

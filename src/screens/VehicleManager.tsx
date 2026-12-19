@@ -1,3 +1,5 @@
+import { useActivityReturn } from "../hooks/useActivityReturn";
+import { ACTIVITY_BACK_LABEL } from "../lib/accountRoutes";
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -24,6 +26,7 @@ function VehicleManagerContent() {
   const { vehicles, activeVehicle, setActiveVehicle, setVehicleArchived, deleteVehicle, ready } = useData();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const backToActivity = useActivityReturn();
   const fromSettings = useLocation().state?.accountReturn === "vehicle";
   const captureScope = useAccountScope(user?.uid);
   const [confirm, setConfirm] = useState<Action | null>(null);
@@ -114,7 +117,7 @@ function VehicleManagerContent() {
   };
 
   return <main className="vehicle-page vehicle-v2-page tm-vehicle-manager pb-safe pt-safe">
-    <ScreenHeader title="הרכבים שלי" onBack={() => navigate(fromSettings ? "/account/vehicle" : "/vehicle")} backLabel={fromSettings ? "חזרה להגדרות הרכב" : "חזרה לרכב"} backIcon={<ChevronStart size={20} className="rotate-180"/>}/>
+    <ScreenHeader title="הרכבים שלי" onBack={backToActivity ?? (() => navigate(fromSettings ? "/account/vehicle" : "/vehicle"))} backLabel={backToActivity ? ACTIVITY_BACK_LABEL : fromSettings ? "חזרה להגדרות הרכב" : "חזרה לרכב"} backIcon={<ChevronStart size={20} className="rotate-180"/>}/>
     <div className="tm-page">
     {!ready && !vehicles.length ? <p role="status" className="tm-vehicle-note">טוענים את הרכבים…</p> : null}
     <section ref={activeSection} tabIndex={-1} className="tm-vehicle-section tm-vehicle-list" aria-label="רכבים פעילים">{active.map(vehicle => card(vehicle, false))}{ready && !active.length ? <div className="tm-vehicle-empty"><CarIcon size={30}/><h2>איזה רכב מצטרף?</h2><p>אפשר להוסיף רכב או להחזיר אחד מהארכיון.</p></div> : null}</section>

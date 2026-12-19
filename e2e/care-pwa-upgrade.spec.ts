@@ -98,7 +98,8 @@ test('manual checks compare same-version builds and can reopen a dismissed waiti
   await expect(page.getByTestId('account-version')).toContainText(`בילד ${release.commit.slice(0,10)}`);
   await page.getByRole('button',{name:'בדיקת עדכון',exact:true}).click();
   await expect(page.getByText('לא נמצא עדכון חדש.')).toBeVisible();
-  await expect(page.getByText(new RegExp(`בשרת: גרסה .* · בילד ${release.commit.slice(0,10)}`))).toBeVisible();
+  await expect(page.getByTestId('account-version').getByRole('status')).toHaveText('לא נמצא עדכון חדש.');
+  await expect(page.getByText(/בשרת: גרסה/)).toHaveCount(0);
 });
 
 test('a failed release metadata request never claims the running build is current',async({page,context})=>{

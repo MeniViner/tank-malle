@@ -145,7 +145,8 @@ test("Account: identity and activity sheets are facts strips with text values", 
   await page.getByTestId("account-identity").click();
   const identity = page.getByTestId("account-identity-facts");
   await receiptRows(identity);
-  await expect(identity.locator(".fv .t").first()).toHaveText("חשבון Google");
+  await expect(identity.locator(".fl-text").first()).toHaveText("חבר מאז");
+  await expect(identity).not.toContainText("שיטת התחברות");
   await expect(identity.locator("bdi")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByTestId("account-activity").click();

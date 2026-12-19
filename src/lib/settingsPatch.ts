@@ -1,9 +1,10 @@
 import type { OutboxOperation, OutboxPayload } from './outbox';
 import { DEFAULT_SETTINGS, type UserSettings } from './types';
+import { THRESHOLD_FIELDS } from './vehicle/notificationPreferences';
 import { genericPayloadMatches } from './writesPayload';
 
 const keys = ['theme','accentColor','customAccent','units','activeVehicleId','onboardingDone','shareBenchmarks','shareTcoBenchmarks',
-  'quickEntry','reminderNotifications','issueNotifications','syncNotifications','priceNotifications','reminderLeadDays','reminderLeadKm'] as const satisfies readonly (keyof UserSettings)[];
+  'quickEntry','reminderNotifications','issueNotifications','syncNotifications','priceNotifications','reminderLeadDays','reminderLeadKm',...THRESHOLD_FIELDS] as const satisfies readonly (keyof UserSettings)[];
 type SettingKey = typeof keys[number];
 const marker = 'settingsPatchV1';
 const keySet = new Set<string>(keys);
