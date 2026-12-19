@@ -209,6 +209,24 @@ describe("user documents", () => {
     // updatedAt is written as serverTimestamp() on login (AuthContext).
     await assertSucceeds(updateDoc(doc(alice(), "users", ALICE), { updatedAt: Timestamp.now() }));
     await assertFails(updateDoc(doc(alice(), "users", ALICE), { updatedAt: "yesterday" }));
+    // Deleting legacy fields, at profile and settings level, is allowed.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "users", ALICE), {
+        displayName: "Alice", legacyField: 1,
+        settings: { theme: "dark", obsoletePreference: true },
+      });
+    });
+    await assertSucceeds(setDoc(doc(alice(), "users", ALICE), {
+      displayName: "Alice", settings: { theme: "light" },
+    }));
+    // Editing an unauthorized existing field is still blocked.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "users", ALICE), {
+        displayName: "Alice", legacyField: 1, settings: { obsoletePreference: true },
+      });
+    });
+    await assertFails(updateDoc(doc(alice(), "users", ALICE), { legacyField: 2 }));
+    await assertFails(updateDoc(doc(alice(), "users", ALICE), { settings: { obsoletePreference: false } }));
   });
 
   it("rejects a login stamp outside any believable era", async () => {

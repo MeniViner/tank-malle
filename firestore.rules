@@ -564,7 +564,7 @@ service cloud.firestore {
     // unrelated updates, so only affected keys are allowlisted, while every
     // field present is still type/size checked when it changes.
     function validProfileUpdate(before, after) {
-      return after.diff(before).affectedKeys().difference(before.keys().toSet().difference(after.keys().toSet())).hasOnly(['displayName','photoURL','email','settings','createdAt','previousLoginAt','currentLoginAt','lastProcessedAuthTime','costSharingUsed','deletionPending','costDeletionAttemptAt','updatedAt'])
+      return after.diff(before).addedKeys().union(after.diff(before).changedKeys()).hasOnly(['displayName','photoURL','email','settings','createdAt','previousLoginAt','currentLoginAt','lastProcessedAuthTime','costSharingUsed','deletionPending','costDeletionAttemptAt','updatedAt'])
         && validProfileFields(after, before.get('settings', {}));
     }
     function validProfileFields(d, previousSettings) {
@@ -572,7 +572,7 @@ service cloud.firestore {
         && stringOrNull(d.get('displayName', null), 200)
         && stringOrNull(d.get('photoURL', null), 2000)
         && stringOrNull(d.get('email', null), 320)
-        && (!('settings' in d) || (previousSettings == null ? validSettings(d.settings) : (d.settings is map && d.settings.diff(previousSettings is map ? previousSettings : {}).affectedKeys().difference((previousSettings is map ? previousSettings : {}).keys().toSet().difference(d.settings.keys().toSet())).hasOnly(['theme','accentColor','customAccent','units','activeVehicleId','onboardingDone','shareBenchmarks','shareTcoBenchmarks','quickEntry','reminderNotifications','issueNotifications','syncNotifications','priceNotifications','reminderLeadDays','reminderLeadKm']) && validSettingsFields(d.settings))))
+        && (!('settings' in d) || (previousSettings == null ? validSettings(d.settings) : (d.settings is map && d.settings.diff(previousSettings is map ? previousSettings : {}).addedKeys().union(d.settings.diff(previousSettings is map ? previousSettings : {}).changedKeys()).hasOnly(['theme','accentColor','customAccent','units','activeVehicleId','onboardingDone','shareBenchmarks','shareTcoBenchmarks','quickEntry','reminderNotifications','issueNotifications','syncNotifications','priceNotifications','reminderLeadDays','reminderLeadKm']) && validSettingsFields(d.settings))))
         && (!('createdAt' in d) || d.createdAt is timestamp || isEpochMillis(d.createdAt))
         && optionalBool(d, 'costSharingUsed')
         && (!('costDeletionAttemptAt' in d) || d.costDeletionAttemptAt is timestamp)
