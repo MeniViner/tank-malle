@@ -1054,7 +1054,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       outboxRef.current = null;
       tracker.dispose();
     };
-  }, [uid]);
+  }, [uid, applySettings]);
 
   // Paint the last-known view immediately, before Firestore has connected.
   // Reads only this uid's cache — the envelope carries the uid and a mismatch
@@ -1075,7 +1075,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
     if (cachedPrices) setPrices(withPublicPrices(cachedPrices, cachedPublicPrices()));
     if (cachedSettings || cachedVehicles?.length) setReady(true);
-  }, [uid, accountScope]);
+  }, [uid, accountScope, applySettings]);
 
   useEffect(() => {
     const online = () => setOffline(false);
@@ -1162,7 +1162,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         onError: () => setReady(true),
       },
     );
-  }, [user, uid, accountScope, isCurrent, captureAccountScope]);
+  }, [user, uid, accountScope, isCurrent, captureAccountScope, applySettings]);
 
   // The stored preference is the source of truth once it arrives; before that
   // the app runs on the localStorage value stamped in index.html.
