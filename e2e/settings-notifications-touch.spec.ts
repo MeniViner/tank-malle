@@ -24,10 +24,13 @@ test('touch can toggle the same threshold again and leave during an app update n
     const targetY = window.innerHeight - 135;
     window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top + el.clientHeight / 2 - targetY);
   });
-  const pos = await choice.boundingBox();
-  if (!pos) throw new Error('Threshold has no touch target');
-  const x = pos.x + pos.width / 2, y = pos.y + pos.height / 2;
-  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x,y)?.closest('button')?.getAttribute('aria-label'), { x,y })).toBe('שבועיים');
+  let x = 0, y = 0;
+  await expect.poll(async () => {
+    const pos = await choice.boundingBox();
+    if (!pos) return null;
+    x = pos.x + pos.width / 2; y = pos.y + pos.height / 2;
+    return page.evaluate(({ x, y }) => document.elementFromPoint(x,y)?.closest('button')?.getAttribute('aria-label'), { x,y });
+  }).toBe('שבועיים');
   await page.touchscreen.tap(x, y);
   await expect(choice).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('tm:app-update-available')));

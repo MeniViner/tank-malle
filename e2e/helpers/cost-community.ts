@@ -122,6 +122,7 @@ export async function costAccountDeletionFlow(page: Page) {
   const own = (await getDocument(costPath(scope.uid, scope.vehicleId)))!;
   await setDocument(costPath(scope.uid, 'orphan'), { ...own, vehicleId: 'orphan' });
   await peer('preserved');
+  await page.goto('/account/profile');
   await page.getByTestId('account-delete').click();
   await page.getByRole('button', { name: 'המשך למחיקה', exact: true }).click();
   const popup = page.waitForEvent('popup');
