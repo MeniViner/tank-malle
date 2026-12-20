@@ -40,6 +40,7 @@ export function Segmented<T extends string>({
             key={option.value}
             type="button"
             role="radio"
+            aria-label={option.label}
             aria-checked={selected}
             tabIndex={selected || (!options.some((entry) => entry.value === value) && index === 0) ? 0 : -1}
             onKeyDown={(event) => {
