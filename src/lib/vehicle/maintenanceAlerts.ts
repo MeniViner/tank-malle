@@ -41,7 +41,7 @@ export function maintenanceAlerts(rows: readonly Reminder[], evidence: MileageEv
     // For an ambiguous same-day reading, require even its lowest bound to prove
     // the crossing. Never estimate a future reading or use a stale one for an early alert.
     const remainingKm = mileage && age !== null && age >= 0 && age <= 30 && row.due.odometer !== null
-      ? row.due.odometer - mileage.minimum : null;
+      ? row.due.odometer - (mileage.ambiguous ? mileage.minimum : mileage.odometer) : null;
     for (const km of prefs.km) {
       if (remainingKm !== null && remainingKm > 0 && remainingKm <= km) {
         const label = KM_REMINDER_LABELS[REMINDER_LEAD_KM.indexOf(km)];
