@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { disablePush, enablePush, pushPlatform, pushStatus, type PushStatus } from '../lib/push/client';
 import { nativeBuild } from '../lib/native/platform';
@@ -7,6 +7,8 @@ import { GroupRow } from './DesignPrimitives';
 import { Toggle } from './Segmented';
 import { Button } from './Button';
 import { Sheet } from './Sheet';
+import { BellIcon } from './icons';
+import { SettingsDisclosure } from './account/SettingsDisclosure';
 
 const NOTE: Record<PushStatus, string> = {
   on: 'התראות על שינוי צפוי במחיר בנזין 95 ועל מועדי טסט, ביטוח וטיפולים יגיעו לפי ההעדפות שבחרת.',
@@ -26,20 +28,25 @@ function usePushControls() {
   const [status, setStatus] = useState<PushStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const check = useRef(0);
+  const toggling = useRef(false);
   const uid = user?.uid ?? null;
   const capture = useAccountScope(uid);
   useEffect(() => {
     let live = true;
     const refresh = () => {
+      if (toggling.current) return;
+      const generation = ++check.current;
+      const valid = () => live && generation === check.current;
       const next = nativeBuild ? (async () => {
         const messaging = await import('../lib/native/remotePush');
         const configured = await messaging.remotePushConfigured().catch(() => false);
-        if (live) setRemote(configured);
+        if (valid()) setRemote(configured);
         if (configured) return messaging.remotePushStatus(uid);
         const reminders = await import('../lib/native/reminders');
         return reminders.nativeReminderStatus(uid);
       })() : pushStatus(uid);
-      void next.then(value => { if (live) setStatus(value); }, () => { if (live) setStatus('unavailable'); });
+      void next.then(value => { if (valid()) setStatus(value); }, () => { if (valid()) setStatus('unavailable'); });
     };
     refresh();
     document.addEventListener('visibilitychange', refresh);
@@ -54,7 +61,9 @@ function usePushControls() {
     };
   }, [uid]);
   const toggle = async (on: boolean) => {
-    if (!user || busy) return;
+    if (!user || toggling.current) return;
+    toggling.current = true;
+    ++check.current;
     setBusy(true); setError('');
     const current = capture();
     try {
@@ -73,27 +82,34 @@ function usePushControls() {
       if (current()) setStatus(next);
     }
     catch { if (current()) setError(on ? 'לא הצלחנו להפעיל התראות במכשיר הזה. נסו שוב כשיש חיבור.' : 'לא הצלחנו לכבות את ההתראות. נסו שוב כשיש חיבור.'); }
-    finally { if (current()) setBusy(false); }
+    finally { toggling.current = false; if (current()) setBusy(false); }
   };
   return { user, status, busy, error, toggle, remote };
 }
 
-export function PushNotificationsSection() {
+export function PushNotificationsSection({ compact = false }: { compact?: boolean } = {}) {
   const { user, status, busy, error, toggle, remote } = usePushControls();
+  const [systemError, setSystemError] = useState(false);
+  const switchId = useId();
+  const capture = useAccountScope(user?.uid);
   const canToggle = status === 'on' || status === 'off';
-  return <section id="device-notifications" className="flex flex-col gap-2" data-testid="push-section" data-push-status={status ?? 'loading'} data-push-platform={pushPlatform()}>
-    <div className="tm-group"><GroupRow title="התראות למכשיר">
-      {canToggle ? <Toggle ariaLabel="התראות לטלפון" checked={status === 'on'} disabled={busy || !user} onChange={value => void toggle(value)} />
-        : <span className="text-[13px] text-ink-2">{status === 'needsInstall' ? 'דורש הוספה למסך הבית' : status === 'denied' ? 'חסום' : status === 'unsupported' ? 'לא זמין' : status === 'unavailable' ? 'בדקו חיבור' : 'בודקים…'}</span>}
-    </GroupRow></div>
-    <p className="helper">{nativeBuild && !remote && (status === 'on' || status === 'off')
-      ? 'תזכורות מקומיות לטסט, ביטוח וטיפולים לפי הנתונים שסונכרנו למכשיר.'
-      : remote && (status === 'on' || status === 'off') ? ANDROID_NOTE : status ? NOTE[status] : 'בודקים את ההרשאה במכשיר…'}</p>
-    {remote && (status === 'denied' || status === 'on') ? <Button variant="secondary" onClick={() => {
-      void import('../lib/native/remotePush').then(module => module.TankRemotePush.openSettings()).catch(() => {});
-    }}>פתיחת הגדרות התראות ב־Android</Button> : null}
-    {error ? <p role="alert" className="text-[14px] text-danger">{error}</p> : null}
-  </section>;
+  const note = nativeBuild && !remote && canToggle ? 'תזכורות מקומיות לטסט, ביטוח וטיפולים לפי הנתונים שסונכרנו למכשיר.'
+    : remote && canToggle ? ANDROID_NOTE : status ? NOTE[status] : 'בודקים את ההרשאה במכשיר…';
+  const row = (trigger?: React.ReactNode) => <GroupRow title="התראות למכשיר" labelFor={canToggle ? switchId : undefined} icon={compact ? <BellIcon /> : undefined}>
+    {trigger}{canToggle ? <Toggle id={switchId} ariaLabel="התראות לטלפון" checked={status === 'on'} disabled={busy || !user} busy={busy} onChange={value => void toggle(value)} />
+      : <span className="text-[13px] text-ink-2">{status === 'needsInstall' ? 'דורש הוספה למסך הבית' : status === 'denied' ? 'חסום' : status === 'unsupported' ? 'לא זמין' : status === 'unavailable' ? 'בדקו חיבור' : 'בודקים…'}</span>}
+  </GroupRow>;
+  return <div id="device-notifications" className={compact ? 'settings-push' : 'flex flex-col gap-2'} data-testid="push-section" data-push-status={status ?? 'loading'} data-push-platform={pushPlatform()}>
+    {compact ? (canToggle ? <SettingsDisclosure label="מידע על התראות למכשיר" content={<p>{note}</p>}>{row}</SettingsDisclosure>
+      : <>{row()}<p className="account-note settings-push-note">{note}</p></>)
+      : <><div className="tm-group">{row()}</div><p className="helper">{note}</p></>}
+    {remote && (status === 'denied' || status === 'on') ? <GroupRow title="פתיחת הגדרות התראות ב־Android" onClick={() => {
+      const current = capture(); setSystemError(false);
+      void import('../lib/native/remotePush').then(module => { if (current()) return module.TankRemotePush.openSettings(); }).catch(() => { if (current()) setSystemError(true); });
+    }} /> : null}
+    {busy && <p role="status" className="settings-push-note">מעדכנים את ההתראות במכשיר…</p>}
+    {error || systemError ? <p role="alert" className="account-error settings-push-note">{error || 'הגדרות ההתראות של Android לא נפתחו. אפשר לפתוח אותן ישירות מהמכשיר.'}</p> : null}
+  </div>;
 }
 
 

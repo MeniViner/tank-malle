@@ -7,7 +7,7 @@ import { outboxCount } from './pwa';
 const sharing = (page: Page) => page.getByRole('switch', { name: 'שיתוף סיכום עלות הרכב', exact: true });
 const costPath = (uid: string, vehicleId: string) => `costBenchmarks/${uid}__${vehicleId}`;
 async function enable(page: Page, scope: { uid: string; vehicleId: string }) {
-  await page.goto('/account'); await expect(sharing(page)).not.toBeChecked(); await sharing(page).click();
+  await page.goto('/account/privacy'); await expect(sharing(page)).not.toBeChecked(); await sharing(page).click();
   const consent = page.getByTestId('cost-sharing-consent');
   await expect(consent).toContainText('כבוי כברירת מחדל');
   await expect(consent).toContainText('משתמשים מחוברים יכולים לקרוא');
@@ -25,7 +25,7 @@ async function openCost(page: Page) { await page.goto('/'); await page.getByTest
 export async function costConsentFlow(page: Page) {
   const scope = await tcoFixture(page);
   expect(await getDocument(costPath(scope.uid, scope.vehicleId))).toBeNull();
-  await page.goto('/account'); await expect(sharing(page)).not.toBeChecked(); await sharing(page).click();
+  await page.goto('/account/privacy'); await expect(sharing(page)).not.toBeChecked(); await sharing(page).click();
   await page.getByTestId('cost-sharing-consent').getByRole('button', { name: 'סגירה', exact: true }).click();
   await expect(sharing(page)).not.toBeChecked();
   expect(await listDocuments('costBenchmarks')).toHaveLength(0);
@@ -109,7 +109,7 @@ export async function costScopeFlow(page: Page) {
   expect((await getDocument(`users/${scope.uid}`))?.settings).toMatchObject({ shareTcoBenchmarks: true, activeVehicleId: 'other' });
   await page.getByTestId('tco-card').click();
   await expect(page.getByTestId('tco-community-comparison')).toHaveCount(0);
-  await page.keyboard.press('Escape'); await signOut(page); await signIn(page, BOB); await page.goto('/account');
+  await page.keyboard.press('Escape'); await signOut(page); await signIn(page, BOB); await page.goto('/account/privacy');
   await expect(sharing(page)).not.toBeChecked();
   await expect(page.getByTestId('tco-community-comparison')).toHaveCount(0);
   expect((await listDocuments('costBenchmarks')).filter(row => String(row.id).startsWith(`${scope.uid}__`)).length).toBeGreaterThan(0);
@@ -122,6 +122,7 @@ export async function costAccountDeletionFlow(page: Page) {
   const own = (await getDocument(costPath(scope.uid, scope.vehicleId)))!;
   await setDocument(costPath(scope.uid, 'orphan'), { ...own, vehicleId: 'orphan' });
   await peer('preserved');
+  await page.goto('/account/profile');
   await page.getByTestId('account-delete').click();
   await page.getByRole('button', { name: 'המשך למחיקה', exact: true }).click();
   const popup = page.waitForEvent('popup');

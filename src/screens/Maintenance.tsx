@@ -1,9 +1,7 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useVehicleData } from '../context/VehicleDataContext';
 import { useData } from '../context/DataContext';
-import { useToast } from '../context/ToastContext';
-import { useAccountScope } from '../components/account/useAccountScope';
 import { FUEL_TYPE_LABELS, consumption, formatPlate, int, num, vehicleLabel } from '../lib/format';
 import { isEv, readBattery, readMotorKw } from '../lib/vehicle/v3Fields';
 import { BusinessStatementSheet } from '../components/business/BusinessStatementSheet';
@@ -27,14 +25,16 @@ const suggestions: { job: Job; label: string }[] = [{ job: 'periodic', label: '�
 
 export function Maintenance() {
   const v = useVehicleData();
-  const { showToast } = useToast();
-  const captureAccount = useAccountScope(v.uid);
-  const { activeVehicle, activeVehicles, setActiveVehicle, settings } = useData();
+  const { activeVehicle, settings } = useData();
   const [params] = useSearchParams();
   const requested = params.get('tab') ?? 'due';
+  const fromSettings = useLocation().state?.accountReturn === 'vehicle';
   const tab = ['costs', 'details', 'prefs'].includes(requested) && !params.has('doc') ? requested : 'due';
   const [period, setPeriod] = useState('all');
   const [statementOpen, setStatementOpen] = useState(false);
+  if (!activeVehicle && tab === 'prefs') return <VehiclePage title="מיכל והרגלי תדלוק" className="vehicle-settings-page" back={fromSettings ? '/account/vehicle' : '/vehicle'}>
+    <p className="tm-vehicle-note">אין רכב פעיל שעבורו ניתן להציג העדפות מיכל.</p>
+  </VehiclePage>;
   if (!activeVehicle) return <VehiclePage title="הרכב שלי"><div className="tm-vehicle-empty"><CarIcon size={28}/><h2>כאן מכירים את הרכב</h2><p>בחרו רכב או הוסיפו אחד כדי לרכז רישוי, ביטוח ותחזוקה.</p><Link className="tm-button tm-button-primary" to="/settings/vehicles">ניהול רכבים</Link><Link className="tm-vehicle-chip" to="/vehicles/new">הוספת רכב</Link></div></VehiclePage>;
   const year = v.today.slice(0, 4);
   const ev = isEv(activeVehicle);
@@ -47,7 +47,7 @@ export function Maintenance() {
   const openIssues = v.extra.vehicleIssues.filter(issue => issue.status !== 'resolved');
   const resolvedIssues = v.extra.vehicleIssues.filter(issue => issue.status === 'resolved');
   const declared = consumption(activeVehicle.declaredKmPerLiter ?? null, settings.units ?? 'kmPerLiter');
-  const subTitle = { costs: 'עלויות הרכב', details: 'פרטי הרכב', prefs: 'הגדרות הרכב', due: 'הרכב שלי' }[tab] ?? 'הרכב שלי';
+  const subTitle = { costs: 'עלויות הרכב', details: 'פרטי הרכב', prefs: 'מיכל והרגלי תדלוק', due: 'הרכב שלי' }[tab] ?? 'הרכב שלי';
 
   const reminderRow = (row: typeof v.reminders[number]) => {
     const { plan, due, status } = row;
@@ -68,7 +68,7 @@ export function Maintenance() {
   };
   const issueRow = (issue: typeof openIssues[number]) => <Link className="tm-vehicle-row" key={issue.id} to={`/vehicle/issues/${encodeURIComponent(issue.id)}`}><span className="tm-vehicle-row-icon"><WarningIcon size={20}/></span><span className="tm-vehicle-row-main"><strong><NumericText>{issue.title}</NumericText></strong><small><NumericText>{issue.symptoms || vehicleDay(issue.day)}</NumericText></small></span><span className="tm-vehicle-due" data-soon={issue.importance === 'important' && issue.status !== 'resolved'}><small>{{ open: 'פתוחה', watching: 'במעקב', resolved: 'נפתרה' }[issue.status]}</small></span></Link>;
 
-  return <VehiclePage title={subTitle} heading={tab !== 'due'} vehicleChoice={tab !== 'due' ? vehicleLabel(activeVehicle) : undefined} back={tab !== 'due' ? '/vehicle' : undefined}>
+  return <VehiclePage className={tab === 'prefs' ? 'vehicle-settings-page' : undefined} title={subTitle} heading={tab !== 'due'} vehicleChoice={tab !== 'due' ? vehicleLabel(activeVehicle) : undefined} vehicleChoiceIsLink={tab !== 'prefs'} back={tab === 'prefs' && fromSettings ? '/account/vehicle' : tab !== 'due' ? '/vehicle' : undefined}>
     {tab === 'due' ? <>
       <VehicleOverview/>
       <VehicleDocuments/>
@@ -85,12 +85,12 @@ export function Maintenance() {
         <Link className="tm-vehicle-link" to="/history?kind=service"><WrenchIcon size={20}/><span>טיפולים<small><NumericText>{`${v.care.data.serviceEvents.length} ${v.care.data.serviceEvents.length === 1 ? 'רשומה' : 'רשומות'} ביומן`}</NumericText></small></span><ChevronStart size={18}/></Link>
         <Link className="tm-vehicle-link" to={`/vehicle/edit/${encodeURIComponent(activeVehicle.id)}`}><CarIcon size={20}/><span>פרטי הרכב<small>{ev ? 'דגם, סוללה, טווח והספק' : 'דגם, סוג דלק, נפח מיכל, נתון יצרן'}</small></span><ChevronStart size={18}/></Link>
         <button type="button" className="tm-vehicle-link" data-testid="vehicle-business-statement" aria-haspopup="dialog" onClick={() => setStatementOpen(true)}><DocumentIcon size={20}/><span>דוח חודשי לעסק<small>PDF או CSV של כל ההוצאות בחודש</small></span><ChevronStart size={18}/></button>
-        <Link className="tm-vehicle-link" to="/vehicle?tab=prefs"><SlidersIcon size={20}/><span>הגדרות הרכב<small>{ev ? 'רכבים נוספים והעדפות' : 'העדפות מיכל ורכבים נוספים'}</small></span><ChevronStart size={18}/></Link>
+        {!ev && <Link className="tm-vehicle-link" to="/vehicle?tab=prefs"><SlidersIcon size={20}/><span>מיכל והרגלי תדלוק<small>רזרבה, למידה והעדפה ידנית</small></span><ChevronStart size={18}/></Link>}
       </div>
       <VehicleAddBar includeMileage={false}/>
     </> : null}
-    <CoverageNotice/>
-    {v.care.errors.length || v.extraErrors.length ? <p className="tm-vehicle-error" role="alert">לא ניתן לקרוא חלק מהנתונים. אפשר לנסות שוב לאחר רענון.</p> : null}
+    {tab !== 'prefs' ? <CoverageNotice/> : null}
+    {tab !== 'prefs' && (v.care.errors.length || v.extraErrors.length) ? <p className="tm-vehicle-error" role="alert">לא ניתן לקרוא חלק מהנתונים. אפשר לנסות שוב לאחר רענון.</p> : null}
     {tab === 'costs' ? <><div className="v-period"><span>תקופת הסיכום</span><PeriodPicker value={period} onChange={setPeriod} ariaLabel="תקופת הסיכום" options={[{ value: 'all', label: 'כל התקופה' }, { value: 'year', label: 'השנה' }, { value: 'month', label: 'החודש' }]}/></div><RunningCosts ev={ev} from={period === 'month' ? v.today.slice(0, 7) + '-01' : period === 'year' ? year + '-01-01' : '1900-01-01'} to={v.today}/><h2 className="tm-vehicle-section-title">לפי שנה</h2><div className="v-years">{years.map(value => { const summary = periodSummary(v.ledger, v.mileage, `${value}-01-01`, `${value}-12-31`, v.incomplete), gross = summary.fuel + summary.maintenance + summary.other; return <Link className="vehicle-year-row" to={`/vehicle/years/${value}`} key={value}><span className="vehicle-year-head"><b><NumRun>{value}</NumRun></b>{gross > 0 ? <span className="vehicle-year-bar" aria-label={`חלוקת הוצאות לפני החזרים: ${ev ? 'חשמל' : 'דלק'} ${vehicleMoney(summary.fuel)}, טיפולים ${vehicleMoney(summary.maintenance)}, אחרות ${vehicleMoney(summary.other)}`} role="img">{[summary.fuel, summary.maintenance, summary.other].map((amount, index) => <span key={index} style={{ width: `${100 * amount / gross}%` }}/>)}</span> : <span className="vehicle-year-bar vehicle-year-bar-empty" aria-hidden="true"/>}<span className="vehicle-year-total"><NumericText>{vehicleMoney(summary.total)}</NumericText></span><ChevronStart size={16}/></span><small><NumericText>{`${summary.count} ${summary.count === 1 ? 'רשומה' : 'רשומות'}${summary.refunds ? ` · הוחזרו ${vehicleMoney(summary.refunds)}` : ''}${summary.unknown ? ` · ${summary.unknown} ${summary.unknown === 1 ? 'עלות חסרה' : 'עלויות חסרות'}` : ''}`}</NumericText></small></Link>; })}</div><VehicleAddBar includeMileage={false}/></> : null}
     {tab === 'details' ? <><FactsStrip label="פרטי הרכב" testId="vehicle-details-facts" className="v-details-facts">
       <Fact label="יצרן ודגם" valueKind="text" value={`${activeVehicle.make} ${activeVehicle.model}`.trim() || 'לא תועד'}/>
@@ -106,8 +106,11 @@ export function Maintenance() {
         <Fact label="נפח מיכל" testId="vehicle-tank" sub={activeVehicle.tankLiters ? activeVehicle.tankLitersSource === 'estimate' ? 'הערכה לפי סוג הרכב' : 'מאושר' : 'לא ידוע'} value={activeVehicle.tankLiters ? int(activeVehicle.tankLiters) : null} unit="ל׳"/>
         <Fact label="צריכה מוצהרת" testId="vehicle-declared" sub={activeVehicle.declaredKmPerLiter ? undefined : 'לא תועדה'} value={activeVehicle.declaredKmPerLiter ? declared.value : null} unit={declared.unit}/>
       </>}
-    </FactsStrip><Link className="tm-button tm-button-primary" to={`/vehicle/edit/${encodeURIComponent(activeVehicle.id)}`}>עריכת פרטי הרכב</Link><div className="tm-vehicle-links"><Link className="tm-vehicle-link" to="/history?kind=service">היסטוריית הטיפולים<ChevronStart size={18}/></Link><button type="button" className="tm-vehicle-link" aria-haspopup="dialog" onClick={() => setStatementOpen(true)}>דוח חודשי לעסק<ChevronStart size={18}/></button><Link className="tm-vehicle-link" to="/settings/vehicles">רכבים נוספים וארכיון<ChevronStart size={18}/></Link><Link className="tm-vehicle-link" to="/account">הנתונים שלי וגיבוי<ChevronStart size={18}/></Link></div></> : null}
-    {tab === 'prefs' ? <>{ev ? null : <section aria-label="הגדרות הרכב"><div className="v-group"><TankPreferencesSection embedded/></div></section>}<div className="tm-vehicle-links">{activeVehicles.length > 1 ? activeVehicles.map(vehicle => <button type="button" className="tm-vehicle-link" key={vehicle.id} onClick={() => { const isCurrent = captureAccount(); void setActiveVehicle(vehicle.id).catch(() => { if (isCurrent()) showToast({ tone: 'error', title: 'בחירת הרכב לא נשמרה' }); }); }}><span><NumericText>{vehicleLabel(vehicle)}</NumericText></span><small>{vehicle.id === activeVehicle.id ? 'פעיל' : 'בחירה'}</small></button>) : null}<Link className="tm-vehicle-link" to="/settings/vehicles">רכבים וארכיון<ChevronStart size={18}/></Link><Link className="tm-vehicle-link" to="/vehicles/new">הוספת רכב<PlusIcon size={18}/></Link><Link className="tm-vehicle-link" to="/account">העדפות האפליקציה<ChevronStart size={18}/></Link></div></> : null}
+    </FactsStrip><Link className="tm-button tm-button-primary" to={`/vehicle/edit/${encodeURIComponent(activeVehicle.id)}`}>עריכת פרטי הרכב</Link><div className="tm-vehicle-links"><Link className="tm-vehicle-link" to="/history?kind=service">היסטוריית הטיפולים<ChevronStart size={18}/></Link><button type="button" className="tm-vehicle-link" aria-haspopup="dialog" onClick={() => setStatementOpen(true)}>דוח חודשי לעסק<ChevronStart size={18}/></button><Link className="tm-vehicle-link" to="/settings/vehicles">רכבים נוספים וארכיון<ChevronStart size={18}/></Link><Link className="tm-vehicle-link" to="/account/data">הנתונים שלי וגיבוי<ChevronStart size={18}/></Link></div></> : null}
+    {tab === 'prefs' ? ev ? <p className="tm-vehicle-note">העדפות מיכל ותדלוק אינן חלות על רכב חשמלי.</p>
+      : <section aria-label="העדפות מיכל והרגלי תדלוק" className="vehicle-tank-preferences">
+        <TankPreferencesSection/>
+      </section> : null}
     <BusinessStatementSheet open={statementOpen} onClose={() => setStatementOpen(false)}/>
   </VehiclePage>;
 }

@@ -40,3 +40,12 @@ it('uses a confirmed odometer reading for a mileage-only reminder', () => {
   expect(planned).toHaveLength(1);
   expect(planned[0].at).toBe(now.getTime() + 10_000);
 });
+
+it('schedules every selected calendar milestone on its day plus the actual deadline', () => {
+  const prefs = { reminderAt14Days:true,reminderAt3Days:true,reminderAt1Day:false };
+  const planned = planReminders({...input,vehicle:{id:'vehicle'},settings:prefs},now);
+  expect(planned.map(item=>item.day)).toEqual(['2026-12-09','2026-12-16','2026-12-20','2026-12-23']);
+  expect(planned.map(item=>item.key.split(':').at(-1))).toEqual(['lead-days-14','lead-days-7','lead-days-3','due']);
+  const removed = planReminders({...input,vehicle:{id:'vehicle'},settings:{ ...prefs,reminderAt7Days:false }},now);
+  expect(removed.map(item=>item.day)).toEqual(['2026-12-09','2026-12-20','2026-12-23']);
+});

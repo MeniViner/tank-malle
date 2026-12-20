@@ -94,7 +94,7 @@ test("the vehicle statement groups the month, keeps excluded expenses outside th
 
 test("Account → הנתונים שלי opens the same statement for the active vehicle", async ({ page }) => {
   await seed(page);
-  await page.goto("/account");
+  await page.goto("/account/data");
   const row = page.getByTestId("account-business-statement");
   await expect(row).toBeVisible();
   await row.click();

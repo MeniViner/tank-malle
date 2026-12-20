@@ -126,7 +126,7 @@ test('backup import deduplicates, CSV and date calendar export work on mobile',a
   const {careBackup}=await import('../src/lib/maintenance/export');const {EMPTY_CARE}=await import('../src/lib/maintenance/model');
   const records={...EMPTY_CARE,vehicleExpenses:[{id:'restore-insurance',schemaVersion:1 as const,version:4,title:'ביטוח מגיבוי',day:'2026-10-01',category:'insurance' as const,costAgorot:45000,notes:''}],maintenancePlans:[{id:'restore-plan',schemaVersion:1 as const,version:2,title:'טסט שנתי',job:'custom' as const,dueDay:'2027-10-19',dueOdometer:null,intervalMonths:12,intervalKm:null,basis:'fixed' as const,source:'owner' as const,active:true,notes:''}]};
   const buffer=Buffer.from(careBackup({id:scope.vehicleId,label:'מאזדה 3'},records,false));
-  await page.goto('/vehicle');await page.goto('/settings/profile');await page.getByTestId('account-backup').click();await page.getByTestId('account-legacy-backup').click();
+  await page.goto('/vehicle');await page.goto('/account/data');await page.getByTestId('account-backup').click();await page.getByTestId('account-legacy-backup').click();
   const dialog=page.getByRole('dialog',{name:'גיבוי וייצוא תחזוקה',exact:true});await dialog.getByLabel('קובץ גיבוי תחזוקה').setInputFiles({name:'backup.json',mimeType:'application/json',buffer});
   await expect(dialog.getByText(/2 רשומות חדשות/)).toBeVisible();await dialog.getByRole('checkbox').check();await dialog.getByRole('button',{name:'ייבוא הרשומות החדשות',exact:true}).click();
   await expect(dialog.getByRole('status')).toContainText('2 רשומות יובאו ואושרו בשרת');

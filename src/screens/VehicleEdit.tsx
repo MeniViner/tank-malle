@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
@@ -27,7 +27,7 @@ const driveLabel = (value: DriveChoice) => value === 'ev' ? 'חשמלי' : FUEL_
 function VehicleEditPage({ back, children }: { back: string; children: ReactNode }) {
   const navigate = useNavigate();
   return <main className="vehicle-page vehicle-v2-page tm-vehicle-edit pb-safe pt-safe">
-    <ScreenHeader title="פרטי הרכב" onBack={() => navigate(back)} backLabel={back === '/vehicle' ? 'חזרה לרכב' : 'חזרה לרכבים'} backIcon={<ChevronStart size={20} className="rotate-180"/>}/>
+    <ScreenHeader title="פרטי הרכב" onBack={() => navigate(back)} backLabel={back === '/account/vehicle' ? 'חזרה להגדרות הרכב' : back === '/vehicle' ? 'חזרה לרכב' : 'חזרה לרכבים'} backIcon={<ChevronStart size={20} className="rotate-180"/>}/>
     <div className="tm-page">{children}</div>
   </main>;
 }
@@ -103,7 +103,8 @@ function VehicleEditForm({ vehicle }: { vehicle: Vehicle }) {
   }
   const driveControl = <div className="tm-vehicle-field-group"><span className="tm-vehicle-field-label">{electric ? 'הנעה' : 'סוג דלק'}</span><Segmented<DriveChoice> value={electric ? 'ev' : fuelType} ariaLabel={electric ? 'הנעה' : 'סוג דלק'} options={DRIVE_CHOICES.map(value => ({ value, label: driveLabel(value) }))} onChange={chooseDrive}/></div>;
   const valid = make.trim().length > 0 && make.length <= 60 && model.length <= 80 && nickname.length <= 60 && !yearError && !tankError && !declaredError;
-  const back = activeVehicle?.id === vehicle.id ? '/vehicle' : '/settings/vehicles';
+  const fromSettings = useLocation().state?.accountReturn === 'vehicle';
+  const back = fromSettings ? '/account/vehicle' : activeVehicle?.id === vehicle.id ? '/vehicle' : '/settings/vehicles';
 
   function applySpecs(specs: VehicleSpecs, powertrain?: Vehicle['powertrain']) {
     const ev = evRefreshPatch(vehicle, { powertrain: specs.powertrain ?? powertrain, motorKw: specs.motorKw, battery: specs.battery });

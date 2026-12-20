@@ -1,3 +1,7 @@
+import { useUpdateNoticeHost } from "./updateNoticeHost";
+import { createPortal } from "react-dom";
+import { useLocation } from "react-router-dom";
+import { accountCategory } from "../lib/accountRoutes";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { useEffect, useRef, useState } from "react";
 import { APP_UPDATE_AVAILABLE, canReloadForUpdate, waitForWorkerActivation, watchAppUpdates } from "../lib/appUpdates";
@@ -9,6 +13,9 @@ import { RefreshIcon } from "./icons";
  * mid-entry.
  */
 export function UpdatePrompt() {
+  const { pathname } = useLocation();
+  const category = accountCategory(pathname);
+  const inlineHost = useUpdateNoticeHost();
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [activating, setActivating] = useState(false);
@@ -44,10 +51,13 @@ export function UpdatePrompt() {
     return () => window.removeEventListener(APP_UPDATE_AVAILABLE, available);
   }, [setNeedRefresh]);
 
-  if (!needRefresh && !blocked) return null;
+  // Keep the update staged and show it when the user leaves this screen.
+  // On a phone a bottom overlay can sit directly on the controls.
+  if (category === 'notifications' || (!needRefresh && !blocked)) return null;
+  const inline = category === 'about';
 
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[100px] z-[80] flex justify-center px-4 pb-safe">
+  const notice = (
+    <div data-update-prompt={inline ? 'inline' : 'floating'} className={inline ? 'mt-2' : 'pointer-events-none fixed inset-x-0 bottom-[100px] z-[80] flex justify-center px-4 pb-safe'}>
       <div className="tm-toast-in pointer-events-auto flex w-full max-w-[390px] items-center gap-3 rounded-lg border border-line bg-surface p-3 shadow-raised">
         <span className="flex size-9 flex-none items-center justify-center rounded-tile bg-accent-soft text-ink">
           <RefreshIcon size={18} />
@@ -93,4 +103,6 @@ export function UpdatePrompt() {
       </div>
     </div>
   );
+  if (!inline) return notice;
+  return inlineHost ? createPortal(notice, inlineHost) : null;
 }

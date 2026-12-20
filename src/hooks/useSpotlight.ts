@@ -40,11 +40,12 @@ export function useSpotlight(stats: Stats, tank?: TankEstimate) {
     now: vehicle.now, today: vehicle.today, vehicle: data.activeVehicle, units: data.settings.units,
     stats, ledger: vehicle.ledger, outbox: data.outbox, historyComplete,
     storageUnknown: data.outboxReady && data.outboxHealth.state !== "ok",
-    reminders: vehicle.reminders, mileage: vehicle.currentMileage, prices: data.prices,
-    documents: vehicleDocumentSpotlights(vehicleDocumentOccurrences(data.activeVehicle, vehicle.today)),
+    reminders: vehicle.notifications.reminders ? vehicle.reminders : [],
+    maintenanceAlerts: vehicle.notifications.multiThresholds ? vehicle.maintenance : undefined, mileage: vehicle.currentMileage, prices: data.prices,
+    documents: vehicle.notifications.reminders ? vehicleDocumentSpotlights(vehicleDocumentOccurrences(data.activeVehicle, vehicle.today)) : [],
     ownerId: vehicle.uid, fillups: data.fillups, dismissedIds: ids, trip,
   }), [trip, vehicle.now, vehicle.today, data.activeVehicle, data.settings.units, stats, vehicle.ledger,
-    data.outbox, data.outboxReady, data.outboxHealth.state, vehicle.reminders, vehicle.currentMileage, data.prices, historyComplete,
+    data.outbox, data.outboxReady, data.outboxHealth.state, vehicle.reminders, vehicle.maintenance, vehicle.notifications, vehicle.currentMileage, data.prices, historyComplete,
     vehicle.uid, data.fillups, ids]);
   const items = visibleSpotlight(candidates, new Set(ids));
   const dismiss = (id: string) => {

@@ -204,6 +204,7 @@ export interface SeedVehicle {
   make: string;
   model: string;
   fuelType?: "95" | "98" | "diesel" | "other";
+  powertrain?: "ev" | "ice";
   year?: number;
   tankLiters?: number;
   /**
@@ -226,6 +227,7 @@ export async function seedVehicle(
     make: vehicle.make,
     model: vehicle.model,
     fuelType: vehicle.fuelType ?? "95",
+    ...(vehicle.powertrain ? { powertrain: vehicle.powertrain } : {}),
     year: vehicle.year ?? null,
     archived: false,
     priceAdjustment: vehicle.priceAdjustment ?? 0,

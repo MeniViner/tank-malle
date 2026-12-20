@@ -1,78 +1,68 @@
-import { useCallback, useEffect, useState } from "react";
-import { nativeBuild } from "../lib/native/platform";
+import { useSyncExternalStore } from 'react';
+import { nativeBuild } from '../lib/native/platform';
 
-/**
- * Chrome fires this instead of showing its own install banner, and only when
- * the PWA criteria are met. It is not in lib.dom, so it is declared here.
- */
 interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+  prompt: () => Promise<unknown>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-export type InstallState =
-  /** Already running from the home screen / app drawer. */
-  | "installed"
-  /** The browser handed us a prompt we can fire. */
-  | "available"
-  /** Installable, but this browser (iOS Safari) has no programmatic prompt. */
-  | "manual";
+export type InstallState = 'installed' | 'available' | 'manual';
+
+let deferred: BeforeInstallPromptEvent | null = null;
+let installedInThisDocument = false;
+let listening = false;
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach(listener => listener());
 
 function isStandalone(): boolean {
-  return (
-    nativeBuild || window.matchMedia("(display-mode: standalone)").matches ||
-    (window.navigator as { standalone?: boolean }).standalone === true
-  );
+  return nativeBuild || window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as { standalone?: boolean }).standalone === true;
 }
 
-/**
- * Installing the app to the device's app drawer / home screen.
- *
- * `state` is never a guess: "available" means we are actually holding a
- * deferred prompt, and iOS — which has no such API — is reported as "manual"
- * with instructions rather than a button that would do nothing.
- */
-export function useInstallPrompt(): {
-  state: InstallState;
-  install: () => Promise<boolean>;
-} {
-  const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(isStandalone);
+/** Keep the browser's offer even if it fires on Home or before sign-in. */
+export function initializeInstallPrompt(): void {
+  if (nativeBuild || listening) return;
+  listening = true;
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    if (installedInThisDocument || isStandalone()) return;
+    deferred = event as BeforeInstallPromptEvent;
+    notify();
+  });
+  window.addEventListener('appinstalled', markInstalled);
+}
 
-  useEffect(() => {
-    if (nativeBuild) return;
-    const onPrompt = (event: Event) => {
-      event.preventDefault();
-      setDeferred(event as BeforeInstallPromptEvent);
-    };
-    const onInstalled = () => {
-      setInstalled(true);
-      setDeferred(null);
-    };
+function markInstalled(): void {
+  installedInThisDocument = true;
+  deferred = null;
+  notify();
+}
 
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
-  }, []);
+function getInstallState(): InstallState {
+  return installedInThisDocument || isStandalone() ? 'installed' : deferred ? 'available' : 'manual';
+}
 
-  const install = useCallback(async () => {
-    if (!deferred) return false;
-    await deferred.prompt();
-    const { outcome } = await deferred.userChoice;
-    // The event is single-use, whatever the answer was.
-    setDeferred(null);
-    if (outcome === "accepted") setInstalled(true);
-    return outcome === "accepted";
-  }, [deferred]);
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
-  const state: InstallState = installed
-    ? "installed"
-    : deferred
-      ? "available"
-      : "manual";
+async function install(): Promise<boolean> {
+  const prompt = deferred;
+  if (!prompt) return false;
+  // Each offer is single-use even if the browser's prompt throws. Preserve
+  // any new offer the browser sends while we are waiting for a choice.
+  deferred = null;
+  try {
+    await prompt.prompt();
+    const { outcome } = await prompt.userChoice;
+    if (outcome === 'accepted') markInstalled();
+    return outcome === 'accepted';
+  } finally {
+    notify();
+  }
+}
 
-  return { state, install };
+export function useInstallPrompt() {
+  return { state: useSyncExternalStore(subscribe, getInstallState), install };
 }

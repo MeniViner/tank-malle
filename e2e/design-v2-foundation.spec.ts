@@ -40,11 +40,10 @@ async function fixture(page: Page, count = dates.length) {
 }
 
 async function appearance(page: Page, uid: string, theme: "light" | "dark", accent: string) {
-  await page.goto("/settings");
-  await page.getByRole("button", { name: /^מראה/ }).click();
+  await page.goto("/account/display");
+
   await page.getByRole("radio", { name: theme === "light" ? "בהיר" : "כהה", exact: true }).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ theme });
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^צבע/ }).click();
   await page.getByTestId(`accent-${accent}`).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ accentColor: accent });
@@ -147,6 +146,11 @@ async function atmosphere(page: Page, variant: string, corner: string, glow: str
   const layer = page.getByTestId("app-atmosphere");
   await expect(layer).toHaveCount(1);
   await expect(layer).toHaveAttribute("data-variant", variant);
+  if (variant === 'none') {
+    await expect(layer).toBeHidden();
+    await expect(page.locator('.app-shell')).toHaveAttribute('data-solid-settings','true');
+    return;
+  }
   await expect(layer).toHaveCSS("pointer-events", "none");
   await expect(layer).toHaveCSS("position", "fixed");
   await expect(layer.locator("svg")).toHaveCount(1);
@@ -175,17 +179,17 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
     for (const [name, route, variant, corner, glow, heading] of [
       ["home", "/", "home", "right", "0.3", "מצב הרכב"],
       ["history", "/history", "journal", "left", "0.22", "יומן"],
-      ["settings", "/settings", "account", "right", "0.16", "חשבון"],
+      ["settings", "/settings", "none", "", "", "הגדרות"],
       ["atmosphere-insights", "/stats", "insights", "right", "0.22", "תובנות"],
-      ["atmosphere-vehicle", "/settings/vehicles", "vehicle", "left", "0.4", "הרכבים שלי"],
+      ["atmosphere-vehicle", "/settings/vehicles", "none", "", "", "הרכבים שלי"],
       ["atmosphere-vehicle-tab", "/vehicle", "vehicle", "left", "0.4", "מבחן עיצוב"],
       ["atmosphere-fillup", "/fillup/new", "entry", "left", "0.2", "תדלוק חדש"],
       ["atmosphere-fillup-missing", "/fillup/missing-foundation", "entry", "left", "0.2", "עריכת תדלוק"],
-      ["atmosphere-legal", "/legal/terms", "legal", "left", "0.1", "תנאי שימוש"],
-      ["atmosphere-import", "/settings/import", "account", "right", "0.16", "ייבוא נתונים"],
-      ["atmosphere-unsynced", "/settings/unsynced", "account", "right", "0.16", "סנכרון"],
-      ["atmosphere-profile", "/settings/profile", "account", "right", "0.16", "חשבון"],
-      ["atmosphere-feedback", "/feedback", "account", "right", "0.16", "משוב"],
+      ["atmosphere-legal", "/legal/terms", "none", "", "", "תנאי שימוש"],
+      ["atmosphere-import", "/settings/import", "none", "", "", "ייבוא נתונים"],
+      ["atmosphere-unsynced", "/settings/unsynced", "none", "", "", "סנכרון"],
+      ["atmosphere-profile", "/settings/profile", "none", "", "", "החשבון שלי"],
+      ["atmosphere-feedback", "/feedback", "none", "", "", "משוב"],
       ["atmosphere-notifications", "/notifications", "account", "right", "0.16", "התראות"],
       ["atmosphere-wizard", "/vehicles/new", "vehicle", "left", "0.4", "מה מספר הרכב?"],
     ]) {
@@ -343,11 +347,10 @@ test("fuel and shared segmented reminder labels isolate numbers from their Hebre
     await expect(choice.locator("bdi")).toHaveCSS("unicode-bidi", "isolate");
     expect(await choice.locator("bdi").textContent()).not.toMatch(/[א-ת]/);
   }
-  await page.goto("/settings");
-  await page.getByRole("button", { name: /העדפות התראות/ }).click();
-  const dialog = page.getByRole("dialog", { name: "העדפות התראות", exact: true });
+  await page.goto("/account/notifications");
+  const dialog = page.getByTestId("settings-scene");
   for (const [label, value] of [["3 ימים", "3"], ["500 ק״מ", "500"], ["1,000 ק״מ", "1,000"], ["2,000 ק״מ", "2,000"]]) {
-    const island = dialog.getByRole("radio", { name: label, exact: true }).locator('bdi[dir="ltr"]');
+    const island = dialog.getByRole("button", { name: label, exact: true }).locator('bdi[dir="ltr"]');
     await expect(island).toHaveText(value);
     await expect(island).toHaveCSS("unicode-bidi", "isolate");
   }

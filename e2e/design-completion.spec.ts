@@ -47,10 +47,9 @@ test('imported layout, real values and logo assets fit phone, tablet and desktop
   ]});
   const widths = [320,360,390,430,600,820,1024,1366,1440,1920];
   for (const theme of ['בהיר','כהה']) {
-    await page.goto('/settings');
-    await page.getByRole('button',{name:/^מראה/}).click();
+    await page.goto('/account/display');
+
     await page.getByRole('radio',{name:theme,exact:true}).click();
-    await page.getByRole('dialog').getByRole('button',{name:'סגירה',exact:true}).click();
     // Cold-load Home at each width. Exercise live resizing on the other routes,
     // entering them at opposite extremes in the light and dark passes.
     const sizes = theme === 'בהיר' ? widths : [...widths].reverse();
@@ -67,7 +66,7 @@ test('imported layout, real values and logo assets fit phone, tablet and desktop
         if (path === '/history') await expect(page.getByRole('region', {name:'סיכום היומן המסונן'})).toContainText('560\u202F₪');
         if (path === '/stats') await expect(page.getByTestId('running-total')).toContainText('560\u202F₪');
         if (path === '/fillup/new') await expect(page.getByLabel('מחיר לליטר', {exact:true})).toHaveValue('7.77');
-        if (path === '/settings') await expect(page.getByTestId('account-discount')).toBeVisible();
+        if (path === '/settings') await expect(page.getByTestId('settings-hub')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${theme} ${width} ${path}`).toBe(true);
       }
     }
@@ -86,10 +85,10 @@ test('imported layout, real values and logo assets fit phone, tablet and desktop
 
 test('sheet choices support keyboard navigation and feedback preserves the chosen category', async ({page}) => {
   await signedInWithData(page);
-  await page.goto('/settings');
-  await page.getByRole('button',{name:/^יחידת צריכה/}).click();
+  await page.goto('/account/display');
+
   await page.getByRole('radio',{name:'ק״מ לליטר',exact:true}).press('ArrowDown');
-  await expect(page.getByRole('radio',{name:'ליטר ל-100 ק״מ',exact:true})).toBeChecked();
+  await expect(page.getByRole('radio',{name:/^ליטר ל-\s*100 ק״מ$/})).toBeChecked();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto('/feedback');

@@ -33,7 +33,7 @@ export function planReminders(input: PushDigestInput, now: Date): ReminderCandid
   const evidence = mileageEvidence(input.fillups as Parameters<typeof mileageEvidence>[0], input.observations as Parameters<typeof mileageEvidence>[1], care);
   for (const row of reminderRows(care, evidence, today, { days: preferences.leadDays, km: preferences.leadKm })) {
     if (!row.plan.active || row.due.completed || !row.due.day) continue;
-    days.add(before(row.due.day, preferences.leadDays));
+    for (const offset of preferences.days) days.add(before(row.due.day, offset));
     days.add(row.due.day);
   }
   for (const state of input.states) {

@@ -1,3 +1,4 @@
+import { maintenanceAlerts } from "../lib/vehicle/maintenanceAlerts";
 /* oxlint-disable react/only-export-components -- A context provider and its consumer hook share the same private context. */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { collection, onSnapshot, type QuerySnapshot, type DocumentData } from 'firebase/firestore';
@@ -52,10 +53,11 @@ function useVehicleSources() {
   const incomplete=care.loading||care.cached.length>0||care.errors.length>0||care.malformed>0||scoped.loaded.length<2||scoped.cached.length>0||scoped.errors.length>0||scoped.malformed>0||data.loadingFillups||data.fillupsFromCache||!!data.fillupsError||data.malformedFillups.length>0||data.observationsStatus!=='ready'||data.outbox.some(op=>op.vehicleId===vehicleId);
   const notifications=useMemo(()=>notificationPreferences(data.settings),[data.settings]);
   const reminders=useMemo(()=>reminderRows(care.data,mileage,today,{days:notifications.leadDays,km:notifications.leadKm}),[care.data,mileage,today,notifications.leadDays,notifications.leadKm]);
+  const maintenance=useMemo(()=>maintenanceAlerts(reminders,mileage,today,notifications),[reminders,mileage,today,notifications]);
   const current=currentMileage(mileage,today);
   const month=periodSummary(ledger,mileage,today.slice(0,7)+'-01',today,incomplete);
   const notificationBase=(note:{id:string;occurrence:string})=>notificationBaseline(notificationLifetime,scoped.notificationSnapshot,scoped.errors.includes('notificationStates'),note);
-  return {uid,vehicleId,scope,today,now,care,extra:scoped.data,extraErrors:scoped.errors,notificationBase,incomplete,mileage,currentMileage:current,ledger,reminders,month,notifications};
+  return {uid,vehicleId,scope,today,now,care,extra:scoped.data,extraErrors:scoped.errors,notificationBase,incomplete,mileage,currentMileage:current,ledger,reminders,maintenance,month,notifications};
 }
 type State=ReturnType<typeof useVehicleSources>&{editing:EditingRecord|null;edit:(next:EditingRecord|null)=>void};
 const Context=createContext<State|null>(null);

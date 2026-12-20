@@ -209,7 +209,7 @@ for (const theme of THEMES) for (const viewport of VIEWPORTS) {
       /* ---------- account and secondary screens ---------- */
       await shot("account", () => go("/account", main), { fullPage: true });
       await shot("sheet-account-identity", async () => {
-        await go("/account", main);
+        await go("/account/profile", main);
         await page.getByTestId("account-identity").click();
         await settle(page, page.getByTestId("account-summary"));
       });

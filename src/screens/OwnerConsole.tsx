@@ -409,7 +409,7 @@ function ConsoleView({ tab, revision }: { tab: Tab; revision: number }) {
     </Panel>;
     case 'import': return <Panel title="קבצים ונתוני חשבון"><Rows rows={[
       { label: 'ייבוא תדלוקים', detail: 'ייבוא קובץ באמצעות האשף הקיים באפליקציה', value: <Link className="oc-link" to="/settings/import">לאשף הייבוא</Link> },
-      { label: 'ייצוא נתוני חשבון', detail: 'הורדת נתוני החשבון ממסך ההגדרות', value: <Link className="oc-link" to="/account">להגדרות החשבון</Link> },
+      { label: 'ייצוא נתוני חשבון', detail: 'הורדת נתוני החשבון ממסך ההגדרות', value: <Link className="oc-link" to="/account/data">להגדרות החשבון</Link> },
     ]} /></Panel>;
     case 'backups': return <Panel title="גיבויי Firestore מנוהלים" meta={<External href={destinations.backups}>ניהול ב־Google Cloud</External>}>
       {telemetry?.backups?.length ? <table className="oc-table"><thead><tr><th scope="col">נקודת גיבוי</th><th scope="col">תפוגה</th><th scope="col">מצב</th></tr></thead>
@@ -422,7 +422,7 @@ function ConsoleView({ tab, revision }: { tab: Tab; revision: number }) {
       <Panel title="ערוצי התראות"><Rows rows={[
         { label: 'Android · Firebase Cloud Messaging', detail: 'בקטגוריית סיכום התראות נשלחת הזמנה חודשית לרכב עם הוצאות מתועדות. הסכומים מוצגים רק באפליקציה.' },
         { label: 'Web Push', detail: 'מועדי טסט, ביטוח וטיפולים נשלחים לדפדפנים רשומים דרך משימת השליחה', value: <Link className="oc-link" to="/notifications">להתראות באפליקציה</Link> },
-        { label: 'הגדרות במכשיר', detail: 'הסכמה לקבלת התראות והעדפות תזכורות', value: <Link className="oc-link" to="/account">להגדרות חשבון</Link> },
+        { label: 'הגדרות במכשיר', detail: 'הסכמה לקבלת התראות והעדפות תזכורות', value: <Link className="oc-link" to="/account/notifications">להגדרות חשבון</Link> },
       ]} /></Panel>
     </>;
     case 'jobs': return <Jobs revision={revision} onlyPush={false} />;

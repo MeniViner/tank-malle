@@ -3,20 +3,18 @@ import { signedInWithData } from "./helpers/app";
 import { getDocument } from "./helpers/emulator";
 import { outboxCount } from './helpers/pwa';
 
-test("display choices persist through the new settings sheets and convert consumption", async ({ page }) => {
+test("display choices persist through the new settings page and convert consumption", async ({ page }) => {
   const { uid } = await signedInWithData(page, { fillups: [
     { id: "start", date: new Date("2026-09-01T09:00:00Z"), odometer: 100000, liters: 40 },
     { id: "end", date: new Date("2026-09-10T09:00:00Z"), odometer: 100500, liters: 40 },
   ] });
-  await page.goto("/settings");
-  await page.getByRole("button", { name: /^מראה/ }).click();
+  await page.goto("/account/display");
+
   await page.getByRole("radio", { name: "כהה", exact: true }).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ theme: "dark" });
-  await page.getByRole("dialog").getByRole("button", { name: "סגירה", exact: true }).click();
-  await page.getByRole("button", { name: /^יחידת צריכה/ }).click();
-  await page.getByRole("radio", { name: "ליטר ל-100 ק״מ", exact: true }).click();
+
+  await page.getByRole("radio", { name: /^ליטר ל-\s*100 ק״מ$/ }).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ units: "litersPer100" });
-  await page.keyboard.press("Escape");
   await expect(page.getByTestId("account-units").locator('bdi[dir="ltr"]')).toHaveText("100");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -32,16 +30,17 @@ test("legacy settings reaches Account and its data sheets without narrow-screen 
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/settings");
     await expect(page).toHaveURL(/\/account$/);
-    await expect(page.getByRole("heading", { name: "חשבון", exact: true })).toBeInViewport();
-    await expect(page.getByTestId("account-identity")).toContainText("alice@example.com");
+    await expect(page.getByRole("heading", { name: "הגדרות", exact: true })).toBeInViewport();
+    await page.getByTestId("settings-category-profile").click();
+    await expect(page.getByTestId("settings-profile-card")).toContainText("alice@example.com");
     await page.getByTestId("account-identity").click();
     const identity = page.getByRole("dialog", { name: "פרטי החשבון", exact: true });
     await expect(identity.getByTestId("account-summary")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.keyboard.press("Escape");
-    // A healthy account has no pending-writes action; reliability specs cover
-    // the conditional row with actual durable pending and rejected records.
-    await expect(page.getByTestId("account-unsynced")).toHaveCount(0);
+    await page.goto("/account/data");
+    await expect(page.getByTestId("account-unsynced")).toContainText("אין שינויים שממתינים");
+    await expect(page.getByTestId("account-unsynced-count")).toHaveCount(0);
     await page.getByTestId("account-export").click();
     await expect(page.getByTestId("account-export-fillups")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -58,10 +57,9 @@ test("design surfaces retain real fixture values and fit mobile layouts", async 
     await page.screenshot({ path: testInfo.outputPath(`${name}.jpg`), type: "jpeg", quality: 75, fullPage: true, animations: "disabled" });
   }
   for (const [mode, label] of [["light", "בהיר"], ["dark", "כהה"]]) {
-    await page.goto("/settings");
-    await page.getByRole("button", { name: /^מראה/ }).click();
+    await page.goto("/account/display");
+
     await page.getByRole("radio", { name: label, exact: true }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "סגירה", exact: true }).click();
     await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ theme: mode });
     await expect.poll(() => outboxCount(page, uid)).toBe(0);
     await page.goto("/");
@@ -71,20 +69,19 @@ test("design surfaces retain real fixture values and fit mobile layouts", async 
     await expect(page.getByTestId("home-header").getByRole("button", { name: /סנכרון|ענן/ })).toHaveCount(0);
     await capture(`home-${mode}`);
   }
-  await page.goto("/settings");
-  await page.getByRole("button", { name: /^מראה/ }).click();
+  await page.goto("/account/display");
+
   await page.getByRole("radio", { name: "בהיר", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "סגירה", exact: true }).click();
   await expect.poll(async () => (await getDocument(`users/${uid}`))?.settings).toMatchObject({ theme: "light" });
   await expect.poll(() => outboxCount(page, uid)).toBe(0);
   await capture("settings");
-  for (const [route, title] of [["/history", "יומן"], ["/settings/profile", "חשבון"], ["/settings/vehicles", "הרכבים שלי"], ["/settings/import", "ייבוא נתונים"], ["/settings/unsynced", "סנכרון"], ["/feedback", "משוב"]]) {
+  for (const [route, title] of [["/history", "יומן"], ["/settings/profile", "החשבון שלי"], ["/settings/vehicles", "הרכבים שלי"], ["/settings/import", "ייבוא נתונים"], ["/settings/unsynced", "סנכרון"], ["/feedback", "משוב"]]) {
     await page.goto(route);
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeInViewport();
     if (route === "/settings/unsynced") await expect(page.getByRole("heading", { name: "הכל מעודכן", exact: true })).toBeVisible();
     if (route === "/settings/profile") {
-      await expect(page).toHaveURL(/\/account$/);
-      await page.getByTestId("account-identity").click();
+      await expect(page).toHaveURL(/\/account\/profile$/);
+      await page.getByTestId("account-activity").click();
       await expect(page.getByTestId("account-summary")).toContainText("272 ליטר בסך הכול");
     }
     await capture(route.split("/").pop()!);

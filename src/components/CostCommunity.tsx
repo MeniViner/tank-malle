@@ -9,7 +9,7 @@ export function CostCommunity({ tco }: { tco: TcoResult }) {
   const state = useCostComparison(tco), navigate = useNavigate();
   const result = state.comparison;
   return <div className="tm-tco-community" data-testid="tco-community-status" aria-live="polite">
-    {!state.sharing ? <><p className="tm-tco-note">שיתוף סיכום העלות כבוי.</p><Button variant="ghost" onClick={() => navigate('/account')}>הגדרות שיתוף עלות</Button></>
+    {!state.sharing ? <><p className="tm-tco-note">שיתוף סיכום העלות כבוי.</p><Button variant="ghost" onClick={() => navigate('/account/privacy')}>הגדרות שיתוף עלות</Button></>
       : !state.eligible ? <p className="tm-tco-note">{tco.complete ? 'לא ניתן להציג אחוז השוואה לעלות הזו.' : 'השוואת עלות תופיע אחרי שכל העלויות יושלמו והנתונים יאושרו מהשרת.'}</p>
         : state.status === 'loading' ? <p className="tm-tco-note">טוענים סיכומי עלות מהקהילה…</p>
           : state.status === 'error' ? <><p className="tm-tco-note">לא ניתן לבדוק את סיכומי העלות כרגע. נדרש חיבור לשרת.</p><Button variant="ghost" onClick={state.retry}>ניסיון חוזר</Button></>

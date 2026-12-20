@@ -137,7 +137,7 @@ export function ScanAccuracy({ gemini = false }: { gemini?: boolean }) {
           <Row label="קילומטראז׳ · קריאה ראשונה" value={num(active.odometerFirst, 2)} detail={active.odometerFirst === ACCEPT.odometerFirst ? 'מובנה' : 'מכוונן'} />
           <Row label="משאבה" value={num(active.pump, 2)} detail={active.pump === ACCEPT.pump ? 'מובנה' : 'מכוונן'} />
         </div>
-        <p className="helper"><NumericText>{tuning?.updatedAt ? `כיוונון אחרון: ${dayMonthShort(tuning.updatedAt)}${tuning.engine !== ENGINE_VERSION ? ' · למנוע קודם, לא בשימוש' : ''}` : 'עדיין לא רץ כיוונון; בשימוש הספים המובנים.'}</NumericText></p>
+        <p className="helper"><NumericText>{tuning?.updatedAt ? `כיוונון אחרון: ${dayMonthShort(tuning.updatedAt)}${tuning.engine !== ENGINE_VERSION ? ' · למנוע קודם, לא בשימוש' : ''}` : 'עדיין לא בוצע כיוונון. המנוע עובד לפי הגדרות ברירת המחדל.'}</NumericText></p>
       </section>
 
       <section className="flex min-w-0 flex-col gap-2" aria-label="קריאות שלא הצליחו">

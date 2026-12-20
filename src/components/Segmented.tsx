@@ -40,6 +40,7 @@ export function Segmented<T extends string>({
             key={option.value}
             type="button"
             role="radio"
+            aria-label={option.label}
             aria-checked={selected}
             tabIndex={selected || (!options.some((entry) => entry.value === value) && index === 0) ? 0 : -1}
             onKeyDown={(event) => {
@@ -71,19 +72,25 @@ export function Toggle({
   onChange,
   ariaLabel,
   disabled = false,
+  id,
+  busy = false,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   ariaLabel: string;
   disabled?: boolean;
+  id?: string;
+  busy?: boolean;
 }) {
   return (
     <button
+      id={id}
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
       disabled={disabled}
+      aria-busy={busy || undefined}
       onClick={() => onChange(!checked)}
       className="tm-switch tm-plate-switch"
     >

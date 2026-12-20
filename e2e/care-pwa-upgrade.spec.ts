@@ -15,7 +15,7 @@ const documentId=(page:Page)=>page.evaluate(()=>{
 });
 async function publish(page:Page) { expect((await page.request.post('/__acceptance/publish')).status()).toBe(204); }
 async function expectVersion(page:Page,value:string) {
-  await page.goto('/settings');await expect(page.getByText(`טנק מלא · גרסה ${value}`,{exact:false})).toBeVisible();
+  await page.goto('/account/about');await expect(page.getByTestId('account-version')).toContainText(value);
 }
 async function activate(page:Page) {
   const before=await documentId(page);
@@ -81,7 +81,7 @@ test('resume discovers a waiting build; activation preserves existing data, both
 
 test('manual checks compare same-version builds and can reopen a dismissed waiting update',async({page,context})=>{
   await signedInWithData(page,{fillups:[]});await expectVersion(page,version);await waitForServiceWorkerControl(page);
-  await expect(page.getByText(/טנק מלא · גרסה .* · בילד 1111111111/)).toBeVisible();
+  await expect(page.getByTestId('account-version')).toContainText('בילד 1111111111');
   await context.setOffline(true);await page.getByRole('button',{name:'בדיקת עדכון',exact:true}).click();
   await expect(page.getByText('חזרו לחיבור לאינטרנט כדי לבדוק עדכון.')).toBeVisible();await context.setOffline(false);
   await page.getByRole('button',{name:'בדיקת עדכון',exact:true}).click();await expect(page.getByText('לא נמצא עדכון חדש.')).toBeVisible();
@@ -95,10 +95,11 @@ test('manual checks compare same-version builds and can reopen a dismissed waiti
   await page.getByRole('button',{name:'בדיקת עדכון',exact:true}).click();await expect(page.getByRole('button',{name:'רענון',exact:true})).toBeVisible();
   await activate(page);await expectVersion(page,version);
   const release=await (await page.request.get('/build-info.json')).json();
-  await expect(page.getByText(new RegExp(`טנק מלא · גרסה .* · בילד ${release.commit.slice(0,10)}`))).toBeVisible();
+  await expect(page.getByTestId('account-version')).toContainText(`בילד ${release.commit.slice(0,10)}`);
   await page.getByRole('button',{name:'בדיקת עדכון',exact:true}).click();
   await expect(page.getByText('לא נמצא עדכון חדש.')).toBeVisible();
-  await expect(page.getByText(new RegExp(`בשרת: גרסה .* · בילד ${release.commit.slice(0,10)}`))).toBeVisible();
+  await expect(page.getByTestId('account-version').getByRole('status')).toHaveText('לא נמצא עדכון חדש.');
+  await expect(page.getByText(/בשרת: גרסה/)).toHaveCount(0);
 });
 
 test('a failed release metadata request never claims the running build is current',async({page,context})=>{
@@ -120,7 +121,7 @@ test('another tab activating an update cannot discard a draft whose disk write f
   // A native beforeunload dialog must not be what makes this test pass.
   page.on('dialog',dialog=>dialog.accept());
   const before=await documentId(page);
-  await publish(page);const other=await context.newPage();await other.goto('/settings');
+  await publish(page);const other=await context.newPage();await other.goto('/account/about');
   await other.getByRole('button',{name:'בדיקת עדכון',exact:true}).click();
   await expect(other.getByRole('button',{name:'רענון',exact:true})).toBeVisible();await activate(other);
   await expect(page.getByText('סיימו את השמירה או שמרו את הטיוטה לפני הרענון.')).toBeVisible();

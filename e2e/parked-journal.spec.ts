@@ -20,7 +20,7 @@ test("parked entry confirms the full odometer and shows measured consumption", a
     vehicle: { make: "יונדאי", model: "i20" },
     fillups: [{ id: "start", date: new Date(Date.now() - 7 * 86_400_000), odometer: 146990, liters: 30 }],
   });
-  await page.goto("/account");
+  await page.goto("/account/vehicle");
   await page.getByRole("button", { name: "רישום בעצירה" }).click();
   await page.getByRole("button", { name: "תדלוק חדש" }).click();
   await page.getByLabel("שלוש ספרות אחרונות במד המרחק").fill("220");

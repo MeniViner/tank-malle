@@ -141,12 +141,15 @@ test("Account: identity and activity sheets are facts strips with text values", 
   const scope = await signedInWithData(page, { fillups: [
     { id: "a", date: new Date(Date.now() - 20 * 86_400_000), odometer: 1_000, liters: 40, pricePerLiter: 7, totalCost: 280 },
   ] });
-  await page.goto("/account");
+  await page.goto("/account/profile");
   await page.getByTestId("account-identity").click();
   const identity = page.getByTestId("account-identity-facts");
   await receiptRows(identity);
-  await expect(identity.locator(".fv .t").first()).toHaveText("חשבון Google");
+  await expect(identity.locator(".fl-text").first()).toHaveText("חבר מאז");
+  await expect(identity).not.toContainText("שיטת התחברות");
   await expect(identity.locator("bdi")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("account-activity").click();
   const activity = page.getByTestId("account-activity-facts");
   await receiptRows(activity);
   await expect(activity).toContainText("40 ליטר בסך הכול");
@@ -154,8 +157,8 @@ test("Account: identity and activity sheets are facts strips with text values", 
   expect(await lowContrast(page, "[data-testid=account-summary]")).toEqual([]);
   await page.keyboard.press("Escape");
   await contrastBothThemes(page, scope.uid, async () => {
-    await page.goto("/account");
-    await page.getByTestId("account-identity").click();
+    await page.goto("/account/profile");
+    await page.getByTestId("account-activity").click();
     await expect(page.getByTestId("account-activity-facts")).toBeVisible();
     expect(await lowContrast(page, "[data-testid=account-summary]")).toEqual([]);
     await page.keyboard.press("Escape");

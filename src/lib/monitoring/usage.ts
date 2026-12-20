@@ -165,10 +165,13 @@ export function setMeasurement(enabled: boolean) {
   try {
     if (enabled && !measurementEnabled()) localStorage.setItem(key + '.session', crypto.randomUUID());
     localStorage.setItem(key, enabled ? '1' : '0');
-    if (!enabled) for (const id of Object.keys(localStorage).filter(k => k.startsWith(deferredPrefix))) localStorage.removeItem(id);
-  } catch { return; }
+  } catch { return false; }
+  if (!enabled) {
+    try { for (const id of Object.keys(localStorage).filter(k => k.startsWith(deferredPrefix))) localStorage.removeItem(id); } catch { /* Apply the saved opt-out even if local cleanup is unavailable. */ }
+  }
   applyPreference();
   if (enabled) trackUsage('usage_open');
+  return true;
 }
 
 export function initializeMeasurement() {

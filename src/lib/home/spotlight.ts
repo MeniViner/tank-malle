@@ -1,3 +1,4 @@
+import type { MaintenanceAlert } from "../vehicle/maintenanceAlerts";
 import { consumption, int } from "../format";
 import type { MaintenancePlan } from "../maintenance/model";
 import type { OutboxOperation } from "../outbox";
@@ -41,6 +42,8 @@ export interface SpotlightInput {
   outbox: readonly Pick<OutboxOperation, "status">[];
   storageUnknown: boolean;
   reminders: readonly ReminderInput[];
+  /** An explicitly configured account uses the same occurrences as the inbox. */
+  maintenanceAlerts?: readonly MaintenanceAlert[];
   mileage: (MileageEvidence & { ambiguous: boolean }) | null;
   prices: RegulatedPriceConfig | null;
   /** Known unreadable records must not turn a partial history into a record claim. */
@@ -89,7 +92,7 @@ export function deriveSpotlight(input: SpotlightInput): SpotlightItem[] {
   if (hasUpcomingPrice) items.push(...pricesForVehicle);
   const mileageCards: SpotlightItem[] = [];
   const mileageAge = mileage ? (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${mileage.day}T12:00:00Z`)) / 86_400_000 : Infinity;
-  if (mileage && !mileage.ambiguous && mileageAge >= 0 && mileageAge <= 30) {
+  if (!input.maintenanceAlerts && mileage && !mileage.ambiguous && mileageAge >= 0 && mileageAge <= 30) {
     for (const reminder of reminders) {
       if (!reminder.plan.active || reminder.due.completed || reminder.due.needsMileage || reminder.due.odometer === null) continue;
       const remaining = reminder.due.odometer - mileage.odometer;
@@ -101,8 +104,10 @@ export function deriveSpotlight(input: SpotlightInput): SpotlightItem[] {
       });
     }
   }
-  items.push(...groupedReminderSpotlights({ vehicle, today, reminders, mileageCards,
+  items.push(...groupedReminderSpotlights({ vehicle, today, reminders: input.maintenanceAlerts ? [] : reminders, mileageCards,
     documents: input.documents, dismissedIds: input.dismissedIds }));
+  for (const alert of input.maintenanceAlerts ?? []) items.push({ id: alert.occurrence, tone:'warn', icon:'wrench',
+    title:alert.plan.title,body:alert.detail,target:{kind:'route',to:`/vehicle/reminders/${encodeURIComponent(alert.plan.id)}`} });
   if (input.trip) items.push(plannedTripSpotlight(input.trip));
   // Stage 7 D2: per-litre consumption and price cards are meaningless for an EV recorded in litres.
   const ev = isEv(vehicle);

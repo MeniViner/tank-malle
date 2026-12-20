@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { setUpdateNoticeHost } from "../updateNoticeHost";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
@@ -10,10 +11,12 @@ import { GroupRow } from "../DesignPrimitives";
 import { NumRun } from "../Fmt";
 import { Sheet } from "../Sheet";
 import { UpdateCheckButton } from "../UpdateCheckButton";
-import { CheckIcon, CopyIcon, DocumentIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
+import { CheckIcon, CopyIcon, DownloadIcon, InfoIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
+
+const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.meniviner.tankmalle";
 
 /** Product sharing never includes the current route, vehicle or account data. */
-export function AccountMore({ children }: { children?: ReactNode }) {
+export function AccountMore() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -22,6 +25,7 @@ export function AccountMore({ children }: { children?: ReactNode }) {
   const [manualNote, setManualNote] = useState("");
   const [sharing, setSharing] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [installNote, setInstallNote] = useState("");
   const shareBusy = useRef(false);
   const installBusy = useRef(false);
   const linkInput = useRef<HTMLInputElement>(null);
@@ -78,18 +82,20 @@ export function AccountMore({ children }: { children?: ReactNode }) {
   }
 
   async function installApp() {
-    if (installState !== "available" || installBusy.current) return;
+    if (installBusy.current || installState === "installed") return;
+    if (installState !== "available") {
+      setInstallNote("התקנה למסך הבית לא זמינה כאן כרגע.");
+      return;
+    }
     const token = scope.current;
     installBusy.current = true;
+    setInstallNote("");
     setInstalling(true);
     try {
-      const accepted = await install();
-      if (accepted && token?.active && scope.current === token) {
-        showToast({ tone: "success", title: "האפליקציה הותקנה" });
-      }
+      await install();
     } catch {
       if (token?.active && scope.current === token) {
-        showToast({ tone: "error", title: "לא ניתן לפתוח את ההתקנה כרגע" });
+        setInstallNote("לא ניתן לפתוח את ההתקנה כרגע. אפשר לנסות שוב.");
       }
     } finally {
       installBusy.current = false;
@@ -97,33 +103,37 @@ export function AccountMore({ children }: { children?: ReactNode }) {
     }
   }
 
-  const manualInstall = /iPad|iPhone|iPod/.test(navigator.userAgent)
-    ? "בספארי: שיתוף ← הוספה למסך הבית"
-    : "בתפריט הדפדפן: התקנת אפליקציה";
-
-  return <section className="account-section" aria-labelledby="account-more-title">
-    <h2 id="account-more-title" className="account-section-title">עוד</h2>
+  return <>
+    <section className="account-section" aria-labelledby="account-more-title">
+    <h2 id="account-more-title" className="account-section-title">עזרה</h2>
     <div className="tm-group">
       <GroupRow icon={<MessageIcon />} title="שליחת משוב" onClick={() => navigate("/feedback")} />
       <GroupRow icon={<ShareIcon />} title="שיתוף האפליקציה" testId="account-share"
         onClick={() => void share()} disabled={sharing} chevron={false} />
-      {nativeBuild ? null : <GroupRow icon={<PhoneIcon />} testId="account-install"
-        title={installState === "installed" ? "האפליקציה מותקנת" : "התקנת האפליקציה"}
-        subtitle={installState === "manual" ? manualInstall : undefined}
-        value={installing ? "ממתינים…" : undefined}
-        onClick={installState === "available" ? () => void installApp() : undefined}
+    </div></section>
+    {!nativeBuild && <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
+      <GroupRow icon={<PhoneIcon />} testId="account-install"
+        title="התקנה למסך הבית"
+        value={installing ? "ממתינים…" : installState === "installed" ? "מותקנת" : undefined}
+        onClick={installState === "installed" ? undefined : () => void installApp()}
         disabled={installing}>
         {installState === "installed" ? <CheckIcon size={20} aria-hidden="true" /> : null}
-      </GroupRow>}
-      <GroupRow icon={<DocumentIcon />} title="תנאי שימוש" onClick={() => navigate("/legal/terms")} />
-      <GroupRow icon={<DocumentIcon />} title="מדיניות פרטיות" onClick={() => navigate("/legal/privacy")} />
-      {children}
+      </GroupRow>
+      <GroupRow icon={<DownloadIcon />} testId="account-play-store" href={GOOGLE_PLAY_URL}
+        title="התקנה מחנות האפליקציות" value={<bdi>Google Play</bdi>} />
     </div>
-    <p className="text-center text-[12px] text-ink-2">
-      טנק מלא · גרסה <NumRun>{APP_VERSION}</NumRun> · בילד <NumRun>{BUILD_COMMIT.slice(0, 10)}</NumRun>
-      {BUILD_DIRTY ? " · שינויים מקומיים" : ""}
-    </p>
-    {nativeBuild ? null : <div className="[&_button]:min-h-11"><UpdateCheckButton /></div>}
+    {installNote && installState !== "installed" && <p className="account-note" role="status">{installNote}</p>}
+    </section>}
+    <section className="account-section" aria-labelledby="settings-version-heading">
+      <h2 id="settings-version-heading" className="account-section-title">{nativeBuild ? 'גרסה' : 'גרסה ועדכונים'}</h2>
+      <div className="tm-group settings-version-panel" data-testid="account-version">
+        <div className="settings-build-identity"><span className="settings-tile" aria-hidden="true"><InfoIcon size={18}/></span>
+          <div><strong>גרסה <NumRun>{APP_VERSION}</NumRun></strong><small><NumericVersion /></small></div>
+        </div>
+        {nativeBuild ? null : <UpdateCheckButton compact />}
+      </div>
+      {!nativeBuild && <div ref={setUpdateNoticeHost} className="empty:hidden" />}
+    </section>
 
     <Sheet open={manualOpen} onClose={() => setManualOpen(false)} title="שיתוף האפליקציה">
       <div className="flex flex-col gap-4">
@@ -139,5 +149,7 @@ export function AccountMore({ children }: { children?: ReactNode }) {
         <p className="text-[13px] text-ink-2">הקישור לעמוד הראשי ואינו כולל נתונים מהחשבון שלך.</p>
       </div>
     </Sheet>
-  </section>;
+  </>;
 }
+
+function NumericVersion() { return <>בילד <NumRun>{BUILD_COMMIT.slice(0,10)}</NumRun>{BUILD_DIRTY ? " · שינויים מקומיים" : null}</>; }

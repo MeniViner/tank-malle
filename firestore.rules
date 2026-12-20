@@ -537,9 +537,17 @@ service cloud.firestore {
         && settings.diff(previous is map ? previous : {}).affectedKeys().hasOnly(['shareTcoBenchmarks']);
     }
 
+    function allowedSettingsKeys() {
+      return ['theme', 'accentColor', 'customAccent', 'units', 'activeVehicleId', 'onboardingDone',
+        'shareBenchmarks', 'shareTcoBenchmarks', 'quickEntry', 'reminderNotifications',
+        'issueNotifications', 'syncNotifications', 'priceNotifications', 'reminderLeadDays', 'reminderLeadKm',
+        'reminderAt1Day', 'reminderAt3Days', 'reminderAt7Days', 'reminderAt14Days',
+        'reminderAt500Km', 'reminderAt1000Km', 'reminderAt2000Km'];
+    }
+
     function validSettings(s) {
       return s is map
-        && s.keys().hasOnly(['theme','accentColor','customAccent','units','activeVehicleId','onboardingDone','shareBenchmarks','shareTcoBenchmarks','quickEntry','reminderNotifications','issueNotifications','syncNotifications','priceNotifications','reminderLeadDays','reminderLeadKm'])
+        && s.keys().hasOnly(allowedSettingsKeys())
         && validSettingsFields(s);
     }
     function validSettingsFields(s) {
@@ -553,6 +561,10 @@ service cloud.firestore {
         && optionalBool(s, 'shareTcoBenchmarks') && optionalBool(s, 'quickEntry')
         && optionalBool(s, 'reminderNotifications') && optionalBool(s, 'issueNotifications')
         && optionalBool(s, 'syncNotifications') && optionalBool(s, 'priceNotifications')
+        && optionalBool(s, 'reminderAt1Day') && optionalBool(s, 'reminderAt3Days')
+        && optionalBool(s, 'reminderAt7Days') && optionalBool(s, 'reminderAt14Days')
+        && optionalBool(s, 'reminderAt500Km') && optionalBool(s, 'reminderAt1000Km')
+        && optionalBool(s, 'reminderAt2000Km')
         && (!('reminderLeadDays' in s) || careInt(s.reminderLeadDays, 365))
         && (!('reminderLeadKm' in s) || careInt(s.reminderLeadKm, 1000000));
     }
@@ -572,7 +584,7 @@ service cloud.firestore {
         && stringOrNull(d.get('displayName', null), 200)
         && stringOrNull(d.get('photoURL', null), 2000)
         && stringOrNull(d.get('email', null), 320)
-        && (!('settings' in d) || (previousSettings == null ? validSettings(d.settings) : (d.settings is map && d.settings.diff(previousSettings is map ? previousSettings : {}).addedKeys().union(d.settings.diff(previousSettings is map ? previousSettings : {}).changedKeys()).hasOnly(['theme','accentColor','customAccent','units','activeVehicleId','onboardingDone','shareBenchmarks','shareTcoBenchmarks','quickEntry','reminderNotifications','issueNotifications','syncNotifications','priceNotifications','reminderLeadDays','reminderLeadKm']) && validSettingsFields(d.settings))))
+        && (!('settings' in d) || (previousSettings == null ? validSettings(d.settings) : (d.settings is map && d.settings.diff(previousSettings is map ? previousSettings : {}).addedKeys().union(d.settings.diff(previousSettings is map ? previousSettings : {}).changedKeys()).hasOnly(allowedSettingsKeys()) && validSettingsFields(d.settings))))
         && (!('createdAt' in d) || d.createdAt is timestamp || isEpochMillis(d.createdAt))
         && optionalBool(d, 'costSharingUsed')
         && (!('costDeletionAttemptAt' in d) || d.costDeletionAttemptAt is timestamp)

@@ -11,13 +11,14 @@ function publication() {
 
 test('backup belongs to My Data after account information', async ({ page }) => {
   await signedInWithData(page);
-  await page.goto('/settings/profile');
-  const data = page.getByRole('region', { name: 'הנתונים שלי', exact: true });
-  await expect(data.getByTestId('account-backup')).toBeVisible();
-  const account = await page.getByText('alice@example.com', { exact: true }).boundingBox();
-  const backup = await data.boundingBox();
-  expect(account!.y).toBeLessThan(backup!.y);
-  await data.getByTestId('account-backup').click();
+  await page.goto('/settings');
+  await expect(page).toHaveURL(/\/account$/);
+  const profile = page.getByTestId('settings-category-profile');
+  const data = page.getByTestId('settings-category-data');
+  await expect(data).toBeVisible();
+  expect((await profile.boundingBox())!.y).toBeLessThan((await data.boundingBox())!.y);
+  await data.click();
+  await page.getByTestId('account-backup').click();
   const sheet = page.getByRole('dialog', { name: 'גיבוי', exact: true });
   await expect(sheet.getByTestId('backup-download')).toBeVisible();
   await expect(sheet.getByTestId('account-legacy-backup')).toBeVisible();
@@ -35,7 +36,7 @@ test('diesel list price refreshes independently and never becomes a receipt defa
   await expect(homeReference).toContainText('12.05\u202F₪');
   await expect(homeReference).toContainText('מחירון דלק · שירות מלא');
   await expect(homeReference).toContainText('מחוץ לאילת');
-  await page.goto('/settings');
+  await page.goto('/account/vehicle');
   await page.getByTestId('account-fuel-price').click();
   const reference = page.getByRole('region', { name: 'מחירון סולר', exact: true });
   await expect(reference).toContainText('12.05\u202F₪');

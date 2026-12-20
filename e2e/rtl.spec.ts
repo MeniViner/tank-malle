@@ -60,7 +60,7 @@ test("a signed money delta puts the sign before the number", async ({ page }) =>
     fillups: RECORDS,
     vehicle: { make: "מאזדה", model: "3", priceAdjustment: -0.05 },
   });
-  await page.goto("/settings");
+  await page.goto("/account/vehicle");
 
   // The vehicle price-adjustment row renders a signed shekel amount.
   const signed = page.locator('bdi[dir="ltr"], span[dir="ltr"]').filter({
@@ -123,12 +123,12 @@ test("chart tooltips carry the selected consumption unit, in both modes", async 
 
   // Switch the unit in settings and the whole section follows — title, axis,
   // average line and tooltip together, not the label alone.
-  await page.goto("/settings");
-  await page.getByRole("button", { name: /^יחידת צריכה/ }).click();
+  await page.goto("/account/display");
+
   // The unit control is a radiogroup inside its sheet.
   await page
     .getByRole("radiogroup", { name: "יחידת צריכה" })
-    .getByRole("radio", { name: "ליטר ל-100 ק״מ" })
+    .getByRole("radio", { name: /^ליטר ל-\s*100 ק״מ$/ })
     .click();
   // The setting is journaled and then written; a hard reload a few
   // milliseconds after the click would abandon it. Wait for the server to

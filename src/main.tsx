@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { initializeMeasurement } from "./lib/monitoring/usage";
 import App from "./App";
+import { initializeInstallPrompt } from "./hooks/useInstallPrompt";
 import { CostCommunityProvider } from "./context/CostCommunityContext";
 import { VehicleDataProvider } from "./context/VehicleDataContext";
 import { AuthProvider } from "./context/AuthContext";
@@ -23,6 +24,7 @@ if (import.meta.env.MODE === "e2e") {
   };
 }
 
+initializeInstallPrompt();
 initializeMeasurement();
 
 createRoot(document.getElementById("root")!).render(

@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useData, type FillupSubmission, type RecordDeletionSubmission } from "../context/DataContext";
 import { useVehicleData } from "../context/VehicleDataContext";
 import { useToast, type Toast } from "../context/ToastContext";
 import { useStats } from "../hooks/useStats";
+import { ACTIVITY_BACK_LABEL } from "../lib/accountRoutes";
+import { useActivityReturn } from "../hooks/useActivityReturn";
 import { useAccountScope } from "../components/account/useAccountScope";
 import { JournalEntryRow } from "../components/JournalEntryRow";
 import { JournalEntrySheet, type JournalEntrySelection } from "../components/journal/EntrySheet";
@@ -13,8 +15,8 @@ import { GroupRow } from "../components/DesignPrimitives";
 import { NumericText, NumRun } from "../components/Fmt";
 import { PeriodPicker } from "../components/PeriodPicker";
 import { ConfirmDialog, Sheet } from "../components/Sheet";
-import { CoinIcon, GaugeIcon, InfoIcon, PlusIcon, PumpIcon, SearchIcon, WarningIcon, WrenchIcon } from "../components/icons";
-import { heMonthName, int } from "../lib/format";
+import { ChevronEnd, CoinIcon, GaugeIcon, InfoIcon, PlusIcon, PumpIcon, SearchIcon, WarningIcon, WrenchIcon } from "../components/icons";
+import { heMonthName, int, vehicleLabel } from "../lib/format";
 import { serviceMileageWarning } from "../lib/journal/presentation";
 import { localDay, validDay } from "../lib/maintenance/model";
 import { buildRange, rangeDates, type RangeKey } from "../lib/periods";
@@ -33,7 +35,7 @@ const KINDS = [
 const RANGE_KEYS: Record<string, RangeKey> = {
   all: "all", month: "thisMonth", year: "ytd", "3m": "3m", "6m": "6m", "1y": "1y",
 };
-const LEGACY_KINDS = new Set(["issue", "tank"]);
+const ROUTED_KINDS = new Map([["issue", "תקלות"], ["tank", "סימוני מחוון"], ["mileage", "רשומות עם קריאת ק״מ"]]);
 
 export function History() {
   const vehicle = useVehicleData();
@@ -44,6 +46,10 @@ function HistorySession() {
   const vehicle = useVehicleData(), data = useData(), stats = useStats();
   const { showToast } = useToast(), navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const backToActivity = useActivityReturn();
+  const afterFilter = backToActivity ? {replace:true,state:location.state} : undefined;
+  const excludedOnly = params.get('excluded') === '1';
   const [query, setQuery] = useState(""), [limit, setLimit] = useState(50);
   const [selection, setSelection] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<JournalEntrySelection | null>(null);
@@ -53,7 +59,7 @@ function HistorySession() {
   const [periodNow, setPeriodNow] = useState(() => Date.now());
   const captureUi = useAccountScope(vehicle.scope), deleteBusy = useRef(false);
   const requestedKind = params.get("kind") ?? "all";
-  const kind = KINDS.some(([value]) => value === requestedKind) || LEGACY_KINDS.has(requestedKind) ? requestedKind : "all";
+  const kind = KINDS.some(([value]) => value === requestedKind) || ROUTED_KINDS.has(requestedKind) ? requestedKind : "all";
   const requestedPeriod = params.get("period") ?? "all";
   const period = Object.hasOwn(RANGE_KEYS, requestedPeriod) ? requestedPeriod : "all";
   const requestedYear = params.get("year");
@@ -71,11 +77,12 @@ function HistorySession() {
   const search = query.trim().toLocaleLowerCase("he-IL");
   const rows = useMemo(() => vehicle.ledger.filter(row =>
     row.day >= from && row.day <= to &&
-    (kind === "all" || row.kind === kind || kind === "odometer" && row.kind === "tank") &&
+    (kind === "all" || row.kind === kind || kind === "odometer" && row.kind === "tank" || kind === "mileage" && row.odometer !== null && Number.isFinite(row.odometer)) &&
+    (!excludedOnly || row.excluded === true) &&
     (!plan || row.collection === "serviceEvents" && "completedPlanIds" in row.record && row.record.completedPlanIds.includes(plan)) &&
     (!params.has("flagged") || row.collection === "fillups" && flagged.has(row.id)) &&
     (row.title + " " + row.notes + " " + row.day).toLocaleLowerCase("he-IL").includes(search)),
-  [vehicle.ledger, from, to, kind, plan, params, search, flagged]);
+  [vehicle.ledger, from, to, kind, excludedOnly, plan, params, search, flagged]);
   const total = financialTotals(rows);
   const financialCount = rows.filter(row => row.financial).length;
   const fuelCount = rows.filter(row => row.kind === "fuel").length;
@@ -92,7 +99,7 @@ function HistorySession() {
   const segmentValues = new Map(stats.segments.map(segment => [segment.endId, segment.kmPerLiter]));
   const routedKey = params.get("owner") === vehicle.uid && params.get("vehicle") === vehicle.vehicleId ? params.get("entry") : null;
   const selected = vehicle.ledger.find(row => row.key === (selection ?? routedKey)) ?? null;
-  const filtered = kind !== "all" || period !== "all" || !!year || !!explicitRange || !!plan || params.has("flagged") || !!search;
+  const filtered = kind !== "all" || period !== "all" || !!year || !!explicitRange || !!plan || excludedOnly || params.has("flagged") || !!search;
   const periodFiltered = period !== "all" || !!year || !!explicitRange;
   const sourceError = !!data.fillupsError || !!data.malformedFillups.length || !!vehicle.care.errors.length || !!vehicle.care.malformed || !!vehicle.extraErrors.length;
   const loading = data.loadingFillups || vehicle.care.loading || data.observationsStatus === "loading";
@@ -104,17 +111,18 @@ function HistorySession() {
     if (params.has("entry")) {
       const next = new URLSearchParams(params);
       next.delete("entry"); next.delete("owner"); next.delete("vehicle");
-      setParams(next, { replace: true });
+      setParams(next, { replace: true, state: location.state });
     }
   }
   function change(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value === "all") next.delete(key); else next.set(key, value);
+    if (key === "kind") next.delete("excluded");
     if (key === "period") { next.delete("year"); next.delete("from"); next.delete("to"); }
-    setPeriodNow(Date.now()); setParams(next); setLimit(50);
+    setPeriodNow(Date.now()); setParams(next, afterFilter); setLimit(50);
   }
   function clearFilters() {
-    setQuery(""); setLimit(50); setPeriodNow(Date.now()); setParams({});
+    setQuery(""); setLimit(50); setPeriodNow(Date.now()); setParams({}, afterFilter);
   }
   function editEntry(row: LedgerRow) {
     if (row.collection === "fillups") navigate("/fillup/" + encodeURIComponent(row.id));
@@ -157,6 +165,8 @@ function HistorySession() {
     setAddOpen(false); vehicle.edit({ collection });
   };
   return <main className="journal-page" data-testid="journal-page">
+    {backToActivity ? <div className="activity-destination-bar"><button type="button" className="activity-destination-back" onClick={backToActivity}><ChevronEnd size={17}/>{ACTIVITY_BACK_LABEL}</button>
+      {data.activeVehicle ? <span>הרכב הפעיל · <NumericText>{vehicleLabel(data.activeVehicle)}</NumericText></span> : null}</div> : null}
     <header className="journal-heading">
       <h1>יומן</h1>
       <button type="button" className="journal-add" data-testid="journal-add" aria-label="הוספה ליומן"
@@ -178,15 +188,16 @@ function HistorySession() {
         className={"tm-chip" + (kind === value ? " tm-chip-selected" : "")} aria-pressed={kind === value}
         onClick={() => change("kind", value)}>{label}</button>)}
     </div>
-    {periodFiltered || plan || params.has("flagged") || LEGACY_KINDS.has(kind) ? <div className="journal-active-filters" data-testid="journal-active-filters">
+    {periodFiltered || plan || excludedOnly || params.has("flagged") || ROUTED_KINDS.has(kind) ? <div className="journal-active-filters" data-testid="journal-active-filters">
       <span>{periodFiltered ? <NumericText>{rangeLabel}</NumericText> : null}
         {plan ? <span> · טיפולים שקושרו לתזכורת</span> : null}
         {params.has("flagged") ? <span> · תדלוקים לבדיקה</span> : null}
-        {LEGACY_KINDS.has(kind) ? <span> · {kind === "issue" ? "תקלות" : "סימוני מחוון"}</span> : null}</span>
+        {ROUTED_KINDS.has(kind) ? <span>{ROUTED_KINDS.get(kind)}</span> : null}
+        {excludedOnly ? <span>מחוץ לעלות הרכב</span> : null}</span>
       <button type="button" onClick={clearFilters}>ניקוי סינון</button>
     </div> : null}
     {periodFlagged > 0 && !params.has("flagged") ? <button type="button" className="journal-review journal-warning"
-      onClick={() => { const next = new URLSearchParams(params); next.set("flagged", "1"); next.set("kind", "fuel"); setParams(next); setLimit(50); }}>
+      onClick={() => { const next = new URLSearchParams(params); next.set("flagged", "1"); next.set("kind", "fuel"); next.delete("excluded"); setParams(next, afterFilter); setLimit(50); }}>
       <WarningIcon size={17} />תדלוקים שכדאי לבדוק <NumRun>{int(periodFlagged)}</NumRun>
     </button> : null}
     {vehicle.incomplete || sourceError ? <button type="button" className="journal-coverage" data-testid="journal-coverage"

@@ -239,16 +239,16 @@ test("a recovered encoded care conflict exposes exact competing fields and malfo
     expect(decodeRawDocument(recovered.serverImage!)).toMatchObject({ costAgorot: 24680, title: "החשבונית בשרת 99" });
 
     const appearance = async (theme: "light" | "dark", accent: "plate" | "mint") => {
-      await page.goto("/account");
-      await page.getByRole("button", { name: /^מראה/ }).click();
+      await page.goto("/account/display");
+
       await page.getByRole("radio", { name: theme === "light" ? "בהיר" : "כהה", exact: true }).click();
       await expect.poll(async () => (await getDocument(`users/${scope.uid}`))?.settings).toMatchObject({ theme });
-      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: /^צבע/ }).click();
       await page.getByTestId(`accent-${accent}`).click();
       await expect.poll(async () => (await getDocument(`users/${scope.uid}`))?.settings).toMatchObject({ accentColor: accent });
       await page.keyboard.press("Escape");
       await expect.poll(() => outboxCount(page, scope.uid)).toBe(1);
+      await page.goto("/account/data");
       await page.getByTestId("account-unsynced").click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     };
@@ -357,6 +357,7 @@ for (const [source, parentState] of [["observation", "absent"], ["service", "del
       expect(await journalRawFields(scope.path)).toBeNull();
       await page.getByTestId("tab-home").click();
       await page.getByTestId("open-account").click();
+      await page.getByTestId("settings-category-data").click();
       await page.getByTestId("account-unsynced").click();
       const failed = (await journalOperations(page, scope.uid)).find(op => op.opId === submitted.opId)!;
       // Only the initial race needs the stale vehicle listener. Restore real

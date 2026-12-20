@@ -312,3 +312,15 @@ button.tm-odometer { cursor: pointer; }
   .tm-button .animate-spin { animation: none; }
   .facts > button.fact:active { opacity: 1; }
 }
+
+.facts > .fact-link { text-decoration: none; }
+.facts > .fact-link .ld { min-width: 0; }
+.facts > .fact-link .fl { flex: 0 1 auto; }
+.facts > .fact-link > svg { flex: none; color: var(--ink-2); }
+.facts > .fact-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--r-sm); }
+@media(hover:hover) { .facts > .fact-link:hover { background: var(--surface-2); } }
+
+.activity-destination-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.activity-destination-bar>span{color:var(--ink-2);font-size:12px;text-align:left;overflow-wrap:anywhere}
+.activity-destination-back{min-height:44px;padding:4px 7px;display:inline-flex;align-items:center;gap:5px;color:var(--ink);font-size:13px;font-weight:700}
+.activity-destination-back svg{flex:none}.activity-destination-back:hover{text-decoration:underline}

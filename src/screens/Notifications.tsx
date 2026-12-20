@@ -9,6 +9,8 @@ import { CivilDateField } from '../components/CivilDateField';
 import { Button } from '../components/Button';
 import { NumericText } from '../components/Fmt';
 import { fullDate } from '../lib/format';
+import { canOfferCarEntryReminder } from '../lib/native/trips';
+import { settingsRoute } from '../lib/accountRoutes';
 import { vehicleDay } from '../lib/vehicle/format';
 import { parseCivilDay } from '../lib/civilDate';
 import { snoozePresets } from '../lib/vehicle/snooze';
@@ -148,7 +150,7 @@ export function Notifications() {
         const ready = v.notificationBase(n).kind !== 'unavailable';
         const { label, icon: Icon } = notificationKinds[n.kind];
         const openPrice = () => { setPriceInfo(viewScope); if (ready && !n.state?.read && !pending) void update(n, { read: true }, false); };
-        return <article key={n.id} className="notes-row" data-urgent={n.urgent} data-notification-ready={ready}>
+        return <article key={n.id} className="notes-row" data-occurrence={n.occurrence} data-urgent={n.urgent} data-notification-ready={ready}>
           <Icon size={20} className="notes-glyph" /><div className="notes-main">
             <Link to={n.to} onClick={event => {
               if (n.kind === 'price') { event.preventDefault(); openPrice(); }
@@ -159,7 +161,7 @@ export function Notifications() {
             {n.snoozed ? <small><NumericText>{`תופיע שוב ב־${vehicleDay(n.state!.snoozeUntilDay!)}. מועד התזכורת לא השתנה.`}</NumericText></small> : null}
             {!n.state?.archived && (n.kind === 'reminder' || n.kind === 'document') ? <div className="notes-actions">
               {n.kind === 'reminder' ? <button type="button" className="notes-text-action" onClick={() => {
-                const row = v.reminders.find(r => r.occurrence === n.occurrence); if (row) v.edit({ collection: 'serviceEvents', completePlan: row.plan });
+                const row = v.reminders.find(r => r.plan.id === n.planId); if (row) v.edit({ collection: 'serviceEvents', completePlan: row.plan });
               }}>רישום טיפול</button> : null}
               <button type="button" className="notes-text-action" disabled={busy || pending || !ready} onClick={() => {
                 setSelected({ scope: viewScope, note: n }); setUntil(''); setError('');
@@ -180,7 +182,8 @@ export function Notifications() {
     <header className="notes-header"><button type="button" aria-label="חזרה לבית" onClick={() => navigate('/')}>
       <ChevronStart size={22} className="rotate-180" /></button><div><span className="notes-eyebrow">עדכונים ותזכורות לרכב</span><h1>התראות</h1></div></header>
     <div className="notes-content">
-      <button type="button" className="notes-text-action" onClick={() => navigate('/account#device-notifications')}>הגדרת התראות למכשיר</button>
+      <button type="button" className="notes-text-action" onClick={() => navigate(settingsRoute('notifications'))}>הגדרת התראות למכשיר</button>
+      {canOfferCarEntryReminder() && data.activeVehicle ? <button type="button" className="notes-text-action" onClick={() => navigate(settingsRoute('android-auto'))}>הגדרת תזכורת בכניסה לרכב</button> : null}
       {unread.length ? <button type="button" className="notes-mark-read" disabled={busy || !unreadReady}
         onClick={() => void markRead()}>סימון כנקרא <bdi dir="ltr">({unread.length})</bdi></button> : null}
       {group(unread, 'חדש')}{group(read, 'נקרא')}{group(deferred, 'להמשך')}
@@ -211,7 +214,7 @@ export function Notifications() {
     </Sheet>
     <Sheet open={priceInfo === viewScope} onClose={() => setPriceInfo(null)} title="מה שינוי המחיר אומר?">
       <p className="text-[16px] leading-relaxed">המחיר השמור משמש כברירת מחדל לתדלוקים חדשים ולקו ההשוואה בגרף. הוא אינו משנה את המחירים ששילמתם או את ההיסטוריה שכבר שמרתם.</p>
-      <Link className="tm-text-action mt-4" to="/settings">למחיר ולהנחה האישית</Link>
+      <Link className="tm-text-action mt-4" to="/account/vehicle">למחיר ולהנחה האישית</Link>
     </Sheet>
   </main>;
 }

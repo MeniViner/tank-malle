@@ -23,7 +23,7 @@ const SCOPES = [
   { value: "active", label: "הרכב הפעיל" },
 ] as const;
 
-export function AccountData({ onImported }: { onImported: () => void }) {
+export function AccountData({ onImported }: { onImported?: () => void } = {}) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { activeVehicle, fillups, observations, plans, outbox, writes, outboxHealth, accountDeletionPending } = useData();
@@ -95,19 +95,25 @@ export function AccountData({ onImported }: { onImported: () => void }) {
     }
   }
 
-  return <section className="account-section" aria-labelledby="account-data-heading">
-    <h2 id="account-data-heading" className="account-section-title">הנתונים שלי</h2>
-    <div className="tm-group">
-      <GroupRow testId="account-export" icon={<DownloadIcon />} title="ייצוא ל-Excel" onClick={() => setSheet("export")} />
-      {activeVehicle ? <GroupRow testId="account-business-statement" icon={<DocumentIcon />} title="דוח חודשי לעסק"
-        subtitle="PDF או CSV של חודש אחד, להגשה כהוצאה · הרכב הפעיל" onClick={() => setSheet("business")} /> : null}
-      <GroupRow testId="account-backup" icon={<ArchiveIcon />} title="גיבוי" subtitle="שמירת עותק של כל הנתונים" onClick={() => setSheet("backup")} />
-      <GroupRow testId="account-import" icon={<UploadIcon />} title="ייבוא נתונים" onClick={() => navigate("/settings/import")} />
-      {needsAttention ? <GroupRow testId="account-unsynced" icon={<CloudOffIcon />} title="שינויים שעוד לא עלו לענן"
+  return <>
+    <section className="account-section" aria-labelledby="account-data-heading">
+      <h2 id="account-data-heading" className="account-section-title">ייבוא וגיבוי</h2>
+      <div className="tm-group">
+        <GroupRow testId="account-import" icon={<UploadIcon />} title="ייבוא נתונים" subtitle="CSV או Excel" onClick={() => navigate('/settings/import')} />
+        <GroupRow testId="account-export" icon={<DownloadIcon />} title="ייצוא נתונים" subtitle="בחירת רכב או כל החשבון" onClick={() => setSheet('export')} />
+        <GroupRow testId="account-backup" icon={<ArchiveIcon />} title="גיבוי ושחזור" subtitle="שמירת עותק של כל הנתונים" onClick={() => setSheet('backup')} />
+      </div>
+    </section>
+    {activeVehicle && <section className="account-section"><h2 className="account-section-title">דוחות</h2><div className="tm-group">
+      <GroupRow testId="account-business-statement" icon={<DocumentIcon />} title="דוח חודשי לעסק"
+        subtitle="PDF או CSV · הרכב הפעיל" onClick={() => setSheet('business')} />
+    </div></section>}
+    <section className="account-section"><h2 className="account-section-title">סנכרון</h2><div className="tm-group">
+      <GroupRow testId="account-unsynced" icon={<CloudOffIcon />} title="שינויים שעוד לא עלו לענן"
         value={outbox.length > 0 ? <span data-testid="account-unsynced-count"><NumRun>{num(outbox.length, 0)}</NumRun></span> : undefined}
-        subtitle={healthUnknown ? "מצב האחסון לא ידוע" : writes.failed.length > 0 ? "יש שינויים שדורשים טיפול" : undefined}
-        onClick={() => navigate("/settings/unsynced")} /> : null}
-    </div>
+        subtitle={healthUnknown ? 'מצב האחסון לא ידוע' : writes.failed.length > 0 ? 'יש שינויים שדורשים טיפול' : !needsAttention ? 'אין שינויים שממתינים' : undefined}
+        onClick={() => navigate('/settings/unsynced')} />
+    </div></section>
 
     <Sheet open={sheet === "export"} onClose={() => setSheet(null)} title="ייצוא נתונים">
       <div className="account-sheet-stack">
@@ -135,5 +141,5 @@ export function AccountData({ onImported }: { onImported: () => void }) {
       </div>
     </Sheet>
     <BusinessStatementSheet open={sheet === "business"} onClose={() => setSheet(null)} />
-  </section>;
+  </>;
 }

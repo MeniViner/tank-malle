@@ -1,5 +1,7 @@
+import { useActivityReturn } from "../hooks/useActivityReturn";
+import { ACTIVITY_BACK_LABEL, SETTINGS_SURFACE_STATE } from "../lib/accountRoutes";
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useData, type VehicleSelectionResult } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
@@ -24,6 +26,8 @@ function VehicleManagerContent() {
   const { vehicles, activeVehicle, setActiveVehicle, setVehicleArchived, deleteVehicle, ready } = useData();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const backToActivity = useActivityReturn();
+  const fromSettings = useLocation().state?.accountReturn === "vehicle";
   const captureScope = useAccountScope(user?.uid);
   const [confirm, setConfirm] = useState<Action | null>(null);
   const [pending, setPending] = useState<{ id: string; label: string } | null>(null);
@@ -113,11 +117,11 @@ function VehicleManagerContent() {
   };
 
   return <main className="vehicle-page vehicle-v2-page tm-vehicle-manager pb-safe pt-safe">
-    <ScreenHeader title="הרכבים שלי" onBack={() => navigate('/vehicle')} backLabel="חזרה לרכב" backIcon={<ChevronStart size={20} className="rotate-180"/>}/>
+    <ScreenHeader title="הרכבים שלי" onBack={backToActivity ?? (() => navigate(fromSettings ? "/account/vehicle" : "/vehicle"))} backLabel={backToActivity ? ACTIVITY_BACK_LABEL : fromSettings ? "חזרה להגדרות הרכב" : "חזרה לרכב"} backIcon={<ChevronStart size={20} className="rotate-180"/>}/>
     <div className="tm-page">
     {!ready && !vehicles.length ? <p role="status" className="tm-vehicle-note">טוענים את הרכבים…</p> : null}
     <section ref={activeSection} tabIndex={-1} className="tm-vehicle-section tm-vehicle-list" aria-label="רכבים פעילים">{active.map(vehicle => card(vehicle, false))}{ready && !active.length ? <div className="tm-vehicle-empty"><CarIcon size={30}/><h2>איזה רכב מצטרף?</h2><p>אפשר להוסיף רכב או להחזיר אחד מהארכיון.</p></div> : null}</section>
-    <Link className="tm-button tm-button-line" to="/vehicles/new"><PlusIcon size={20}/>הוספת רכב</Link>
+    <Link className="tm-button tm-button-line" to="/vehicles/new" state={SETTINGS_SURFACE_STATE}><PlusIcon size={20}/>הוספת רכב</Link>
     {archived.length ? <section className="tm-vehicle-section" aria-labelledby="archived-vehicles-heading"><h2 id="archived-vehicles-heading" className="tm-vehicle-section-title">בארכיון</h2><div className="tm-vehicle-list">{archived.map(vehicle => card(vehicle, true))}</div></section> : null}
     {pending && !vehicles.some(vehicle => vehicle.id === pending.id) ? <p role="status" className="tm-vehicle-note">{pending.label}</p> : null}
     {pending ? <p className="tm-vehicle-note">ממתינים לאישור מהשרת. רשומות הרכב נשארות בחשבון בזמן העברה לארכיון או החזרה ממנו.</p> : null}

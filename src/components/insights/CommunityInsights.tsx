@@ -23,7 +23,7 @@ export function CommunityInsights({ comparison, loading, sharing, hasOwnFigure, 
     <div data-testid="insights-community-status" data-state={state}>
       {state === "off" ? <InsightCard label="השוואה לרכבים בקבוצה" title="ההשוואה כבויה">
         <p className="insights-note">ההשתתפות בשיתוף הסיכום כבויה בחשבון שלך.</p>
-        <Link className="insights-text-action" to="/account">שינוי ההשתתפות בחשבון ←</Link>
+        <Link className="insights-text-action" to="/account/privacy">שינוי ההשתתפות בחשבון ←</Link>
       </InsightCard> : null}
       {state === "history-loading" || state === "history-unavailable" ? <InsightCard label="השוואה לרכבים בקבוצה" title="נחכה להשלמת היסטוריית התדלוקים">
         <p className="insights-note" role="status">{historyLabel}</p>
@@ -129,6 +129,6 @@ function PrivacyCard({ sharing }: { sharing: boolean }) {
       <span>כל רכב תורם סיכום משלו. מספר הסיכומים אינו בהכרח מספר הנהגים, והשנתון אינו תנאי חובה להתאמת הקבוצה.</span>
       <span>בחירת תקופה בתובנות אינה משנה את הסיכום ששותף או את קבוצת ההשוואה.</span>
     </InfoTip></div>
-    <Link className="insights-text-action" to="/account"><NumericText>{sharing ? "אפשר לכבות את ההשתתפות בחשבון" : "אפשר לשנות את ההשתתפות בחשבון"}</NumericText> ←</Link>
+    <Link className="insights-text-action" to="/account/privacy"><NumericText>{sharing ? "אפשר לכבות את ההשתתפות בחשבון" : "אפשר לשנות את ההשתתפות בחשבון"}</NumericText> ←</Link>
   </InsightCard>;
 }

@@ -111,7 +111,12 @@ describe("parentRoute", () => {
     expect(parentRoute("/")).toBeNull();
     for (const tab of ["/history", "/stats", "/vehicle", "/account", "/notifications", "/fillup/new", "/legal/terms"]) expect(parentRoute(tab)).toBe("/");
     expect(parentRoute("/vehicle/reminders/oil")).toBe("/vehicle");
-    expect(parentRoute("/settings/import")).toBe("/account");
+    expect(parentRoute("/settings/import")).toBe("/account/data");
+    expect(parentRoute("/account/data")).toBe("/account");
+    expect(parentRoute("/vehicle", "?tab=prefs", "vehicle")).toBe("/account/vehicle");
+    expect(parentRoute("/vehicle/edit/v1", "", "vehicle")).toBe("/account/vehicle");
+    expect(parentRoute("/settings/vehicles", "", "vehicle")).toBe("/account/vehicle");
+    expect(parentRoute("/legal/privacy", "", "privacy")).toBe("/account/privacy");
     expect(parentRoute("/history/")).toBe("/");
   });
 });

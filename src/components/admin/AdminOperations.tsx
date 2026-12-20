@@ -177,7 +177,7 @@ function JourneyRows({ labels, report }: { labels: Record<string, string>; repor
   return <>
     {Object.entries(labels).map(([name, label]) => <Row key={name} title={label}
       value={<Num>{report.counts?.[name] == null ? '—' : num(report.counts[name], 0)}</Num>} />)}
-    {report.limited && <p className="helper">Google החילה דגימה או סף דיווח על התוצאות.</p>}
+    {report.limited && <p className="helper">Google הציגה רק חלק מהנתונים בדוח.</p>}
   </>;
 }
 
@@ -231,7 +231,7 @@ function WebsiteUsage({ revision }: { revision: number }) {
       {Object.entries(journey.traffic).map(([key, title]) => <Row key={key} title={title} value={counter(report.traffic, key)} />)}
       <p className="helper">אומדן המסמכים כולל את תוצאת השרת הראשונה ושינויים שנצפו במאזינים. חיבור מחדש עשוי לספור מסמכים שוב. בקשת רשת אחת יכולה לשאת כמה פעולות Firestore.</p>
       <p className="helper">נפח ההורדה מבוסס על גודל ההעברה שהדפדפן דיווח עבור האתר וקבציו. מטמון עשוי לדווח אפס. הכיסוי חלקי ואינו משקף את מלוא תעבורת ה־CDN או את מכסת הפרויקט.</p>
-      {(report.traffic?.limited || report.opens?.limited) && <p className="helper">Google החילה דגימה או סף דיווח.</p>}
+      {(report.traffic?.limited || report.opens?.limited) && <p className="helper">Google הציגה רק חלק מהנתונים בדוח.</p>}
     </> : loading ? <Pending loading /> : <SourceNote status={result?.status === 'ok' ? 'unavailable' : result?.status ?? 'unavailable'} />}
     <Row title="שימוש בפרויקט לפי Firebase" value={<><Link href={TANK_FIREBASE + '/firestore/usage'}>Firestore</Link> · <Link href={TANK_FIREBASE + '/hosting/usage'}>Hosting</Link></>} />
   </AdminPanel>;

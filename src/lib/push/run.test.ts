@@ -258,3 +258,37 @@ it('routes a native FCM device through the sender and cleans up expired registra
   expect(tx.calls[0]?.device).toBe('android-install');
   expect(remove).toHaveBeenCalledWith(uid, 'android-install', 'fcm');
 });
+
+it('delivers each selected calendar threshold once from the actual scheduler, then still delivers due', async () => {
+  const {store,sent}=fakeStore({profile:{settings:{reminderAt14Days:true,reminderAt7Days:true}},plans:[plan('timed','2026-11-30')]});
+  const s=sender();
+  for(const [day,messages] of [['2026-11-15',0],['2026-11-16',1],['2026-11-17',0],['2026-11-22',0],['2026-11-23',1],['2026-11-24',0],['2026-11-30',1]] as const) {
+    expect((await runPush(store,s.send,{today:day,now:+new Date(`${day}T11:00:00Z`)})).messages).toBe(messages);
+  }
+  expect(s.calls.map(item=>item.message.body)).toEqual(['הטיפול מתקרב · שבועיים מראש','הטיפול מתקרב · שבוע מראש','הגיע מועד הטיפול']);
+  expect([...sent.values()].map(key=>key.split(':').at(-1))).toEqual(['lead-days-14','lead-days-7','due']);
+});
+
+it('delivers separate mileage reminders as new confirmed readings cross each selected milestone', async () => {
+  const fillups:RawDoc[]=[];
+  const {store,sent}=fakeStore({profile:{settings:{reminderAt500Km:true,reminderAt1000Km:false,reminderAt2000Km:true}},
+    plans:[{...plan('mileage','2026-11-30'),dueDay:null,dueOdometer:180_000}],fillups});
+  const s=sender();
+  for(const [day,odometer,messages] of [['2026-11-21',177_990,0],['2026-11-22',178_005,1],['2026-11-23',179_100,0],['2026-11-24',179_500,1],['2026-11-25',179_550,0]] as const) {
+    fillups.push({id:day,date:+new Date(`${day}T10:00:00Z`),odometer});
+    expect((await runPush(store,s.send,{today:day,now:+new Date(`${day}T13:00:00Z`)})).messages).toBe(messages);
+  }
+  expect([...sent.values()].map(key=>key.split(':').at(-1))).toEqual(['lead-km-2000','lead-km-500']);
+});
+
+it('runs both legacy fallbacks through the actual sender when older settings turn every option off', async () => {
+  const settings = { reminderAt1Day: false, reminderAt3Days: false, reminderAt7Days: false, reminderAt14Days: false,
+    reminderAt500Km: false, reminderAt1000Km: false, reminderAt2000Km: false };
+  const { store, sent } = fakeStore({ profile: { settings },
+    plans: [plan('time', '2026-11-18'), { ...plan('distance', '2026-11-18'), dueDay: null, dueOdometer: 180_000 }],
+    fillups: [{ id: 'recent', date: Date.parse('2026-11-11T07:00:00Z'), odometer: 179_000 }] });
+  const s = sender();
+  expect(await runPush(store, s.send, at)).toMatchObject({ messages: 2, occurrences: 2 });
+  expect([...sent.values()].map(key => key.split(':').at(-1)).sort()).toEqual(['lead-days-7', 'lead-km-1000']);
+  expect(await runPush(store, s.send, at)).toMatchObject({ messages: 0, occurrences: 0 });
+});

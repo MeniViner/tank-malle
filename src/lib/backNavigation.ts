@@ -126,10 +126,15 @@ export function createBackController({
  * Journal would replay every tab). A nested screen returns to its tab, a tab returns to Home, and
  * Home asks before leaving the app.
  */
-export function parentRoute(pathname: string): string | null {
+export function parentRoute(pathname: string, search = "", settingsOrigin?: unknown): string | null {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/") return null;
+  if (settingsOrigin === "vehicle" && (path === "/settings/vehicles" || path.startsWith("/vehicle/edit/") ||
+    path === "/vehicle" && new URLSearchParams(search).get("tab") === "prefs")) return "/account/vehicle";
+  if (settingsOrigin === "privacy" && (path === "/legal/terms" || path === "/legal/privacy")) return "/account/privacy";
   if (path.startsWith("/vehicle/")) return "/vehicle";
+  if (path.startsWith("/account/")) return "/account";
+  if (path === "/settings/import" || path === "/settings/unsynced") return "/account/data";
   if (path.startsWith("/settings/")) return "/account";
   return "/";
 }

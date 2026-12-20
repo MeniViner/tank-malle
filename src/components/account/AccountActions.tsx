@@ -78,7 +78,8 @@ export function AccountActions({ openDeleteConfirmation = false }: { openDeleteC
     setDeleteStep(0);
     try {
       const result = await deleteAccount(deletionPassword);
-      if (!current()) return;
+      // The settings scene remounts when deletion becomes pending, which
+      // stales the captured scope; the outcome toast must still reach the user.
       if (result.needsReauth) {
         showToast({ tone: "info", title: "נדרשת התחברות מחדש לפני המחיקה", detail: "לא נמחק דבר. התחברו שוב ונסו שנית." });
       } else if (result.ok) {
@@ -90,7 +91,7 @@ export function AccountActions({ openDeleteConfirmation = false }: { openDeleteC
               : "חשבון ההתחברות נשמר כדי שתוכלו לנסות שוב. רעננו ונסו להשלים את המחיקה." });
       }
     } catch {
-      if (current()) showToast({ tone: "error", title: "מחיקת החשבון נכשלה", detail: "לא ניתן לאשר שהמחיקה הושלמה. רעננו ונסו שוב." });
+      showToast({ tone: "error", title: "מחיקת החשבון נכשלה", detail: "לא ניתן לאשר שהמחיקה הושלמה. רעננו ונסו שוב." });
     } finally {
       deleteBusy.current = false;
       if (current()) { setDeleting(false); setDeletionPassword(""); }

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Link, type LinkProps } from "react-router-dom";
+import { ChevronStart } from "./icons";
 import { NumRun } from "./Fmt";
 
 /**
@@ -24,6 +26,9 @@ export interface FactProps {
   unit?: ReactNode;
   /** Makes the row a button (44px+ target). */
   onClick?: () => void;
+  /** Internal destination for a navigational row. */
+  to?: LinkProps["to"];
+  linkState?: LinkProps["state"];
   /** Hebrew accessible name for a button row; defaults to the row's visible text. */
   ariaLabel?: string;
   /** For a row that opens a sheet. */
@@ -55,7 +60,7 @@ export interface FactsStripProps {
 }
 
 /** One row. Use inside `<FactsStrip>`. */
-export function Fact({ label, sub, value, unit, onClick, ariaLabel, hasPopup, testId, muted = false, valueTestId, data, variant, valueKind }: FactProps) {
+export function Fact({ label, sub, value, unit, onClick, to, linkState, ariaLabel, hasPopup, testId, muted = false, valueTestId, data, variant, valueKind }: FactProps) {
   const known = value !== null;
   const content = <>
     <span className="fl"><span className="fl-text">{label}</span>{sub !== undefined && sub !== null && sub !== false ? <small>{sub}</small> : null}</span>
@@ -68,6 +73,9 @@ export function Fact({ label, sub, value, unit, onClick, ariaLabel, hasPopup, te
     </span>
   </>;
   const className = `fact${variant ? ` ${variant}` : ""}`;
+  if (to !== undefined) return <Link to={to} state={linkState} className={`${className} fact-link`} data-testid={testId} aria-label={ariaLabel} {...data}>
+    {content}<ChevronStart aria-hidden="true" size={17} />
+  </Link>;
   return onClick
     ? <button type="button" className={className} data-testid={testId} aria-label={ariaLabel} aria-haspopup={hasPopup} onClick={onClick} {...data}>{content}</button>
     : <div className={className} data-testid={testId} {...data}>{content}</div>;
