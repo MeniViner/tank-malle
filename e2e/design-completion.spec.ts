@@ -66,7 +66,7 @@ test('imported layout, real values and logo assets fit phone, tablet and desktop
         if (path === '/history') await expect(page.getByRole('region', {name:'סיכום היומן המסונן'})).toContainText('560\u202F₪');
         if (path === '/stats') await expect(page.getByTestId('running-total')).toContainText('560\u202F₪');
         if (path === '/fillup/new') await expect(page.getByLabel('מחיר לליטר', {exact:true})).toHaveValue('7.77');
-        if (path === '/settings') await expect(page.getByTestId('account-discount')).toBeVisible();
+        if (path === '/settings') await expect(page.getByTestId('settings-hub')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${theme} ${width} ${path}`).toBe(true);
       }
     }
