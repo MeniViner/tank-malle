@@ -14,7 +14,7 @@ describe("FactsStrip (Design v3 §3)", () => {
       { id: "km", label: "נוסע ביום", sub: "כ־540 ק״מ בחודש", value: "18", unit: "ק״מ" },
     ] }));
     expect(markup).toMatch(/^<div class="facts" role="group" aria-label="עובדות">/);
-    expect(markup).toMatch(/<div class="fact"><span class="fl"><span class="fl-text">נוסע ביום<\/span><small>כ־540 ק״מ בחודש<\/small><\/span><i class="ld" aria-hidden="true"><\/i><span class="fv"><bdi dir="ltr"[^>]*class="num tm-number n">18<\/bdi><u>ק״מ<\/u><\/span><\/div>/);
+    expect(markup).toMatch(/<div class="fact"><span class="fl"><span class="fl-text">נוסע ביום<\/span><small>כ־540 ק״מ בחודש<\/small><\/span><i class="ld" aria-hidden="true"><\/i><span class="fv" data-value-length="2"><bdi dir="ltr"[^>]*class="num tm-number n">18<\/bdi><u>ק״מ<\/u><\/span><\/div>/);
   });
 
   it("a row with onClick is a real button with a Hebrew label and optional popup", () => {
@@ -32,7 +32,20 @@ describe("FactsStrip (Design v3 §3)", () => {
     const markup = render(createElement(Fact, { label: "דלק בנובמבר", value: null, unit: "ק״מ" }));
     expect(markup).toContain("class=\"num tm-number n muted\">—</bdi>");
     expect(markup).not.toContain("<u>");
+    expect(markup).not.toContain("data-value-length");
     expect(markup).not.toMatch(/>0</);
+  });
+
+  it.each([['0', 1], ['7.77', 4], ['1,234,567', 9]])('reports the visible digit-run length for %s', (value, length) => {
+    const markup = render(createElement(Fact, { label: 'מידע', value, unit: 'ק״מ בממוצע' }));
+    expect(markup).toContain(`data-value-length="${length}"`);
+    expect(markup).toContain(`>${value}</bdi><u>ק״מ בממוצע</u>`);
+  });
+
+  it('retains muted presentation for known text without wrapping it as a number', () => {
+    const markup = render(createElement(Fact, { label: 'שיטת התחברות', value: 'חשבון Google', valueKind: 'text', muted: true }));
+    expect(markup).toContain('<span class="t muted">חשבון Google</span>');
+    expect(markup).not.toContain('<bdi');
   });
 
   it("keeps whole-shekel totals from the shared formatter and omits empty subs", () => {
@@ -76,8 +89,8 @@ describe("FactsStrip (Design v3 §3)", () => {
       createElement(Fact, { label: "שיטת התחברות", value: "חשבון Google", valueKind: "text" })));
     expect(markup).toContain('data-testid="best" data-segment-end-id="f1"');
     expect(markup).toContain('<div class="fact minor">');
-    expect(markup).toMatch(/<span class="fv" data-testid="svc"><bdi/);
+    expect(markup).toMatch(/<span class="fv" data-testid="svc" data-value-length="5"><bdi/);
     // Words are not wrapped in an LTR numeric island.
-    expect(markup).toContain('<span class="fv"><span class="t">חשבון Google</span></span>');
+    expect(markup).toContain('<span class="fv" data-value-length="12"><span class="t">חשבון Google</span></span>');
   });
 });

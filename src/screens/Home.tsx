@@ -7,11 +7,11 @@ import { useTankEstimate, type TankEstimateHandle } from "../hooks/useTankEstima
 import { useVehicleEnrichment } from "../hooks/useVehicleEnrichment";
 import { useSpotlight } from "../hooks/useSpotlight";
 import { useTco } from "../hooks/useTco";
-import { dayMonthShort, heMonthName, int, num, shekel, vehicleLabel } from "../lib/format";
+import { CURRENCY_SEPARATOR, dayMonthShort, heMonthName, int, num, shekel, vehicleLabel } from "../lib/format";
 import { energyPer100Km, fuelMonthFact, homeStatus, type HomeStatus } from "../lib/home/facts";
 import type { SpotlightItem } from "../lib/home/spotlight";
 import type { Stats } from "../lib/stats";
-import { displayTankLevel } from "../lib/tank/display";
+import { displayTankLevel, isDisplayedTankLevelLow } from "../lib/tank/display";
 import type { PassageResult } from "../lib/tank/types";
 import type { LedgerRow } from "../lib/vehicle/derived";
 import { isEv } from "../lib/vehicle/v3Fields";
@@ -22,7 +22,7 @@ import { Skeleton } from "../components/Card";
 import { ConsumptionSparkline } from "../components/ConsumptionSparkline";
 import { Fact, FactsStrip } from "../components/FactsStrip";
 import { ConsumptionValue, Money, NumericText, NumRun, Percent } from "../components/Fmt";
-import { InfoIcon, PumpIcon } from "../components/icons";
+import { BatteryIcon, GaugeIcon, InfoIcon, PumpIcon } from "../components/icons";
 import { JournalEntryRow } from "../components/JournalEntryRow";
 import { serviceMileageWarning } from "../lib/journal/presentation";
 import { HomeSpotlight } from "../components/home/HomeSpotlight";
@@ -50,9 +50,13 @@ export function Home({ tablet = false }: { tablet?: boolean }) {
   useEffect(() => {
     if (tablet && !data.demo && !data.accountDeletionPending) trackUsage("tablet_home_seen");
   }, [tablet, data.demo, data.accountDeletionPending]);
+  const fuelLevel = data.activeVehicle && tank.estimate.available
+    ? data.loadingFillups || data.observationsStatus === "loading" ? null : displayTankLevel(tank.estimate)
+    : undefined;
   return <main className="home-page pt-safe" data-testid="home-page">
-    <div className="home-heading"><h1 className={tablet ? "tablet-home-title" : "sr-only"}>{tablet ? "בית הרכב" : "מצב הרכב"}</h1>
-      <AppHeader />
+    <div className="home-heading">
+      <h1 className={tablet ? "tablet-home-title" : "sr-only"}>{tablet ? "בית הרכב" : "מצב הרכב"}</h1>
+      <AppHeader tankLevel={fuelLevel} tankLow={isDisplayedTankLevelLow(fuelLevel ?? null, tank.estimate.reserveLevel)} />
     </div>
     <HomeBody key={`${vehicle.uid}/${data.activeVehicle?.id ?? "none"}`} stats={stats} tank={tank} enriching={enriching} tablet={tablet} />
   </main>;
@@ -84,7 +88,7 @@ function HomeBody({ stats, tank, enriching, tablet }: { stats: Stats; tank: Tank
   const pendingPaths = new Set(data.outbox.filter(operation => operation.status === "pending").map(operation => operation.path));
   const attentionPaths = new Set(data.outbox.filter(operation => operation.status === "failed" || operation.status === "conflict").map(operation => operation.path));
   const level = tank.estimate.available ? displayTankLevel(tank.estimate) : null;
-  const status = homeStatus({ hasFillups, level, low: level !== null && level <= tank.estimate.reserveLevel,
+  const status = homeStatus({ hasFillups, level, low: isDisplayedTankLevelLow(level, tank.estimate.reserveLevel),
     spotlightCount: spotlight.items.length, docs: active?.docs, today: vehicle.today });
 
   function openItem(item: SpotlightItem) {
@@ -114,27 +118,34 @@ function HomeBody({ stats, tank, enriching, tablet }: { stats: Stats; tank: Tank
       <Button onClick={() => navigate("/vehicle")}>לרכב שלי</Button>
     </section> : loading ? <HomeSkeleton /> : <>
       {incompleteHistory ? <p className="home-history-status" role="status" data-testid="home-history-incomplete">{ev ? "חלק מהיסטוריית הטעינות אינו זמין." : "חלק מהיסטוריית התדלוקים אינו זמין."}</p> : null}
-      {!hasFillups && !incompleteHistory ? <section className="home-empty" data-testid="home-first-fillup">
-        <span className="home-label"><NumericText>{vehicleLabel(active)}</NumericText></span>
-        <h2>{ev ? "מתחילים מהטעינה הבאה" : "מתחילים מהתדלוק הבא"}</h2>
-        <p>{ev ? "רושמים כמה חשמל נוסף, כמה שילמתם ומה הראה מד המרחק." : "שני תדלוקים עד הסוף ייתנו נקודת התחלה למדידת הצריכה."}</p>
-        <Button full data-testid="first-fillup" onClick={() => navigate("/fillup/new")}><PumpIcon size={22} />{ev ? "רישום הטעינה הראשונה" : "רישום התדלוק הראשון"}</Button>
-        {tank.estimate.available ? <button type="button" className="home-text-action" onClick={() => setTankEntry("gauge")}>עדכון המחוון</button> : null}
+      {!hasFillups && !incompleteHistory ? <section className="home-start-card" data-testid="home-first-fillup">
+        <div className="home-start-heading">
+          <span className="home-start-mark" aria-hidden="true">{ev ? <BatteryIcon size={21}/> : <PumpIcon size={21}/>}</span>
+          <div>
+            <span className="home-label"><NumericText>{vehicleLabel(active)}</NumericText></span>
+            <h2>{ev ? "מתחילים מהטעינה הבאה" : "מתחילים מהתדלוק הבא"}</h2>
+          </div>
+        </div>
+        <p>{ev ? "ברישום הראשון הוסיפו כמות חשמל, עלות ומד מרחק." : "אחרי שני תדלוקים מלאים אפשר למדוד את הצריכה."}</p>
+        <div className="home-start-actions">
+          <Button size="sm" data-testid="first-fillup" onClick={() => navigate("/fillup/new")}>{ev ? "רישום טעינה ראשונה" : "רישום תדלוק ראשון"}</Button>
+          {tank.estimate.available ? <Button size="sm" variant="ghost" data-testid="first-fillup-gauge" onClick={() => setTankEntry("gauge")}><GaugeIcon size={15} aria-hidden="true"/>עדכון המחוון</Button> : null}
+        </div>
       </section> : null}
       {tablet && <div className="tablet-home-overview">
         <TcoBlock tco={tco} />
         <TabletStations electric={ev} />
       </div>}
-      <FactsStrip label="הרכב במספרים" testId="home-facts" layout="tiles">
+      <FactsStrip label="הרכב במספרים" testId="home-facts" layout="tiles" className="home-metrics">
         <Fact testId="home-km-day" label="נוסע ביום" onClick={() => navigate("/vehicle")}
           sub={kmPerDay !== null && kmPerDay > 0 ? kmPerDay < .5 ? "פחות מקילומטר ביום" : <>כ־<NumRun>{int(kmPerDay * 30)}</NumRun> ק״מ בחודש</> : "אחרי כמה רישומים"}
-          value={kmPerDay !== null && kmPerDay >= .5 ? int(kmPerDay) : null} unit="ק״מ" />
+          value={kmPerDay !== null && kmPerDay >= .5 ? int(kmPerDay) : null} unit="ק״מ בממוצע" />
         <Fact testId="home-fuel-month" label={`${ev ? "חשמל" : "דלק"} ב${monthName}`} onClick={() => navigate("/stats?tab=spend")}
           sub={monthly === null ? "אין ממוצע מלא" : <>בד״כ <Money value={monthly} /> בחודש</>}
-          value={fuelMonth.value === null ? null : shekel(fuelMonth.value)} />
+          value={fuelMonth.value === null ? null : shekel(fuelMonth.value).split(CURRENCY_SEPARATOR)[0]} unit={`${CURRENCY_SEPARATOR}₪`} />
         {ev ? <Fact testId="home-energy-100" label="חשמל ל-100 ק״מ" onClick={() => navigate("/stats?tab=price")}
           sub={energy100 === null ? "אחרי כמה טעינות ונסיעות" : "לפי העלות והנסיעות שלך"}
-          value={energy100 === null ? null : shekel(energy100)} />
+          value={energy100 === null ? null : shekel(energy100).split(CURRENCY_SEPARATOR)[0]} unit={`${CURRENCY_SEPARATOR}₪`} />
           : <HomeFuelPrice vehicle={active} now={vehicle.now} open={priceOpen} onOpen={() => setPriceOpen(true)} onClose={() => setPriceOpen(false)} />}
       </FactsStrip>
       {!tablet && <TcoBlock tco={tco} />}

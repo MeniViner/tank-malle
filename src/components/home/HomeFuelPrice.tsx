@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useData } from "../../context/DataContext";
 import { useMarketFuelPrice } from "../../hooks/useMarketFuelPrice";
-import { fullDate, heMonthShort, monthYear, price } from "../../lib/format";
+import { CURRENCY_SEPARATOR, fullDate, heMonthShort, monthYear, price } from "../../lib/format";
 import { officialPriceHistory, type OfficialPricePoint } from "../../lib/home/presentation";
 import { discountedPrice, vehicleDiscount } from "../../lib/prices/discount";
 import { MARKET_PRICE_URL, marketPriceIsStale } from "../../lib/prices/marketSource";
@@ -56,7 +56,7 @@ function PriceCard({ vehicle, now, open, onOpen, onClose, lookup, market }: Prop
   const history = useMemo(() => fuel === "95" ? officialPriceHistory(prices, now).slice(-6) : [], [fuel, prices, now]);
   return <>
     <Fact testId="home-fuel-price" label={<NumericText>{label}</NumericText>} sub={caption}
-      value={value === null ? null : price(value)} unit="לליטר" onClick={onOpen} hasPopup="dialog" />
+      value={value === null ? null : price(value).split(CURRENCY_SEPARATOR)[0]} unit={`${CURRENCY_SEPARATOR}₪ לליטר`} onClick={onOpen} hasPopup="dialog" />
     <Sheet open={open} onClose={() => { setDiscountOpen(false); onClose(); }} title={<h2><NumericText>{name}</NumericText></h2>}>
       <div className="home-sheet-stack" data-testid="price-sheet">
         {value === null ? <NumRun block className="home-sheet-price">—</NumRun>

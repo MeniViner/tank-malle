@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { displayTankLevel } from "../../lib/tank/display";
+import { displayTankLevel, isDisplayedTankLevelLow } from "../../lib/tank/display";
 import { Skeleton } from "../Card";
 import { Gauge } from "../DesignPrimitives";
 import { Distance, Percent } from "../Fmt";
@@ -22,7 +22,7 @@ export function TankHero({ estimate, loading = false, onOpen }: TankHeroProps) {
 
   const level = displayTankLevel(estimate);
   const known = level !== null;
-  const low = known && level <= estimate.reserveLevel;
+  const low = isDisplayedTankLevelLow(level, estimate.reserveLevel);
   const qualifiedHabit = estimate.habit.canClaim || estimate.habit.overridden;
   const uncertainDate = estimate.expectedRefuel.status === "unknown" || estimate.expectedRefuel.status === "beyondHorizon";
 

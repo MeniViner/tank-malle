@@ -8,10 +8,11 @@ import { Avatar } from "./Avatar";
 import { CarSwitchSheet } from "./CarSwitchSheet";
 import { MiniPlate } from "./DesignPrimitives";
 import { NumericText } from "./Fmt";
-import { BellIcon, CarIcon, ChevronDown, CloseIcon } from "./icons";
+import { BellIcon, ChevronDown, CloseIcon } from "./icons";
 
 /** Home has one vehicle switcher and direct entries to notifications and Account. */
-export function AppHeader() {
+export function AppHeader({ tankLevel, tankLow = false }: { tankLevel?: number | null; tankLow?: boolean }) {
+  const fraction = tankLevel != null && Number.isFinite(tankLevel) ? Math.min(1, Math.max(0, tankLevel)) : null;
   const navigate = useNavigate();
   const { user } = useAuth();
   const { activeVehicle } = useData();
@@ -24,7 +25,7 @@ export function AppHeader() {
       aria-label={`החלפת רכב, ${label}${activeVehicle?.plateNumber ? `, לוחית ${formatPlate(activeVehicle.plateNumber)}` : ""}`}
       aria-description={activeVehicle ? "הרכב הפעיל" : "אין כרגע רכב פעיל"}
       aria-haspopup="dialog" aria-expanded={switchOpen} onClick={() => setSwitchOpen(true)}>
-      {activeVehicle?.plateNumber ? <MiniPlate plate={activeVehicle.plateNumber} /> : <CarIcon size={22} />}
+      {activeVehicle?.plateNumber ? <MiniPlate plate={activeVehicle.plateNumber} /> : null}
       <span className="tm-home-car-name"><NumericText>{label}</NumericText></span>
       <ChevronDown size={16} className="shrink-0" />
     </button>
@@ -35,12 +36,14 @@ export function AppHeader() {
         <BellIcon size={20} />{unread ? <span className="tm-header-unread" aria-hidden="true" /> : null}
       </button>
       <button type="button" className="tm-header-account" aria-label="חשבון" data-testid="open-account"
+        aria-description={tankLevel === undefined ? undefined : fraction === null ? "כמות הדלק לא ידועה" : `דלק במיכל: כ־${Math.round(fraction * 100)}%`}
         onClick={() => navigate("/account")}>
         <Avatar name={user?.displayName} photoURL={user?.photoURL} size={38} surface />
-        {/* A 2.5px accent ring like a small gauge arc, open at about half past ten. */}
-        <svg className="tm-header-ring" viewBox="0 0 44 44" aria-hidden="true" focusable="false" data-testid="avatar-ring">
-          <circle cx="22" cy="22" r="21" strokeDasharray="112 132" />
-        </svg>
+        {tankLevel !== undefined ? <svg className="tm-header-ring" viewBox="0 0 44 44" aria-hidden="true" focusable="false" data-testid="avatar-ring">
+          <circle className="tm-header-ring-track" cx="22" cy="22" r="21" strokeDasharray={fraction === null ? "2 3" : undefined} />
+          {fraction !== null && fraction > 0 ? <circle className="tm-header-ring-level" data-low={tankLow} cx="22" cy="22" r="21" pathLength="1"
+            transform="rotate(-90 22 22)" strokeDasharray={fraction < 1 ? `${fraction} 1` : undefined} /> : null}
+        </svg> : null}
       </button>
     </div>
     {switchOpen ? <CarSwitchSheet key={user?.uid} onClose={() => setSwitchOpen(false)} /> : null}
