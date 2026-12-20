@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Spinner } from "../components/Button";
 import { NumericText } from "../components/Fmt";
-import { CheckIcon, GoogleMark, TabPumpIcon } from "../components/icons";
+import { CheckIcon, ChevronEnd, GoogleMark, TabPumpIcon } from "../components/icons";
+import { nativeBuild } from "../lib/native/platform";
+import signInBrand from "../assets/tank-signin-brand.webp";
 import "../entry-design.css";
 
 import { measurementPreference, setMeasurement, subscribeMeasurement, trackUsage } from "../lib/monitoring/usage";
@@ -66,13 +68,8 @@ export function SignIn() {
     });
   }
 
-  return <main className="entry-page entry-signin" data-testid="signin">
-    <div className="entry-brand"><span className="entry-brand-mark"><TabPumpIcon size={22}/></span><span>טנק מלא</span></div>
-    <h1 className="entry-signin-title" data-testid="signin-title">כל מה שהרכב עולה. במקום אחד.</h1>
-    <p className="entry-intro">דלק או חשמל, טיפולים, ביטוח וטסט; צריכה אמיתית ותזכורות. לרכב פרטי ולרכב של העסק, גם בלי קליטה.</p>
-    <div className="entry-signin-space"/>
-    <form className="entry-signin-form" noValidate onSubmit={event => { event.preventDefault(); submit(emailOpen); }}>
-      <div className={"entry-consent" + (shake ? " entry-consent-shake" : "")}
+  const consentControls = <>
+    <div className={"entry-consent" + (shake ? " entry-consent-shake" : "")}
         onAnimationEnd={() => setShake(false)}>
         <label className="entry-consent-control" htmlFor={consentId}>
           <input ref={checkbox} id={consentId} type="checkbox" data-testid="signin-consent"
@@ -96,13 +93,30 @@ export function SignIn() {
       {invalidConsent ? <p id={consentId + "-error"} data-testid="signin-consent-error" className="entry-error" role="alert">
         צריך לסמן את התיבה כדי להמשיך
       </p> : null}
+  </>;
+  return <main className={`entry-page entry-signin${nativeBuild ? "" : " entry-signin-dashboard"}`} data-testid="signin">
+    {nativeBuild ? <>
+      <div className="entry-brand"><span className="entry-brand-mark"><TabPumpIcon size={22}/></span><span>טנק מלא</span></div>
+      <h1 className="entry-signin-title" data-testid="signin-title">כל מה שהרכב עולה. במקום אחד.</h1>
+      <p className="entry-intro">דלק או חשמל, טיפולים, ביטוח וטסט; צריכה אמיתית ותזכורות. לרכב פרטי ולרכב של העסק, גם בלי קליטה.</p>
+      <div className="entry-signin-space"/>
+    </> : <header className="entry-signin-hero">
+      <SignInGauge />
+      <div className="entry-brand"><img src={signInBrand} width="44" height="44" alt=""/><span>טנק מלא</span></div>
+      <h1 className="entry-signin-title" data-testid="signin-title">כמה הרכב <span>באמת עולה?</span></h1>
+      <p className="entry-intro">מדלק וחניה ועד ביטוח וטיפולים.</p>
+    </header>}
+    <form className="entry-signin-form" noValidate onSubmit={event => { event.preventDefault(); submit(emailOpen); }}>
+      {nativeBuild ? consentControls : <h2 className="entry-signin-heading" data-testid="signin-heading">כניסה לחשבון</h2>}
+      <div className={nativeBuild ? "entry-signin-native-actions" : "entry-signin-actions"}>
       <button type={emailOpen ? "button" : "submit"} onClick={emailOpen ? () => submit() : undefined} className="entry-google" data-testid="signin-google" disabled={signingIn} aria-busy={signingIn || undefined}>
         {signingIn ? <Spinner/> : <GoogleMark size={22}/>}
-        <span>{signingIn ? "מתחברים…" : <>התחברות עם <bdi dir="ltr">Google</bdi></>}</span>
+        <span>{signingIn ? "מתחברים…" : <>{nativeBuild ? "התחברות עם" : "כניסה עם"} <bdi dir="ltr">Google</bdi></>}</span>
       </button>
       <button type="button" className="entry-email-toggle" data-testid="signin-email-toggle" aria-expanded={emailOpen} aria-controls={consentId + "-email"} disabled={signingIn}
         onClick={() => { setEmailOpen(open => !open); setPassword(""); setCredentialsInvalid(false); }}>
-        {emailOpen ? "סגירת כניסה באימייל" : "התחברות עם אימייל וסיסמה"}
+        {emailOpen ? "סגירת כניסה באימייל" : nativeBuild ? "התחברות עם אימייל וסיסמה" : "כניסה עם אימייל וסיסמה"}
+        {!nativeBuild && <span aria-hidden="true"><ChevronEnd size={16}/></span>}
       </button>
       {emailOpen ? <div id={consentId + "-email"} className="entry-email-fields">
         <label>אימייל<input type="email" name="email" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} disabled={signingIn}
@@ -114,7 +128,19 @@ export function SignIn() {
         <p className="entry-trust">לחשבון קיים עם סיסמה. אפשר גם להמשיך עם Google.</p>
       </div> : null}
       {error ? <p data-testid="signin-auth-error" className="entry-error" role="alert"><NumericText>{error}</NumericText></p> : null}
-      <p className="entry-trust">הנתונים נשמרים בחשבון שלכם.</p>
+      <p className="entry-trust">{!nativeBuild && <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3.75" y="7" width="8.5" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>} הנתונים נשמרים בחשבון שלכם.</p>
+      </div>
+      {!nativeBuild && <div className="entry-signin-footer">{consentControls}</div>}
     </form>
   </main>;
+}
+
+const gaugeTicks = Array.from({length:23},(_,index)=>({angle:-142+index*13,major:index%4===0}));
+function SignInGauge(){
+  return <svg className="entry-signin-gauge" viewBox="0 0 200 200" aria-hidden="true">
+    <circle cx="100" cy="100" r="76" fill="none" stroke="#b39b62" opacity=".19"/>
+    <circle cx="100" cy="100" r="65" fill="none" stroke="#b39b62" opacity=".12"/>
+    {gaugeTicks.map(({angle,major})=><path key={angle} d={`M100 7v${major ? 12 : 5}`} stroke={angle < -5 ? "#daba63" : "#8d7d56"} strokeWidth={major?2:1} opacity={angle < -5 ? .48 : .27} transform={`rotate(${angle} 100 100)`}/>)}
+    <path d="m94 101 57-66-43 75z" fill="#e0ac44" opacity=".62"/><circle cx="100" cy="104" r="8.5" fill="#282216" stroke="#d4a33c" strokeWidth="2.2"/>
+  </svg>;
 }
