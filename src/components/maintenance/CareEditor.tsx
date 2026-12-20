@@ -1,9 +1,9 @@
 import { stopLocationNote, type ParkedStop } from '../../lib/native/parkedStops';
 import { careDraftKey, readCareDraft, writeCareDraft, removeCareDraft } from '../../lib/maintenance/draft';
 import { useAppUpdateBlocker } from '../../hooks/useAppUpdateBlocker';
-import { useState, useRef, useEffect, type ReactNode } from 'react';
+import { useState, useRef, useEffect, useCallback, lazy, Suspense, type ReactNode } from 'react';
 import { CareGlyph } from './CareGlyph';
-import { CheckIcon, ChevronStart, ChevronEnd, CloseIcon, InfoIcon } from '../icons';
+import { CheckIcon, ChevronStart, ChevronEnd, CloseIcon, InfoIcon, UploadIcon } from '../icons';
 import { ExcludeInfoSheet } from './ExcludeInfoSheet';
 import { Field } from '../Field';
 import { CivilDateField } from '../CivilDateField';
@@ -13,30 +13,37 @@ import { NumericText, NumRun } from '../Fmt';
 import { Toggle } from '../Segmented';
 import { Sheet, ConfirmDialog } from '../Sheet';
 import { useAccountScope } from '../account/useAccountScope';
-import { JOBS, EXPENSES, localDay, validCareRecord, type CareCollection, type CareRecord, type Job, type MaintenancePlan } from '../../lib/maintenance/model';
+import { JOBS, EXPENSES, localDay, validCareRecord, type CareCollection, type CareRecord, type Job, type MaintenancePlan, type VehicleExpense } from '../../lib/maintenance/model';
 import type { PlanDefaults } from '../../lib/maintenance/nextReminder';
 import { parseNumberInput } from '../../lib/numeric';
 import { vehicleDay } from '../../lib/vehicle/format';
 import { int } from '../../lib/format';
 import { formatCivilDay, parseCivilDay } from '../../lib/civilDate';
+import { parkingPlaces, parkingCities, possibleParkingDuplicates, parkingMetaOf, parkingNotesBody, composeParkingNotes, parkingTimeOf, validParkingTime } from '../../lib/maintenance/parking';
+import { ParkingDateTimeFields } from './ParkingDateTimeFields';
+import { ParkingLocationControl } from './ParkingLocationControl';
+import type { ParkingLocationMatch } from '../../lib/maintenance/parkingLocation';
+import { nativeBuild } from '../../lib/native/platform';
+import { trackUsage } from '../../lib/monitoring/usage';
 import '../../care-entry-design.css';
+const ParkingReceiptImport = lazy(() => import('./ParkingReceiptImport'));
 
 const TITLES: Record<CareCollection,string> = { serviceEvents: 'טיפול שבוצע', maintenancePlans: 'תזכורת לטיפול', vehicleExpenses: 'הוצאה לרכב', odometerReadings: 'עדכון קילומטראז׳' };
 export function SelectField({ label, value, onChange, children }: { label: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
   return <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">{label}<select aria-label={label} className="min-h-12 w-full min-w-0 rounded-md border border-line-control bg-surface p-3 text-base text-ink" value={value} onChange={e=>onChange(e.target.value)}>{children}</select></label>;
 }
-export function CareEditor({ stop, uid, vehicleId, collection, record: currentRecord, plans, completePlan, initialJob, currentOdometer, odometerIntent, completionDefaults, planDefaults, onClose, onSave }: {
+export function CareEditor({ stop, uid, vehicleId, collection, record: currentRecord, plans, completePlan, initialJob, initialExpense, parkingHistory = [], onParkingReminder, currentOdometer, odometerIntent, completionDefaults, planDefaults, onClose, onSave }: {
   stop?: ParkedStop;
   uid: string; vehicleId: string; collection: CareCollection; record?: CareRecord; plans: MaintenancePlan[]; completePlan?: MaintenancePlan;
   completionDefaults?: {costAgorot:number|null;garage:string;odometer:number|null;previousDay:string|null};
-  initialJob?: Job; odometerIntent?: 'current';
+  initialJob?: Job; initialExpense?: VehicleExpense['category']; parkingHistory?: VehicleExpense[]; onParkingReminder?:()=>void; odometerIntent?: 'current';
   /** A reminder offered right after a service: title, next date and km, and the repeat it implies. */
   planDefaults?: PlanDefaults;
   currentOdometer?: {day:string;odometer:number;ambiguous:boolean;minimum:number;maximum:number} | null;
   onClose: () => void; onSave: (record: CareRecord, base?: CareRecord, onAccepted?: () => void) => Promise<void>;
 }) {
   // An offered reminder keeps its own draft: an unrelated reminder left half-written must not replace the offered values.
-  const draftKey = careDraftKey(uid, vehicleId, collection, currentRecord?.id ?? (stop ? 'stop-'+stop.id : completePlan ? `complete-${completePlan.id}` : planDefaults ? `offer-${planDefaults.job}-${planDefaults.dueDay}` : 'new'));
+  const draftKey = careDraftKey(uid, vehicleId, collection, currentRecord?.id ?? (stop ? 'stop-'+stop.id : completePlan ? `complete-${completePlan.id}` : planDefaults ? `offer-${planDefaults.job}-${planDefaults.dueDay}` : initialExpense ? 'new-'+initialExpense : 'new'));
   const [restored] = useState(() => readCareDraft(draftKey));
   const [record] = useState(() => restored?.base && validCareRecord(collection, restored.base) ? restored.base : currentRecord);
   function restore<T>(key: string, fallback: T): T {
@@ -48,7 +55,7 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
   const plan = record && 'dueDay' in record ? record : null;
   const [id] = useState(() => restore('id', record?.id ?? (stop ? 'stop-'+stop.id : crypto.randomUUID())));
   const captureEditor = useAccountScope(`${uid}/${vehicleId}/${collection}/${id}`);
-  const [title,setTitle] = useState(() => restore('title', record && 'title' in record ? record.title : completePlan?.title ?? planDefaults?.title ?? (initialJob ? JOBS[initialJob] : '')));
+  const [title,setTitle] = useState(() => restore('title', record && 'title' in record ? record.title : completePlan?.title ?? planDefaults?.title ?? (initialJob ? JOBS[initialJob] : initialExpense ? EXPENSES[initialExpense] : '')));
   const [titleAuthored,setTitleAuthored] = useState(() => restore('titleAuthored',!!record || !!completePlan || !!restored?.fields.title));
   const [day,setDay] = useState(() => {
     const draft = restore('day', record && 'day' in record ? record.day : localDay(stop ? new Date(stop.at) : undefined));
@@ -58,8 +65,14 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
   const latestOdometer = currentOdometer ? currentOdometer.ambiguous ? currentOdometer.maximum : currentOdometer.odometer : null;
   const odoPlaceholder = latestOdometer !== null ? String(latestOdometer) : '0';
   const [odo,setOdo] = useState(() => restore('odo', record && 'odometer' in record ? record.odometer === null ? '' : String(record.odometer) : completionDefaults?.odometer != null ? String(completionDefaults.odometer) : ''));
-  const [cost,setCost] = useState(() => restore('cost', record && 'costAgorot' in record ? record.costAgorot === null ? '' : String(record.costAgorot / 100) : completionDefaults?.costAgorot != null ? String(completionDefaults.costAgorot / 100) : ''));
-  const [notes,setNotes] = useState(() => restore('notes', record?.notes ?? stopLocationNote(stop)));
+  const [cost,setCost] = useState(() => restore('cost', record && 'costAgorot' in record ? record.costAgorot === null ? '' : String(record.costAgorot / 100) : completionDefaults?.costAgorot != null ? String(completionDefaults.costAgorot / 100) : initialExpense==='parking' && !nativeBuild ? '0' : ''));
+  const [parkingTimeAuthored,setParkingTimeAuthored] = useState(() => restore('parkingTimeAuthored', Boolean(record && parkingTimeOf(record))));
+  const [parkingTime,setParkingTime] = useState(() => {
+    const now = new Date();
+    const local = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+    return restore('parkingTime', record && 'category' in record && record.category==='parking' ? parkingTimeOf(record) : initialExpense==='parking' && !nativeBuild ? local : '');
+  });
+  const [notes,setNotes] = useState(() => restore('notes', record?.notes ? (record && 'category' in record && record.category === 'parking' ? parkingNotesBody(record.notes) : record.notes) : stopLocationNote(stop)));
   const [garage,setGarage] = useState(() => restore('garage', service?.garage ?? completionDefaults?.garage ?? ''));
   const [jobs,setJobs] = useState<Job[]>(() => restore('jobs', service?.jobs ?? (completePlan ? [completePlan.job] : [])));
   const [completed,setCompleted] = useState(() => restore('completed', service?.completedPlanIds ?? (completePlan ? [completePlan.id] : [])));
@@ -74,11 +87,22 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
   const [basis,setBasis] = useState<MaintenancePlan['basis']>(() => restore('basis', plan?.basis ?? (planDefaults ? 'completion' : 'manual')));
   const [source,setSource] = useState<MaintenancePlan['source']>(() => restore('source', plan?.source ?? 'owner'));
   const [active,setActive] = useState(() => restore('active', plan?.active ?? true));
-  const [category,setCategory] = useState(() => restore('category', record && 'category' in record ? record.category : 'other'));
+  const [category,setCategory] = useState(() => restore('category', record && 'category' in record ? record.category : initialExpense ?? 'other'));
+  const [parkingCity,setParkingCity] = useState(() => restore('parkingCity',record && 'category' in record ? parkingMetaOf(record).city : ''));
+  const [parkingPlace,setParkingPlace] = useState(() => restore('parkingPlace',record && 'category' in record ? parkingMetaOf(record).place : ''));
+  const parkingTouched = useRef({city:false,place:false});
+  const setCityByUser = (value:string) => {parkingTouched.current.city=true;setParkingCity(value);};
+  const setPlaceByUser = (value:string) => {parkingTouched.current.place=true;setParkingPlace(value);};
+  const fillParkingLocation = useCallback((match:ParkingLocationMatch)=>{
+    if(match.city&&!parkingTouched.current.city)setParkingCity(previous=>previous||match.city);
+    if(match.place&&!parkingTouched.current.place)setParkingPlace(previous=>previous||match.place);
+  },[]);
+  const [receiptOpen,setReceiptOpen] = useState(false);
+  const [duplicateConfirmed,setDuplicateConfirmed] = useState('');
   // "לכלול בעלות הרכב" (default included). Off ⇒ `excluded: true`; preserved through edits and drafts.
   const [excluded,setExcluded] = useState(() => restore('excluded', !!record && 'category' in record && record.excluded === true));
   const [excludeInfo,setExcludeInfo] = useState(false);
-  const [step,setStep] = useState(() => restore('_step', record || completePlan || initialJob || restored || collection === 'odometerReadings' ? 1 : 0));
+  const [step,setStep] = useState(() => restore('_step', record || completePlan || initialJob || initialExpense || restored || collection === 'odometerReadings' ? 1 : 0));
   const heading = useRef<HTMLHeadingElement>(null);
   const [linkedOpen,setLinkedOpen] = useState(completed.length>0);
   useEffect(()=>{heading.current?.focus();},[step]);
@@ -89,7 +113,7 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
   const [error,setError] = useState('');
   const errorMessage = useRef<HTMLParagraphElement>(null);
   useEffect(()=>{if(error)errorMessage.current?.focus();},[error]);
-  const signature=JSON.stringify({id,title,titleAuthored,day,odo,cost,notes,garage,jobs,completed,job,dueDay,dueOdo,months,km,basis,source,active,category,excluded});
+  const signature=JSON.stringify({id,title,titleAuthored,day,odo,cost,notes,garage,jobs,completed,job,dueDay,dueOdo,months,km,basis,source,active,category,excluded,parkingCity,parkingPlace,parkingTime,parkingTimeAuthored});
   const [original]=useState(signature);
   const [storageFailed,setStorageFailed] = useState(false);
   const saved = useRef(false);
@@ -118,10 +142,19 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
     const base = { id, schemaVersion: 1 as const, version: (record?.version ?? 0)+1, notes: notes.trim() };
     const next: CareRecord = collection === 'serviceEvents' ? { ...base, title: title.trim(), day: recordDay!, odometer: optionalNumber(odo), costAgorot: cents, garage: garage.trim(), jobs, completedPlanIds: completed }
       : collection === 'maintenancePlans' ? { ...base, title: title.trim(), job, dueDay: targetDay, dueOdometer: optionalNumber(dueOdo), intervalMonths: basis === 'manual' ? null : optionalNumber(months), intervalKm: basis === 'manual' ? null : optionalNumber(km), basis, source, active }
-      : collection === 'vehicleExpenses' ? { ...base, title: title.trim(), day: recordDay!, category, costAgorot: cents, ...(excluded ? { excluded: true } : {}) }
+      : collection === 'vehicleExpenses' ? { ...base, notes: category === 'parking' ? composeParkingNotes(notes.trim(), parkingCity.trim(), parkingPlace.trim(), parkingTime) : base.notes, title: category === 'parking' && !titleAuthored && parkingPlace.trim() ? parkingPlace.trim() : title.trim(), day: recordDay!, category, costAgorot: cents, ...(excluded ? { excluded: true } : {}) }
       : { ...base, day: recordDay!, odometer: optionalNumber(odo) as number, notes: notes.trim() };
+    if (collection === 'vehicleExpenses' && category === 'parking' && parkingTime && !validParkingTime(parkingTime)) {setError('בחרו שעת חניה תקינה.');return;}
+    if (collection === 'vehicleExpenses' && category === 'parking' && next.notes.length > 2000) {
+      setError('ההערה ופרטי החניה ארוכים מדי יחד. קצרו את ההערה ונסו שוב.'); return;
+    }
     if (!validCareRecord(collection,next) || (collection !== 'maintenancePlans' && recordDay! > localDay())) {
       setError(collection === 'maintenancePlans' ? 'יש להזין שם ויעד בתאריך או בק״מ. מרווח חזרה צריך להיות מספר שלם וחיובי, עם יעד מתאים.' : 'בדקו את השדות: תאריך עד היום, שם, קילומטראז׳ שלם ועלות שאינה שלילית (עד שתי ספרות אחרי הנקודה).'); return;
+    }
+    if (!record && 'category' in next && next.category === 'parking' && possibleParkingDuplicates(parkingHistory,next).length && duplicateConfirmed !== signature) {
+      setError('כבר קיימת חניה דומה בתאריך ובסכום הזה. בדקו ביומן, או אשרו שמדובר בחניה נוספת.');
+      setDuplicateConfirmed(signature);
+      return;
     }
     // This is a confirmation for a deliberately current reading only. Existing
     // records, historical dates, services, imports and the mileage engine retain
@@ -162,6 +195,16 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
     : planMode?'מתי להזכיר לך?':odometerMode?'עדכון קילומטראז׳'
       : record?serviceMode?'עריכת טיפול':'עריכת הוצאה'
         : title.trim()||selectedLabel;
+  const setParkingDay = (value:string)=>{
+    setDay(value);
+    const parsed=parseCivilDay(value);
+    if(!parkingTimeAuthored&&parsed&&parsed!==localDay())setParkingTime('');
+  };
+  const parkingMode=expenseMode&&category==='parking';
+  const parkingQuick=initialExpense==='parking'&&!record;
+  const parkingCompact=parkingMode&&step===1&&!nativeBuild;
+  const parkingCategoryBack=parkingCompact&&!parkingQuick&&!record;
+  const suggestions=parkingMode?parkingPlaces(parkingHistory,parkingCity,parkingPlace):[];
   const showTitle=fullHeight&&(!!record||(serviceMode&&jobs.includes('custom'))||(expenseMode&&category==='other'));
   const hasExtraDetails=planMode||serviceMode||expenseMode&&!showTitle;
   const notesField=<label className="care-entry-notes">
@@ -172,21 +215,26 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
   </label>;
   const titleField=<Field label="תיאור" data-testid="care-title" dir="auto" maxLength={120} value={title}
     onChange={e=>{setTitle(e.target.value);setTitleAuthored(true);}}/>;
-  const customHeader=fullHeight?<div className="care-entry-top">
-    <button type="button" className="tm-icon-button" data-modal-initial-focus
+  const customHeader=parkingCompact?<header className={`care-parking-top${parkingCategoryBack?' care-parking-top-back':''}`} data-testid="parking-form-header">
+    {parkingCategoryBack&&<button type="button" className="tm-icon-button" data-testid="care-back" disabled={busy} aria-label="חזרה לבחירה" onClick={()=>setStep(0)}><ChevronEnd size={22}/></button>}
+    <h3 ref={heading} tabIndex={-1}>{record?'עריכת חניה':'חניתי'}</h3>
+    <Button size="sm" variant="line" data-testid="parking-receipt-open" aria-label="ייבוא או סריקת קבלת חניה" disabled={busy} onClick={()=>setReceiptOpen(true)}><UploadIcon size={16}/>ייבוא קבלה</Button>
+    <button type="button" className="tm-icon-button" data-modal-initial-focus data-testid="care-close" disabled={busy} aria-label="סגירה" onClick={close}><CloseIcon size={20}/></button>
+  </header>:fullHeight?<div className="care-entry-top">
+    {parkingQuick?<span className="care-entry-top-spacer" aria-hidden="true"/>:<button type="button" className="tm-icon-button" data-modal-initial-focus
       data-testid={step===1?'care-back':'care-close'} disabled={busy}
       aria-label={step===1?'חזרה לבחירה':'סגירה'} onClick={step===1?()=>setStep(0):close}>
       {step===1?<ChevronEnd size={22}/>:<CloseIcon size={22}/>}
-    </button>
-    <span data-testid="care-step" data-step={step+1} className="care-entry-step" aria-label={'שלב '+(step+1)+' מתוך 2'}>
+    </button>}
+    {parkingQuick?<span/>:<span data-testid="care-step" data-step={step+1} className="care-entry-step" aria-label={'שלב '+(step+1)+' מתוך 2'}>
       <NumRun>{step+1} / 2</NumRun>
-    </span>
-    {step===1?<button type="button" className="tm-icon-button" data-testid="care-close" disabled={busy}
+    </span>}
+    {step===1?<button type="button" className="tm-icon-button" data-modal-initial-focus={parkingQuick||undefined} data-testid="care-close" disabled={busy}
       aria-label="סגירה" onClick={close}><CloseIcon size={22}/></button>:<span className="care-entry-top-spacer" aria-hidden="true"/>}
   </div>:undefined;
 
-  return <><Sheet open onClose={close} title={(record?'עריכת ':'')+TITLES[collection]}
-    className={fullHeight?'care-entry-sheet':odometerMode?'care-odometer-sheet':''}
+  return <><Sheet open onClose={close} title={parkingQuick?'חניתי':(record?'עריכת ':'')+TITLES[collection]}
+    className={fullHeight?`care-entry-sheet${parkingCompact?' care-parking-compact':''}`:odometerMode?'care-odometer-sheet':''}
     header={customHeader} atmosphereRoute={serviceMode?'/service':expenseMode?'/expense':undefined}>
     <form data-testid="care-entry" data-collection={collection} data-mode={record?'edit':'create'}
       className={'care-editor'+(!planMode?' care-v2-editor':'')} aria-busy={busy||undefined}
@@ -194,7 +242,7 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
       <div className={fullHeight?'care-entry-scroll':'care-entry-sheet-content'} data-testid={fullHeight?'care-scroll':'care-sheet-content'}>
         <fieldset disabled={busy} className="care-entry-fields">
           {restored?<p role="status" data-testid="care-draft-restored" className="care-restored"><CheckIcon size={17}/>הטיוטה שוחזרה</p>:null}
-          {!odometerMode?<div className={'care-step-heading'+(fullHeight?' care-entry-heading':'')}>
+          {!odometerMode&&!parkingCompact?<div className={'care-step-heading'+(fullHeight?' care-entry-heading':'')}>
             {!fullHeight&&step===0?<span><NumRun>1 / 2</NumRun></span>:null}
             <h3 ref={heading} tabIndex={-1}><NumericText>{entryHeading}</NumericText></h3>
             {serviceMode&&step===0?<p className="care-multi-hint" data-testid="care-multi-hint">אפשר לסמן כמה עבודות יחד. כולן נרשמות כטיפול אחד</p>:null}
@@ -220,6 +268,36 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
                 :'העלות נרשמת פעם אחת, על כל העבודות יחד.'}
             </p>:expenseMode?<p className="care-quiet-note">גם כסף שהוחזר לכם נכנס לכאן.</p>
               :<p className="care-quiet-note">בוחרים טיפול, ואז קובעים מועד לפי ההנחיות שלכם.</p>}
+          </>:parkingCompact?<>
+            <Field label="עלות כוללת" data-testid="care-cost" inputMode="decimal" value={cost} placeholder="0" onChange={e=>setCost(e.target.value)} suffix="₪"/>
+            <div className="care-parking-pair">
+              <Field label="עיר" data-testid="parking-city" dir="auto" maxLength={120} value={parkingCity} onChange={e=>setCityByUser(e.target.value)} list="parking-cities"/>
+              <Field label="חניון / מקום" data-testid="parking-place" dir="auto" maxLength={120} value={parkingPlace} onChange={e=>setPlaceByUser(e.target.value)}/>
+              <datalist id="parking-cities">{parkingCities(parkingHistory).map(city=><option key={city} value={city}/>)}</datalist>
+            </div>
+            <ParkingLocationControl auto={!record && !restored} onMatch={fillParkingLocation}/>
+            {suggestions.length?<details className="care-parking-history" data-testid="parking-suggestions">
+              <summary><span>חניונים מההיסטוריה</span><ChevronStart size={14} aria-hidden="true"/></summary>
+              <div className="care-parking-history-row" data-testid="parking-history-row" aria-label="חניונים ששמרתם">
+                {suggestions.map(item=><button type="button" className="tm-vehicle-chip" key={JSON.stringify([item.city,item.place])}
+                  onClick={()=>{setCityByUser(item.city);setPlaceByUser(item.place);}}>{item.place}{item.city?' · '+item.city:''}</button>)}
+              </div>
+            </details>:null}
+            <ParkingDateTimeFields day={day} time={parkingTime} onDay={setParkingDay}
+              onTime={value=>{setParkingTime(value);setParkingTimeAuthored(true);}}/>
+            {onParkingReminder && <button type="button" className="care-parking-reminder-control" data-testid="parking-reminder-enable" onClick={onParkingReminder} aria-haspopup="dialog">
+              <span><b>הפעלת תזכורת</b><small>לבחור טיימר או שעה לסיום החניה</small></span><ChevronStart size={19}/>
+            </button>}
+            <details className="care-disclosure care-parking-more">
+              <summary><span>הערות ועוד פרטים</span></summary>
+              <div className="care-entry-extra">{titleField}{notesField}
+                <div className="v3-toggle-row care-ownership-toggle" data-testid="care-ownership">
+                  <span><span>לכלול בעלות הרכב</span><small>{excluded?'יישאר ביומן, בלי להיכנס לעלות החודשית ולממוצעים':'נכנס ל״כמה הרכב עולה לך״ ולממוצעים'}</small></span>
+                  <button type="button" className="v3-info-button" aria-label="מה זה לכלול בעלות הרכב?" aria-haspopup="dialog" data-testid="care-ownership-info" onClick={()=>setExcludeInfo(true)}><InfoIcon size={18}/></button>
+                  <Toggle ariaLabel="לכלול בעלות הרכב" checked={!excluded} onChange={checked=>setExcluded(!checked)}/>
+                </div>
+              </div>
+            </details>
           </>:<>
             {!odometerMode&&!fullHeight?<button type="button" className="care-selection"
               aria-label="שינוי סוג הרשומה" data-testid="care-selection" onClick={()=>setStep(0)}>
@@ -242,6 +320,17 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
                   {expenseMode&&category==='refund'?'סכום חיובי שהוחזר לכם':<NumericText>ריק אם לא ידוע · 0 אם לא שילמתם</NumericText>}
                 </p>
               </div>:null}
+            {parkingMode?<div className="care-parking-details">
+              <Button type="button" variant="line" full data-testid="parking-receipt-open" onClick={()=>setReceiptOpen(true)}>סריקת קבלת חניה</Button>
+              <Field label="עיר (רשות)" data-testid="parking-city" dir="auto" maxLength={120} value={parkingCity} onChange={e=>setCityByUser(e.target.value)} list="parking-cities"/>
+              <datalist id="parking-cities">{parkingCities(parkingHistory).map(city=><option key={city} value={city}/>)}</datalist>
+              <Field label="חניון / מקום (רשות)" data-testid="parking-place" dir="auto" maxLength={120} value={parkingPlace} onChange={e=>setPlaceByUser(e.target.value)}/>
+              {suggestions.length?<div className="care-parking-suggestions" data-testid="parking-suggestions"><small>חניונים מההיסטוריה</small>
+                {suggestions.map(item=><button type="button" className="tm-vehicle-chip" key={JSON.stringify([item.city,item.place])}
+                  onClick={()=>{setCityByUser(item.city);setPlaceByUser(item.place);}}>{item.place}{item.city?' · '+item.city:''}</button>)}
+              </div>:null}
+              {onParkingReminder && <Button type="button" variant="ghost" full onClick={onParkingReminder}>ניהול תזכורת חניה</Button>}
+            </div>:null}
               {expenseMode?<div className="v3-toggle-row care-ownership-toggle" data-testid="care-ownership">
                 <span><span>לכלול בעלות הרכב</span><small>{excluded?'יישאר ביומן, בלי להיכנס לעלות החודשית ולממוצעים':'נכנס ל״כמה הרכב עולה לך״ ולממוצעים'}</small></span>
                 <button type="button" className="v3-info-button" aria-label="מה זה לכלול בעלות הרכב?" aria-haspopup="dialog"
@@ -318,14 +407,20 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
       </div>
       <div className={'care-editor-footer'+(fullHeight?' care-entry-footer':'')}>
         {step===0&&serviceMode?<Button type="submit" data-testid="care-next" aria-label="המשך לפרטי הטיפול" full disabled={!jobs.length||busy}>המשך<ChevronStart size={18}/></Button>
-          :step===1?<Button type="submit" data-testid="care-save" aria-label={'שמירת '+TITLES[collection]} loading={busy} full>{fullHeight?'שמירה':'שמירת '+TITLES[collection]}</Button>:null}
+          :step===1?<Button type="submit" data-testid="care-save" aria-label={'שמירת '+TITLES[collection]} loading={busy} full>{duplicateConfirmed===signature?'שמירת חניה נוספת':fullHeight?'שמירה':'שמירת '+TITLES[collection]}</Button>:null}
         {dirty?<div className="care-draft-status" data-testid="care-draft" data-draft-state={storageFailed?'failed':'saved'}>
           <span>{storageFailed?'הטיוטה לא נשמרה':'טיוטה נשמרת במכשיר'}</span>
           <button type="button" disabled={busy} onClick={()=>setDiscard(true)}>מחיקת הטיוטה</button>
         </div>:null}
       </div>
     </form>
-  </Sheet><ExcludeInfoSheet open={excludeInfo} onClose={()=>setExcludeInfo(false)}/><ConfirmDialog open={discard} title="למחוק את הטיוטה?" body="הפרטים שערכתם עדיין לא נשמרו ביומן."
+  </Sheet>{receiptOpen?<Suspense fallback={null}><ParkingReceiptImport onClose={()=>setReceiptOpen(false)} onApply={candidate=>{
+    if(candidate.total!=='')setCost(candidate.total);
+    if(candidate.day)setParkingDay(formatCivilDay(candidate.day));
+    if(candidate.city)setCityByUser(candidate.city);
+    if(candidate.place)setPlaceByUser(candidate.place);
+    trackUsage('parking_receipt_applied');setReceiptOpen(false);
+  }}/></Suspense>:null}<ExcludeInfoSheet open={excludeInfo} onClose={()=>setExcludeInfo(false)}/><ConfirmDialog open={discard} title="למחוק את הטיוטה?" body="הפרטים שערכתם עדיין לא נשמרו ביומן."
     confirmLabel="יציאה ללא שמירה" cancelLabel="המשך עריכה"
     onConfirm={()=>{if(!removeCareDraft(draftKey)){setError('לא ניתן למחוק את הטיוטה מהמכשיר. נסו שוב.');setDiscard(false);return;}saved.current=true;onClose();}}
     onCancel={()=>setDiscard(false)}/>

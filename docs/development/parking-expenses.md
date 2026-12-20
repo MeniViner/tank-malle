@@ -1,0 +1,21 @@
+# Parking expenses (Parking quick action)
+
+Base: main at 87f9a8611eb7f502a7901e8b27db7aad727b3651.
+
+- On the web Home screen, the existing refuel/charge FAB shares its 72px slot with the light parking action. Swipe, choose a dot or tap one of the two arrows below the dots; the four tabs and original refuel route remain.
+- Reuses the existing vehicleExpenses parking category, scoped durable editor, journal, ownership/TCO, whole-shekel display, and offline outbox. City and place are optional, user-confirmed fields stored as readable marker lines inside the existing `notes` field (`🅿 חניון: …` / `🅿 עיר: …`), so every released build and the deployed Firestore rules keep accepting and counting parking records unchanged and no rules deploy is required before writes. Repeat-place suggestions are account/vehicle history only and never prefill old prices.
+- Parking spend detail honors selected civil-day range, excluded expenses, unknown costs, free parking and legacy records without city/place. CSV and complete JSON backups preserve metadata.
+- Receipt photo OCR uses local, lazy-loaded Tesseract Hebrew + English models (no third-party request, image upload, AI call or raw receipt persistence). PDF with embedded text and pasted text use explicit labelled fields. Ambiguous fields remain empty; user reviews before transferring into the editable form. A similar date/amount/place warns before a second expense is saved. It is not an exact cross-device receipt identity guarantee.
+- OCR assets are loaded on demand rather than adding ~7 MB to each PWA precache; they are cached after use. Native packaging includes them. Cold offline OCR on the web may be unavailable; manual entry remains available.
+- With location permission, the web form checks a same-origin ODbL snapshot of named polygons entirely on-device. The GPS fix is neither sent nor saved. It suggests only city and identified parking polygons that safely contain the location; boundary, low-accuracy, denied and unmapped results remain editable/blank. Data and attribution: `public/parking-location/v1/README.txt`. No live payment or automatic charge.
+- Owner-console usage follows existing opt-in event counters: entry opens, successful local saves, receipt attempts/applied/failed. No city, amount, location or receipt text are reported.
+
+## Web parking reminder
+
+Parking date and 24-hour time are equal-width controls; the date is shown with two year digits, while its full year stays in the record. The optional reminder control inside the compact parking form opens a prompt that accepts whole minutes or a device-local clock time, with the actual date/time shown before a clock confirmation. A local, account-scoped reminder persists in this browser and fires while the page is running, or when it resumes/reopens if overdue. Browser notification permission is optional. It does not wake a closed or suspended site. The saved-reminder view separates the site reminder from the optional calendar export. Export triggers a download only; the device calendar alarm requires importing and saving the file with alerts enabled. An explicit background delivery service would be separate. This is web-only; do not publish it as OTA.
+
+## Release gates
+
+Backward compatibility is resolved by compatible storage: parking metadata lives inside `notes`, which the exact-key allowlist in older builds and the live Firestore rules already accept, so older clients read and count these records normally (they show the marker lines as notes text) and no rules deploy is needed before writes. The OCR assets add npm dependencies, which changes the OTA runtime fingerprint (package-lock.json is hashed into it): already-installed Android wrappers will not see this bundle on their OTA channel, so reaching the installed app requires a new wrapper build and Play release, after which the signed OTA can be published for the new channel. No production rules, hosting, OTA, Android release, or version bump is part of this PR.
+
+Run emulator UI regression and rules tests in CI and validate camera/gallery input on actual Android and iOS; local OCR smoke receipts are synthetic, not a measured accuracy guarantee on paid or damaged real-world receipts.

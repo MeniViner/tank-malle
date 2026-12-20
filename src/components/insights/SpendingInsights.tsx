@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Area, AreaChart, Bar, BarChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
+import { ParkingInsights } from "./ParkingInsights";
 import { useVehicleData } from "../../context/VehicleDataContext";
 import { useTankEstimate } from "../../hooks/useTankEstimate";
 import { useTco } from "../../hooks/useTco";
@@ -95,6 +96,8 @@ export function SpendingInsights({ month, stats, consumption, range, from, to, h
         </InsightTable>
       </> : <Link className="insights-text-action" to={journalRangeLink("all", from, to)}>לרשומות בתקופה הזו ←</Link>}
     </InsightCard>
+
+    <ParkingInsights expenses={vehicle.care.data.vehicleExpenses} from={from} to={to} incomplete={vehicle.incomplete} />
 
     <InsightCard className="insights-cost-card" label={`${copy.energy} שנמדד במקטעים סגורים`}
       title={fuelCost === null ? `עלות ה${copy.energy} לק״מ עדיין לא ידועה` : "כל ק״מ עולה לך"}>

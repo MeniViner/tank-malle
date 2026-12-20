@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { defineConfig, loadEnv } from "vite";
+import { createReadStream, readFileSync } from "node:fs";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -11,6 +11,30 @@ const developmentWatch = { ignored: [
   "**/.care-device/**", "**/test-results/**", "**/design/v2/evidence/**",
   "**/design/v2/PROGRESS.md", "**/design/v2/HANDOFF.md",
 ] };
+
+// Keep exact versioned language filenames for the OCR worker. Serve only
+// the two bundled models; no CDN, external calls, or initial precache download.
+function parkingOcrModels(): Plugin {
+  const models = ['heb','eng'].map(lang=>({
+    path: `parking-ocr/v1/${lang}.traineddata.gz`,
+    source: `node_modules/@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`,
+  }));
+  return {
+    name:'parking-ocr-models',
+    configureServer(server) {
+      server.middlewares.use((req,res,next)=>{
+        const model=models.find(item=>req.url===`/${item.path}`);
+        if(!model)return next();
+        res.setHeader('Content-Type','application/gzip');
+        createReadStream(model.source).on('error',()=>{res.statusCode=500;res.end();}).pipe(res);
+      });
+    },
+    generateBundle(){
+      for(const model of models)this.emitFile({type:'asset',fileName:model.path,source:readFileSync(model.source)});
+      this.emitFile({type:'asset',fileName:'parking-ocr/v1/LICENSE.txt',source:'Tesseract.js and Tesseract.js-core (https://github.com/naptha/tesseract.js), Hebrew and English Tesseract traineddata (https://github.com/tesseract-ocr/tessdata_best).\n\n'+readFileSync('node_modules/tesseract.js/LICENSE.md','utf8')});
+    },
+  };
+}
 
 export default defineConfig(({ mode, command }) => {
   const env = {...loadEnv(mode,process.cwd(),''),...process.env};
@@ -40,6 +64,7 @@ export default defineConfig(({ mode, command }) => {
   preview: ['care','unified-preview'].includes(mode) ? { headers: { 'Content-Security-Policy': "connect-src 'self' http://127.0.0.1:* http://localhost:*" } } : undefined,
   plugins: [
     { name:"build-identity",generateBundle(){this.emitFile({type:"asset",fileName:"build-info.json",source:JSON.stringify({version,commit,dirty,mode,...(native && env.VITE_OTA_RUNTIME ? {otaRuntime: env.VITE_OTA_RUNTIME} : {})})});} },
+    parkingOcrModels(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -49,6 +74,12 @@ export default defineConfig(({ mode, command }) => {
       workbox: {
         maximumFileSizeToCacheInBytes: 5_000_000,
         globPatterns: ["**/*.{js,mjs,css,html,svg,png,woff2,ttf}"],
+        globIgnores: ['**/tesseract-core-lstm.wasm-*.js','**/worker.min-*.js'],
+        runtimeCaching: [{
+          urlPattern: /\/(?:assets\/(?:tesseract-core-lstm\.wasm-[^/]+\.js|worker\.min-[^/]+\.js)|parking-ocr\/v1\/(?:heb|eng)\.traineddata\.gz)$/,
+          handler: 'CacheFirst',
+          options: {cacheName:'parking-ocr-assets-v1', expiration:{maxEntries:8,maxAgeSeconds:60*60*24*30}},
+        }],
         // Phone notifications (Web Push): show the message and open its page on tap.
         importScripts: ["push-handler.js"],
       },
