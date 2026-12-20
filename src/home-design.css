@@ -87,7 +87,7 @@
   grid-template-rows:repeat(4,auto); gap:0 7px;
 }
 .facts.facts-tiles.home-metrics::before {
-  content:""; position:absolute; z-index:-1; pointer-events:none; inset:-24px -18px;
+  content:""; position:absolute; z-index:-1; pointer-events:none; inset:-24px -14px;
   mask-image:radial-gradient(ellipse 70% 75% at 50% 50%,#000 32%,transparent 73%);
   background:radial-gradient(ellipse at 87% 13%,var(--metrics-warm) 0%,transparent 62%),
     radial-gradient(ellipse at 14% 86%,var(--metrics-cool) 0%,transparent 63%),

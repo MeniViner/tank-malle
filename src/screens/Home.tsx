@@ -136,7 +136,7 @@ function HomeBody({ stats, tank, enriching, tablet }: { stats: Stats; tank: Tank
         <TcoBlock tco={tco} />
         <TabletStations electric={ev} />
       </div>}
-      <FactsStrip label="הרכב במספרים" testId="home-facts" layout="tiles" className="home-metrics">
+      <FactsStrip label="הרכב במספרים" testId="home-facts" layout="tiles" className={tablet ? undefined : "home-metrics"}>
         <Fact testId="home-km-day" label="נוסע ביום" onClick={() => navigate("/vehicle")}
           sub={kmPerDay !== null && kmPerDay > 0 ? kmPerDay < .5 ? "פחות מקילומטר ביום" : <>כ־<NumRun>{int(kmPerDay * 30)}</NumRun> ק״מ בחודש</> : "אחרי כמה רישומים"}
           value={kmPerDay !== null && kmPerDay >= .5 ? int(kmPerDay) : null} unit="ק״מ בממוצע" />

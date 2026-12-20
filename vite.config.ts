@@ -75,7 +75,7 @@ export default defineConfig(({ mode, command }) => {
         maximumFileSizeToCacheInBytes: 5_000_000,
         globPatterns: ["**/*.{js,mjs,css,html,svg,png,woff2,ttf}"],
         // Hosting serves /app and platform association files outside the SPA.
-        navigateFallbackDenylist: [/^\/app(?:\.html)?$/, /^\/\.well-known\//],
+        navigateFallbackDenylist: [/^\/app(?:\.html)?(?:\?|$)/, /^\/\.well-known\//],
         globIgnores: ['**/tesseract-core-lstm.wasm-*.js','**/worker.min-*.js'],
         runtimeCaching: [{
           urlPattern: /\/(?:assets\/(?:tesseract-core-lstm\.wasm-[^/]+\.js|worker\.min-[^/]+\.js)|parking-ocr\/v1\/(?:heb|eng)\.traineddata\.gz)$/,
