@@ -12,7 +12,7 @@ test.use({ serviceWorkers: "block" });
 
 const SLIDES = ["כמה הרכב באמת עולה לך", "כל רישום ב־15 שניות", "צריכה אמיתית, לא הבטחות", "שום דבר לא נופל בין הכיסאות"];
 
-test("onboarding: four slides with inert real-component artwork, then the v3 sign-in headline", async ({ page }) => {
+test("onboarding: four slides with inert real-component artwork, then the web dashboard sign-in", async ({ page }) => {
   await resetEmulators();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -43,7 +43,7 @@ test("onboarding: four slides with inert real-component artwork, then the v3 sig
     await page.getByTestId("onboarding-next").click();
   }
   await expect(page.getByTestId("signin")).toBeVisible();
-  await expect(page.getByTestId("signin-title")).toHaveText("כל מה שהרכב עולה. במקום אחד.");
+  await expect(page.getByTestId("signin-title")).toHaveText("כמה הרכב באמת עולה?");
   expect(await page.evaluate(() => localStorage.getItem("tm.onboarded"))).toBe("1");
 });
 

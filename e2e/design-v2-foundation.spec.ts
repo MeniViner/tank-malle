@@ -119,10 +119,10 @@ async function capture(page: Page, name: string) {
   expect(layout.scrollWidth <= layout.width, name).toBe(true);
 }
 
-async function uncoveredAtmosphere(page: Page) {
+async function uncoveredAtmosphere(page: Page, dashboardSignIn = false) {
   // A correctly mounted SVG is insufficient if a full-screen paper surface
   // paints over it. Check the heading's outer shells and other wide covers.
-  const covers = await page.locator("h1").first().evaluate(heading => {
+  const covers = await page.locator("h1").first().evaluate((heading, allowDashboard) => {
     const ancestors: Element[] = [];
     for (let element: Element | null = heading; element && element !== document.body; element = element.parentElement) {
       ancestors.push(element);
@@ -133,16 +133,17 @@ async function uncoveredAtmosphere(page: Page) {
       return box.width >= Math.min(innerWidth, 430) - 1 && box.height >= 180 && box.top < 240 && box.bottom > 0;
     });
     return [...new Set([...ancestors, ...widePanels])].flatMap(element => {
+      if (allowDashboard && element.matches("main.entry-signin-dashboard, .entry-signin-dashboard > .entry-signin-hero, .entry-signin-dashboard > .entry-signin-form")) return [];
       const style = getComputedStyle(element);
       return style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.backgroundImage !== "none"
         ? [{ tag: element.tagName, className: element.className, background: style.backgroundColor, image: style.backgroundImage }]
         : [];
     });
-  });
+  }, dashboardSignIn);
   expect(covers, "The route's outer surfaces must let the atmosphere show through").toEqual([]);
 }
 
-async function atmosphere(page: Page, variant: string, corner: string, glow: string) {
+async function atmosphere(page: Page, variant: string, corner: string, glow: string, dashboardSignIn = false) {
   const layer = page.getByTestId("app-atmosphere");
   await expect(layer).toHaveCount(1);
   await expect(layer).toHaveAttribute("data-variant", variant);
@@ -160,7 +161,7 @@ async function atmosphere(page: Page, variant: string, corner: string, glow: str
   const position = await layer.locator("svg").boundingBox();
   expect(position).not.toBeNull();
   expect(corner === "right" ? position!.x + position!.width > 390 : position!.x < 0).toBe(true);
-  await uncoveredAtmosphere(page);
+  await uncoveredAtmosphere(page, dashboardSignIn);
 }
 
 for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "mint"] as const) {
@@ -249,8 +250,11 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
     await capture(page, `atmosphere-admin-${theme}-${accent}`);
     await signOut(page);
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "התחברות עם Google", exact: true })).toBeVisible();
-    await atmosphere(page, "home", "right", "0.3");
+    await expect(page.getByRole("button", { name: "כניסה עם Google", exact: true })).toBeVisible();
+    // The two approved dashboard regions are opaque; other routes retain their original checks.
+    await expect(page.locator(".entry-signin-hero")).toHaveCSS("background-color", "rgb(33, 30, 21)");
+    await expect(page.locator(".entry-signin-dashboard .entry-signin-form")).toHaveCSS("background-color", "rgb(247, 244, 237)");
+    await atmosphere(page, "home", "right", "0.3", true);
     await capture(page, `atmosphere-signin-${theme}-${accent}`);
     await page.evaluate(() => localStorage.removeItem("tm.onboarded"));
     await page.reload();

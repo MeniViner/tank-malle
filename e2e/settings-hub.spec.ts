@@ -143,6 +143,9 @@ test('a rejected preference appears in the real sync inbox, can be hidden, and r
   } }`);
   try {
     await page.getByRole('radio',{name:'כהה',exact:true}).click();
+    // A full document reload before the click's async journal write is stored can cancel the attempt.
+    // Verify actual rejection is durable first; then prove the real inbox survives a reload.
+    await expect.poll(() => outboxCount(page, uid, 'failed')).toBe(1);
     await page.goto('/notifications');
     const sync = page.getByRole('heading',{name:'פעולה דורשת בדיקה',exact:true});
     await expect(sync).toBeVisible();

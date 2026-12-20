@@ -22,6 +22,8 @@ test("an expense can be left out of ownership: default on, explainer, excluded:t
   await page.getByTestId("care-cost").fill("45.5");
 
   const toggle = page.getByRole("switch", { name: "לכלול בעלות הרכב", exact: true });
+  await expect(toggle).not.toBeVisible();
+  await page.getByText("הערות ועוד פרטים", { exact: true }).click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   const box = await toggle.boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(30);
@@ -54,6 +56,8 @@ test("an expense can be left out of ownership: default on, explainer, excluded:t
   await expect(entry.getByTestId("journal-entry-excluded")).toHaveText("לא בעלות הרכב");
   await entry.getByTestId("journal-entry-edit").click();
   const editToggle = page.getByRole("switch", { name: "לכלול בעלות הרכב", exact: true });
+  await expect(editToggle).not.toBeVisible();
+  await page.getByText("הערות ועוד פרטים", { exact: true }).click();
   await expect(editToggle).toHaveAttribute("aria-checked", "false");
   await editToggle.click();
   await page.getByTestId("care-save").click();
