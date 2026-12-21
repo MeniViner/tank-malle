@@ -116,9 +116,9 @@ describe('excluded flag — every aggregate', () => {
 describe('excluded flag — CSV', () => {
   it('appends excluded_from_tco without moving existing columns', () => {
     const lines = careCostsCsv(care).replace('﻿', '').trim().split('\r\n');
-    expect(lines[0]).toBe('"סוג","תאריך","שם","קילומטראז׳","עלות בש״ח","עבודות / קטגוריה","מוסך","הערות","excluded_from_tco"');
-    expect(lines.find(line => line.includes('"fine"'))!.endsWith(',"yes"')).toBe(true);
-    expect(lines.find(line => line.includes('"parking"'))!.endsWith(',""')).toBe(true);
+    expect(lines[0]).toBe('"סוג","תאריך","שם","קילומטראז׳","עלות בש״ח","עבודות / קטגוריה","מוסך","הערות","excluded_from_tco","עיר חניה","שם חניון","שעת חניה"');
+    expect(lines.find(line => line.includes('"fine"'))!.endsWith(',"yes","","",""')).toBe(true);
+    expect(lines.find(line => line.includes('"parking"'))!.endsWith(',"","","",""')).toBe(true);
   });
   it('import reading of the column: absent or empty means included', () => {
     expect(['yes', 'TRUE', '1', 'כן', ' yes '].map(parseExcludedCell)).toEqual([true, true, true, true, true]);

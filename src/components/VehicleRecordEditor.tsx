@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useVehicleData } from '../context/VehicleDataContext';
 import { useData } from '../context/DataContext';
+import { trackUsage } from "../lib/monitoring/usage";
 import { useToast } from '../context/ToastContext';
 import { CareEditor } from './maintenance/CareEditor';
+import { ParkingReminderRuntime } from './maintenance/ParkingReminder';
+import { nativeBuild } from '../lib/native/platform';
 import { Field } from './Field';
 import { Button } from './Button';
 import { Sheet } from './Sheet';
@@ -19,6 +22,15 @@ import { CivilDateField } from './CivilDateField';
 import { formatCivilDay, parseCivilDay } from '../lib/civilDate';
 import { finishStop, stopLocationNote, type ParkedStop } from '../lib/native/parkedStops';
 export function VehicleRecordEditor() {
+  const state = useVehicleData();
+  const [reminderScope, setReminderScope] = useState<string | null>(null);
+  const offer = !nativeBuild && state.uid ? () => setReminderScope(state.scope) : undefined;
+  return <><VehicleRecordEditorBody onParkingReminder={offer} />
+    {!nativeBuild && state.uid ? <ParkingReminderRuntime key={state.uid} uid={state.uid}
+      open={reminderScope === state.scope} onClose={() => setReminderScope(null)} /> : null}
+  </>;
+}
+function VehicleRecordEditorBody({onParkingReminder}: {onParkingReminder?:()=>void}) {
   const state=useVehicleData();const {saveCareRecord,activeVehicle}=useData();const {showToast}=useToast();const captureScope=useAccountScope(state.scope);
   const edit=state.editing;if(!edit)return null;const bound=state.scope;
   const previous=edit.completePlan?state.care.data.serviceEvents.filter(event=>event.day<=state.today&&event.completedPlanIds.includes(edit.completePlan!.id)).sort((a,b)=>b.day.localeCompare(a.day)||(b.odometer??-1)-(a.odometer??-1)||a.id.localeCompare(b.id))[0]:undefined;
@@ -31,6 +43,10 @@ export function VehicleRecordEditor() {
       const receipt=await saveCareRecord(state.vehicleId,edit.collection,record,base);
       if(edit.stop)void finishStop(bound,edit.stop.id).catch(()=>{});
       if(!isCurrent())return;onAccepted?.();
+      if(!base && "category" in record && record.category==="parking") {
+        trackUsage("parking_expense_saved");
+
+      }
       // A new service that did not advance a reminder: offer to set the next one straight away.
       const latest=state.currentMileage?{odometer:state.currentMileage.ambiguous?state.currentMileage.maximum:state.currentMileage.odometer,day:state.currentMileage.day}:null;
       // Only against a reminder list that actually arrived: an empty list while loading would offer a duplicate.
@@ -41,7 +57,7 @@ export function VehicleRecordEditor() {
     } catch(error) { if(isCurrent())throw error; }
   };
   if(edit.offerPlan)return <NextReminderOffer key={`${bound}/offer`} defaults={edit.offerPlan} onAccept={()=>state.edit({collection:'maintenancePlans',initialJob:edit.offerPlan!.job,planDefaults:edit.offerPlan})} onClose={()=>state.edit(null)}/>;
-  if(careCollection(edit.collection))return <CareEditor key={`${bound}/${edit.collection}/${edit.record?.id??edit.completePlan?.id??edit.stop?.id??'new'}`} uid={state.uid} vehicleId={state.vehicleId} stop={edit.stop} collection={edit.collection as CareCollection} record={edit.record as CareRecord|undefined} completePlan={edit.completePlan} initialJob={edit.initialJob} odometerIntent={edit.odometerIntent} currentOdometer={state.currentMileage} completionDefaults={completionDefaults} planDefaults={edit.planDefaults} plans={state.care.data.maintenancePlans} onClose={()=>state.edit(null)} onSave={onSave}/>;
+  if(careCollection(edit.collection))return <CareEditor key={`${bound}/${edit.collection}/${edit.record?.id??edit.completePlan?.id??edit.stop?.id??edit.initialExpense??'new'}`} uid={state.uid} vehicleId={state.vehicleId} stop={edit.stop} collection={edit.collection as CareCollection} record={edit.record as CareRecord|undefined} completePlan={edit.completePlan} initialJob={edit.initialJob} initialExpense={edit.initialExpense} parkingHistory={state.care.data.vehicleExpenses} onParkingReminder={onParkingReminder} odometerIntent={edit.odometerIntent} currentOdometer={state.currentMileage} completionDefaults={completionDefaults} planDefaults={edit.planDefaults} plans={state.care.data.maintenancePlans} onClose={()=>state.edit(null)} onSave={onSave}/>;
   if(edit.collection==='vehicleIssues')return <IssueEditor key={`${bound}/${edit.record?.id??edit.stop?.id??'new'}`} stop={edit.stop} original={edit.record as VehicleIssue|undefined} captureParentScope={captureScope} onClose={()=>state.edit(null)}/>;
   return null;
 }

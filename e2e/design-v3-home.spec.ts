@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { signedInWithData } from "./helpers/app";
 import { getDocument, setDocument } from "./helpers/emulator";
-import { HOME_CAR, homeAppearance, homeFixture } from "./helpers/design-v2-home";
+import { HOME_CAR, homeAppearance, homeFillups, homeFixture } from "./helpers/design-v2-home";
 import { lowContrast } from "./helpers/contrast";
 
 /**
@@ -54,15 +54,15 @@ test("v3 Home: order, 64 > 56 > 44 size hierarchy, facts strip, avatar ring, TCO
   });
   expect(largestOther).toBeLessThan(44);
 
-  // Header avatar: 2.5px accent ring open at about half past ten (rotate 252deg reads back as -108).
+  // Header avatar mirrors the actual home estimate and starts its sweep at noon.
   const ring = page.getByTestId("avatar-ring");
-  await expect(ring.locator("circle")).toHaveAttribute("stroke-dasharray", "112 132");
-  const ringStyle = await ring.evaluate(svg => ({ transform: getComputedStyle(svg).transform, stroke: getComputedStyle(svg.querySelector("circle")!).strokeWidth,
-    color: getComputedStyle(svg.querySelector("circle")!).stroke, accent: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() }));
-  const angle = Math.round(Math.atan2(Number(ringStyle.transform.split(/[(,]/)[2]), Number(ringStyle.transform.split(/[(,]/)[1])) * 180 / Math.PI);
-  expect(angle).toBe(-108);
-  expect(ringStyle.stroke).toBe("2.5px");
+  const levelArc = ring.locator(".tm-header-ring-level");
+  await expect(levelArc).toHaveAttribute("transform", "rotate(-90 22 22)");
+  await expect(levelArc).toHaveCSS("stroke-width", "2.5px");
   await size44(page.getByTestId("open-account"));
+  await expect(page.getByTestId("open-car-switch").locator(".tm-mini-plate")).toBeVisible();
+  await expect(page.getByTestId("open-car-switch").locator(":scope > svg")).toHaveCount(1);
+  await expect(page.getByTestId("tab-vehicle").locator("svg")).toBeVisible();
 
   // This history also qualifies for the previous-month invitation during the first week.
   if (new Date(scope.now).getDate() <= 7) {
@@ -73,20 +73,20 @@ test("v3 Home: order, 64 > 56 > 44 size hierarchy, facts strip, avatar ring, TCO
   await expect(page.getByTestId("home-status")).toHaveText(/^הכל תקין/);
   expect(await fontSize(page.getByTestId("home-status"))).toBe(15);
 
-  // Facts (density pass): three tiles, buttons ≥44px, Plex Sans 19 values with 11px units.
+  // Facts (density pass): three glass tiles, buttons ≥44px, larger Plex Sans values with 11px units.
   const facts = page.getByTestId("home-facts");
   await expect(facts.locator(":scope > .fact")).toHaveCount(3);
   await expect(facts.locator(":scope > button.fact")).toHaveCount(3);
   await expect(facts.locator(".fl").nth(0)).toContainText("נוסע ביום");
   await expect(facts.locator(".fl").nth(1)).toContainText(/^דלק ב/);
   await expect(facts.locator(".fl").nth(2)).toContainText("בנזין 95 היום");
-  await expect(page.getByTestId("home-fuel-price")).toContainText("7.77 ₪");
+  await expect(page.getByTestId("home-fuel-price").locator(".fv > .n")).toHaveText("7.77");
   await expect(page.getByTestId("home-fuel-price")).toContainText("לליטר");
   for (const row of await facts.locator(":scope > .fact").all()) {
     await size44(row);
     const value = row.locator(".fv > .n");
     expect(await value.evaluate(element => getComputedStyle(element).fontFamily)).toContain("IBM Plex Sans");
-    expect(await fontSize(value)).toBe(19);
+    expect(await fontSize(value)).toBeGreaterThanOrEqual(23);
     expect(await row.evaluate(element => getComputedStyle(element).borderTopStyle)).toBe("solid");
   }
   expect(await fontSize(facts.locator(".fv > u").first())).toBe(11);
@@ -193,7 +193,8 @@ test("v3 facts: a month without fill-ups shows the previous month with data, nev
   const month = page.getByTestId("home-fuel-month");
   const name = new Intl.DateTimeFormat("he-IL", { month: "long" }).format(previous);
   await expect(month).toContainText(`דלק ב${name}`);
-  await expect(month).toContainText("610 ₪");
+  await expect(month.locator(".fv > .n")).toHaveText("610");
+  await expect(month.locator(".fv > u")).toHaveText("₪");
   await expect(month).not.toContainText(/(?<![\d,.])0\s₪/);
   await month.click();
   await expect(page).toHaveURL(/\/stats\?tab=spend/);
@@ -205,6 +206,56 @@ test("v3 facts on an EV: electricity month and per-100 km, no fuel price row", a
   const facts = page.getByTestId("home-facts");
   await expect(facts.locator(".fl").nth(1)).toContainText(/^חשמל ב/);
   await expect(page.getByTestId("home-energy-100")).toContainText("חשמל ל-100 ק״מ");
-  await expect(page.getByTestId("home-energy-100").locator(".fv > .n")).toHaveText(/^\d[\d,]*\s₪$/);
+  await expect(page.getByTestId("home-energy-100").locator(".fv > .n")).toHaveText(/^\d[\d,]*$/);
+  await expect(page.getByTestId("home-energy-100").locator(".fv > u")).toHaveText("₪");
   await expect(page.getByTestId("home-fuel-price")).toHaveCount(0);
+});
+
+
+test("Home glass metrics stay aligned at 320px in light and dark", async ({ page }, testInfo) => {
+  const now = Date.now();
+  const fillups = homeFillups(now).map((row,index)=>({...row,odometer:129000+273*index,liters:30,pricePerLiter:7,totalCost:210}));
+  const scope = await signedInWithData(page, {vehicle:{...HOME_CAR,make:"יונדאי",model:"i20"},regulatedPrice:7.61,fillups});
+  const facts = page.getByTestId("home-facts");
+  await page.setViewportSize({width:320,height:720});
+  const verifyFits = async () => {
+    const rows = await facts.locator(":scope > .fact").evaluateAll(tiles => tiles.map(tile => {
+      const val = tile.querySelector(".fv > .n")!;
+      const valueRange = document.createRange();
+      valueRange.selectNodeContents(val);
+      const valueInk = valueRange.getBoundingClientRect();
+      const b=tile.getBoundingClientRect();
+      return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,label:tile.querySelector(".fl-text")!.getBoundingClientRect().top,
+        value:val.getBoundingClientRect().top,unit:tile.querySelector(".fv > u")!.getBoundingClientRect().top,
+        footer:tile.querySelector("small")!.getBoundingClientRect().top, overflow:tile.scrollWidth>tile.clientWidth,
+        valueInside:valueInk.left >= b.left+4 && valueInk.right <= b.right-4};
+    }));
+    expect(rows).toHaveLength(3);
+    for(const row of rows){
+      expect(row.left).toBeGreaterThanOrEqual(0);expect(row.right).toBeLessThanOrEqual(320);
+      expect(row.overflow).toBe(false);expect(row.valueInside).toBe(true);
+      for(const field of ['top','bottom','label','value','unit','footer'] as const) expect(row[field],`aligned ${field}`).toBeCloseTo(rows[0][field],0);
+    }
+    expect(await facts.evaluate(node=>getComputedStyle(node,'::before').backgroundImage)).toContain('radial-gradient');
+  };
+  for(const theme of ['dark','light'] as const){
+    await homeAppearance(page,scope.uid,theme,'plate');
+    await expect(page.getByTestId('home-km-day').locator('.fv > u')).toHaveText('ק״מ בממוצע');
+    await expect(page.getByTestId('home-km-day').locator('small')).toContainText('ק״מ בחודש');
+    await expect(page.getByTestId('home-km-day').locator('small')).not.toContainText('בממוצע');
+    await expect(page.getByTestId('home-fuel-price').locator('.fv > .n')).toHaveText('7.61');
+    await expect(page.getByTestId('home-fuel-month').locator('.fv > u')).toHaveText('₪');
+    await verifyFits();
+    await page.screenshot({path:testInfo.outputPath(`home-metrics-${theme}-320.png`),animations:'disabled'});
+  }
+  // UI-only extreme strings exercise the actual Home layout; nothing is written to the ledger.
+  await facts.locator(':scope > .fact').evaluateAll(tiles=>tiles.forEach((tile,index)=>{
+    const sample=['12,480','123,456','1,234.56'][index];
+    const slot=tile.querySelector<HTMLElement>('.fv')!;
+    slot.dataset.valueLength=String(sample.length);
+    slot.querySelector('.n')!.textContent=sample;
+    tile.querySelector('small')!.textContent=['כ־124,800 ק״מ בחודש','בד״כ 27,450 ₪ בחודש לפי הממוצע','המחיר המרבי בתחנות בשירות עצמי'][index];
+  }));
+  await page.screenshot({path:testInfo.outputPath('home-metrics-stress-light-320.png'),animations:'disabled'});
+  await verifyFits();
 });

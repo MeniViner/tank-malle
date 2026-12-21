@@ -80,8 +80,8 @@ export async function expectNetworkCut(page: Page): Promise<void> {
  * by `opId` across both, so a migration that briefly keeps a copy in each
  * cannot double-count.
  */
-export async function outboxCount(page: Page, uid: string): Promise<number> {
-  return page.evaluate(async (uid) => {
+export async function outboxCount(page: Page, uid: string, status?: "failed"): Promise<number> {
+  return page.evaluate(async ({ uid, status }) => {
     const ids = new Set<string>();
 
     for (let i = 0; i < localStorage.length; i += 1) {
@@ -89,10 +89,10 @@ export async function outboxCount(page: Page, uid: string): Promise<number> {
       if (!key.startsWith("tm.outbox.v1.")) continue;
       try {
         const parsed = JSON.parse(localStorage.getItem(key) ?? "{}") as {
-          operations?: { opId?: string; uid?: string }[];
+          operations?: { opId?: string; uid?: string; status?: string }[];
         };
         for (const op of parsed.operations ?? []) {
-          if (op.uid === uid) ids.add(op.opId ?? `${key}#${ids.size}`);
+          if (op.uid === uid && (!status || op.status === status)) ids.add(op.opId ?? `${key}#${ids.size}`);
         }
       } catch {
         // A malformed snapshot counts for nothing, exactly as the app treats it.
@@ -110,15 +110,15 @@ export async function outboxCount(page: Page, uid: string): Promise<number> {
       });
       try {
         if (db.objectStoreNames.contains("operations")) {
-          const records = await new Promise<{ opId?: string; uid?: string }[]>(
+          const records = await new Promise<{ opId?: string; uid?: string; status?: string }[]>(
             (resolve, reject) => {
               const request = db.transaction("operations", "readonly").objectStore("operations").getAll();
-              request.onsuccess = () => resolve(request.result as { opId?: string; uid?: string }[]);
+              request.onsuccess = () => resolve(request.result as { opId?: string; uid?: string; status?: string }[]);
               request.onerror = () => reject(request.error);
             },
           );
           records.forEach((record, index) => {
-            if (record.uid === uid) ids.add(record.opId ?? `idb#${index}`);
+            if (record.uid === uid && (!status || record.status === status)) ids.add(record.opId ?? `idb#${index}`);
           });
         }
       } finally {
@@ -127,7 +127,7 @@ export async function outboxCount(page: Page, uid: string): Promise<number> {
     }
 
     return ids.size;
-  }, uid);
+  }, { uid, status });
 }
 
 /**

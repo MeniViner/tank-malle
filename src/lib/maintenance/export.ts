@@ -1,4 +1,5 @@
 import { CARE_COLLECTIONS, EXPENSES, JOBS, nextDue, validCareRecord, type CareCollection, type CareData, type CareRecord, type MaintenancePlan } from './model';
+import { parkingMetaOf, parkingNotesBody, parkingTimeOf } from './parking';
 import { downloadTextFile } from '../downloadFile';
 import { isExcludedRecord } from '../vehicle/ownership';
 export const EXCLUDED_CSV_COLUMN = 'excluded_from_tco';
@@ -48,9 +49,9 @@ export function cell(value:unknown): string {
 export function careCostsCsv(data:CareData): string {
   // Column order is stable; new columns are appended. `excluded_from_tco` is "yes"
   // for an expense switched out of ownership ("לא בעלות הרכב"), empty otherwise.
-  const rows:unknown[][]=[['סוג','תאריך','שם','קילומטראז׳','עלות בש״ח','עבודות / קטגוריה','מוסך','הערות',EXCLUDED_CSV_COLUMN]];
-  const ordered=[...data.serviceEvents.map(r=>['טיפול',r.day,r.title,r.odometer,r.costAgorot===null?'':r.costAgorot/100,r.jobs.map(j=>JOBS[j]).join(', '),r.garage,r.notes,'']),
-    ...data.vehicleExpenses.map(r=>['הוצאה',r.day,r.title,'',r.costAgorot===null?'':r.costAgorot/100*(r.category==='refund'?-1:1),EXPENSES[r.category],'',r.notes,isExcludedRecord(r)?'yes':''])];
+  const rows:unknown[][]=[['סוג','תאריך','שם','קילומטראז׳','עלות בש״ח','עבודות / קטגוריה','מוסך','הערות',EXCLUDED_CSV_COLUMN,'עיר חניה','שם חניון','שעת חניה']];
+  const ordered=[...data.serviceEvents.map(r=>['טיפול',r.day,r.title,r.odometer,r.costAgorot===null?'':r.costAgorot/100,r.jobs.map(j=>JOBS[j]).join(', '),r.garage,r.notes,'','','','']),
+    ...data.vehicleExpenses.map(r=>{const meta=r.category==='parking'?parkingMetaOf(r):{city:'',place:''};return ['הוצאה',r.day,r.title,'',r.costAgorot===null?'':r.costAgorot/100*(r.category==='refund'?-1:1),EXPENSES[r.category],'',r.category==='parking'?parkingNotesBody(r.notes):r.notes,isExcludedRecord(r)?'yes':'',meta.city,meta.place,r.category==='parking'?parkingTimeOf(r):''];})];
   ordered.sort((a,b)=>String(b[1]).localeCompare(String(a[1])));
   return '\uFEFF'+[...rows,...ordered].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }

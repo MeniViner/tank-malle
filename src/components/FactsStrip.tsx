@@ -65,7 +65,7 @@ export function Fact({ label, sub, value, unit, onClick, to, linkState, ariaLabe
   const content = <>
     <span className="fl"><span className="fl-text">{label}</span>{sub !== undefined && sub !== null && sub !== false ? <small>{sub}</small> : null}</span>
     <i className="ld" aria-hidden="true" />
-    <span className="fv" data-testid={valueTestId}>
+    <span className="fv" data-testid={valueTestId} data-value-length={value?.length}>
       {valueKind === "text" && known
         ? <span className={`t${muted ? " muted" : ""}`}>{value}</span>
         : <NumRun className={`n${muted || !known ? " muted" : ""}`}>{known ? value : "—"}</NumRun>}

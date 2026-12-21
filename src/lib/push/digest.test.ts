@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_CARE, type MaintenancePlan } from '../maintenance/model';
+import { EMPTY_CARE, localDay, type MaintenancePlan } from '../maintenance/model';
+import { currentMileage, mileageEvidence, reminderRows } from '../vehicle/derived';
+import { maintenanceAlerts } from '../vehicle/maintenanceAlerts';
+import { notificationPreferences } from '../vehicle/notificationPreferences';
 import { notificationId, type NotificationState } from '../vehicle/model';
 import { pushDigest, type PushDigestInput } from './digest';
 
@@ -43,5 +46,37 @@ describe('pushDigest', () => {
     const fillups = [{ id: 'f', date: Date.UTC(2026, 10, 10, 10), odometer: 179_500 }];
     expect(pushDigest(input({ care, fillups, vehicle: { id: 'v1' } })).map(i => i.body)).toEqual(['הטיפול מתקרב']);
     expect(pushDigest(input({ care, fillups: [], vehicle: { id: 'v1' } }))).toEqual([]);
+  });
+});
+
+describe('same-day distance reminders in the app and push digest', () => {
+  const morning = new Date(2026, 10, 11, 8).getTime();
+  const afternoon = new Date(2026, 10, 11, 15).getTime();
+  const today = localDay(new Date(morning));
+  const multi = { reminderLeadKm: 500, reminderAt500Km: true };
+  const scenario = (latest: number, uncertain: boolean, settings: PushDigestInput['settings']) => input({
+    today, settings, vehicle: { id: 'v1' },
+    care: { ...EMPTY_CARE, maintenancePlans: [plan({ dueDay: null, dueOdometer: 10_000 })],
+      odometerReadings: uncertain ? [{ id: 'date-only', day: today, odometer: 9_400, schemaVersion: 1, version: 1, notes: '' }] : [] },
+    fillups: uncertain ? [] : [{ id: 'morning', date: morning, odometer: 9_400 }],
+    observations: [{ id: 'afternoon', observedAt: afternoon, odometer: latest }],
+  });
+  const occurrence = 'reminder:p1:-:10000:initial';
+
+  it.each([
+    { name: 'uses the later timestamp for a clear 500 km crossing', latest: 9_600, uncertain: false, settings: multi, expected: [{ occurrence: `${occurrence}:lead-km-500`, stage: 'soon' }] },
+    { name: 'uses the conservative bound only when the reading order is ambiguous', latest: 9_600, uncertain: true, settings: { ...multi, reminderAt1000Km: true }, expected: [{ occurrence: `${occurrence}:lead-km-1000`, stage: 'soon' }] },
+    { name: 'preserves the legacy single-threshold occurrence', latest: 9_600, uncertain: false, settings: { reminderLeadKm: 500 }, expected: [{ occurrence, stage: 'soon' }] },
+    { name: 'preserves the separate due occurrence', latest: 10_000, uncertain: false, settings: multi, expected: [{ occurrence, stage: 'due' }] },
+    { name: 'does not emit due on a genuinely ambiguous crossing', latest: 10_000, uncertain: true, settings: multi, expected: [] },
+  ])('$name', ({ latest, uncertain, settings, expected }) => {
+    const item = scenario(latest, uncertain, settings);
+    const evidence = mileageEvidence(item.fillups as Parameters<typeof mileageEvidence>[0], item.observations as Parameters<typeof mileageEvidence>[1], item.care);
+    expect(currentMileage(evidence, today)).toMatchObject({ odometer: latest, minimum: 9_400, ambiguous: uncertain });
+    const prefs = notificationPreferences(settings);
+    const rows = reminderRows(item.care, evidence, today, { days: prefs.leadDays, km: prefs.leadKm });
+    const signals = <T extends { occurrence: string; stage?: string }>(alerts: T[]) => alerts.map(({ occurrence, stage }) => ({ occurrence, stage }));
+    expect(signals(maintenanceAlerts(rows, evidence, today, prefs))).toEqual(expected);
+    expect(signals(pushDigest(item))).toEqual(expected);
   });
 });

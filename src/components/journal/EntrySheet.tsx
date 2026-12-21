@@ -5,6 +5,7 @@ import { fullDate, num, price, time } from "../../lib/format";
 import { isEv } from "../../lib/vehicle/v3Fields";
 import { fillupEndLabel, observationLevelLabel, serviceMileageWarning } from "../../lib/journal/presentation";
 import { EXPENSES, serviceJobs, type ServiceEvent, type VehicleExpense } from "../../lib/maintenance/model";
+import { parkingMetaOf, parkingNotesBody, parkingTimeOf } from "../../lib/maintenance/parking";
 import type { Stats } from "../../lib/stats";
 import type { RefuelReason, TankObservation } from "../../lib/tank/types";
 import type { Fillup } from "../../lib/types";
@@ -49,6 +50,9 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
   const electric = isEv(data.activeVehicle) || fuel?.energyUnit === "kWh";
   const service = entry.collection === "serviceEvents" ? entry.record as ServiceEvent : null;
   const expense = entry.collection === "vehicleExpenses" ? entry.record as VehicleExpense : null;
+  const parkingMeta = expense && expense.category === 'parking' ? parkingMetaOf(expense) : null;
+  const parkingTime = expense?.category === 'parking' ? parkingTimeOf(expense) : '';
+  const notes = parkingMeta ? parkingNotesBody(entry.notes) : entry.notes;
   const observation = entry.collection === "observations" ? entry.record as TankObservation : null;
   const refund = expense?.category === "refund";
   const segment = fuel && !electric ? stats.segments.find(item => item.endId === fuel.id) : null;
@@ -94,6 +98,9 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
         </> : null}
         {service ? <GroupRow title="מה עשו ברכב" value={<NumericText>{serviceJobs(service)}</NumericText>} /> : null}
         {expense ? <GroupRow title="סוג" value={EXPENSES[expense.category]} /> : null}
+        {parkingMeta?.city ? <GroupRow title="עיר" value={<NumericText>{parkingMeta.city}</NumericText>} /> : null}
+        {parkingMeta?.place ? <GroupRow title="חניון / מקום" value={<NumericText>{parkingMeta.place}</NumericText>} /> : null}
+        {parkingTime ? <GroupRow title="שעת חניה" value={<NumRun>{parkingTime}</NumRun>} /> : null}
         {entry.odometer !== null ? <GroupRow title="קילומטראז׳ שנרשם" value={<Distance value={entry.odometer} align="trailing" />} testId="entry-odometer" /> : null}
         {observation?.level != null ? <GroupRow title="מחוון הדלק"
           value={<Percent value={observation.level * 100} align="trailing" />} subtitle={observationLevelLabel(observation)} testId="entry-gauge" /> : null}
@@ -103,7 +110,7 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
         {service?.completedPlanIds.length ? <GroupRow title="תזכורות שקושרו לטיפול"
           value={<NumRun align="trailing">{service.completedPlanIds.length}</NumRun>}
           subtitle={<NumericText>{service.completedPlanIds.map(id => vehicle.care.data.maintenancePlans.find(plan => plan.id === id)?.title ?? "תזכורת שאינה זמינה").join(" · ")}</NumericText>} /> : null}
-        {entry.notes.trim() ? <GroupRow title="הערה" subtitle={<span className="journal-entry-note"><NumericText>{entry.notes}</NumericText></span>} /> : null}
+        {notes.trim() ? <GroupRow title="הערה" subtitle={<span className="journal-entry-note"><NumericText>{notes}</NumericText></span>} /> : null}
       </div>
       {mileageWarning ? <p className="journal-entry-warning"><WarningIcon size={18} /><span><NumericText>{mileageWarning}</NumericText></span></p> : null}
       <div className={"journal-entry-actions" + (observation ? " journal-entry-actions-single" : "")}>

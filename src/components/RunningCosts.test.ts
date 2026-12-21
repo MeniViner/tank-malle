@@ -23,13 +23,13 @@ function fillup(id: string, day: string, odometer: number): Fillup {
   return result.fillup;
 }
 const fuel = [fillup('start', '2026-10-01', 1000), fillup('end', '2026-10-20', 1400)];
-function render(care: CareData, fillups = fuel, incomplete = false, from = '2026-10-01') {
+function render(care: CareData, fillups = fuel, incomplete = false, from = '2026-10-01', options: { ev?: boolean; year?: string } = {}) {
   vi.mocked(useVehicleData).mockReturnValue({ ledger: buildLedger(fillups, [], care, EMPTY_EXTRA),
     mileage: mileageEvidence(fillups, [], care), incomplete } as ReturnType<typeof useVehicleData>);
   return renderToStaticMarkup(createElement(StaticRouter, { location: '/vehicle' },
-    createElement(RunningCosts, { from, to: '2026-10-31' })));
+    createElement(RunningCosts, { from, to: '2026-10-31', ...options })));
 }
-const value = (markup: string, id: string) => markup.match(new RegExp(`data-testid="${id}"><bdi[^>]*>(.*?)</bdi>`))?.[1].replace(/<[^>]*>/g, '');
+const value = (markup: string, id: string) => markup.match(new RegExp(`data-testid="${id}"[^>]*><bdi[^>]*>(.*?)</bdi>`))?.[1].replace(/<[^>]*>/g, '');
 
 describe('vehicle running-cost display boundaries', () => {
   it('shows agorot/km from the real shared interval while whole-shekel totals retain exact source money', () => {
@@ -72,6 +72,15 @@ describe('vehicle running-cost display boundaries', () => {
     const all = render(EMPTY_CARE, [], false, '1900-01-01');
     expect(all.replace(/<[^>]*>/g, '')).toContain('כל התקופה');
     expect(all.replace(/<[^>]*>/g, '')).not.toContain('1900');
+  });
+
+  it('keeps the year-filtered journal link and EV electricity label for a single documented record', () => {
+    const markup = render(EMPTY_CARE, [fuel[0]], false, '2026-10-01', { ev: true, year: '2026' });
+    expect(markup).toContain('href="/history?year=2026"');
+    expect(markup).toContain('<span class="fl-text">חשמל</span>');
+    expect(markup).toContain('רשומה');
+    expect(markup).not.toContain('רשומות ·');
+    expect(value(markup, 'running-total')).toBe('150\u202F₪');
   });
 
   it('v3: an expense outside vehicle ownership is its own muted line, never in the total or per-km', () => {

@@ -23,6 +23,8 @@
 }
 .tablet-shell .tm-tab-link { min-height: 56px; align-content: center; font-size: 14px; }
 .tablet-shell .tm-refuel-fab { align-self: center; margin: 2px 0; width: 60px; height: 62px; min-height: 62px; }
+.tablet-shell .tm-entry-slot { align-self: stretch; }
+.tablet-shell .tm-entry-pager { position: static; transform: none; }
 .tablet-shell .home-page { padding-bottom: 18px; }
 .tablet-shell .home-heading { display: flex; align-items: center; gap: 12px; padding: 0 var(--tablet-pad); border-bottom: 1px solid var(--line); }
 .tablet-home-title { margin: 0; flex: none; font: 400 clamp(30px, 3.5vw, 52px)/1 var(--font-display); }

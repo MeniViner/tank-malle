@@ -24,6 +24,11 @@ test("opens the car home on tablets, keeps real station data and restores the ph
     expect(Math.abs(costs.y - card.y)).toBeLessThan(2);
     expect(costs.x).toBeGreaterThan(card.x);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const parkingToggle = await rail.getByTestId("entry-swap").boundingBox();
+    const insightsTab = await rail.getByTestId("tab-stats").boundingBox();
+    expect(parkingToggle).not.toBeNull();
+    expect(insightsTab).not.toBeNull();
+    expect(parkingToggle!.y + parkingToggle!.height).toBeLessThanOrEqual(insightsTab!.y);
   }
 
   await page.setViewportSize({ width: 1024, height: 600 });
@@ -39,6 +44,13 @@ test("opens the car home on tablets, keeps real station data and restores the ph
   expect(destination.searchParams.get("navigate")).toBe("yes");
   await expect(stations).toContainText("בקו אווירי");
   await page.screenshot({ path: testInfo.outputPath("tablet-home.png") });
+
+  await rail.getByTestId("entry-swap").click();
+  await rail.getByTestId("parking-fab").click();
+  const parkingDialog = page.getByRole("dialog", { name: "חניתי", exact: true });
+  await expect(parkingDialog.getByRole("heading", { name: "חניתי", exact: true })).toBeVisible();
+  await expect(parkingDialog.getByTestId("care-entry")).toHaveAttribute("data-collection", "vehicleExpenses");
+  await parkingDialog.getByRole("button", { name: "סגירה", exact: true }).click();
 
   await rail.getByRole("link", { name: "יומן", exact: true }).click();
   await expect(page).toHaveURL(/\/history$/);
