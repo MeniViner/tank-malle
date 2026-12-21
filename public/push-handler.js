@@ -19,7 +19,7 @@ self.addEventListener('push', (event) => {
     tag: typeof message.tag === 'string' ? message.tag : undefined,
     data: { url: notificationPath(message.url) },
     icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    badge: '/icons/badge-96.png',
     lang: 'he',
     dir: 'rtl',
   }));
