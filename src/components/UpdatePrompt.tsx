@@ -5,7 +5,8 @@ import { accountCategory } from "../lib/accountRoutes";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { useEffect, useRef, useState } from "react";
 import { APP_UPDATE_AVAILABLE, canReloadForUpdate, waitForWorkerActivation, watchAppUpdates } from "../lib/appUpdates";
-import { RefreshIcon } from "./icons";
+import { CloseIcon, RefreshIcon } from "./icons";
+import "./update-prompt.css";
 
 /**
  * "גרסה חדשה זמינה" prompt shown when the service worker has a new build
@@ -57,15 +58,15 @@ export function UpdatePrompt() {
   const inline = category === 'about';
 
   const notice = (
-    <div data-update-prompt={inline ? 'inline' : 'floating'} className={inline ? 'mt-2' : 'pointer-events-none fixed inset-x-0 bottom-[100px] z-[80] flex justify-center px-4 pb-safe'}>
-      <div className="tm-toast-in pointer-events-auto flex w-full max-w-[390px] items-center gap-3 rounded-lg border border-line bg-surface p-3 shadow-raised">
-        <span className="flex size-9 flex-none items-center justify-center rounded-tile bg-accent-soft text-ink">
+    <div data-update-prompt={inline ? 'inline' : 'floating'} className={inline ? 'mt-2' : 'pointer-events-none fixed inset-x-0 bottom-[114px] z-[80] flex justify-center px-4 pb-safe'}>
+      <div className="tm-update-card tm-toast-in pointer-events-auto flex w-full max-w-[390px] items-center gap-3 rounded-lg border border-line bg-surface p-3 shadow-raised">
+        {inline && <span aria-hidden="true" className="flex size-9 flex-none items-center justify-center rounded-tile bg-accent-soft text-ink">
           <RefreshIcon size={18} />
-        </span>
+        </span>}
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[14.5px] font-bold text-ink">גרסה חדשה זמינה</span>
-          <span role="status" className="text-[14px] text-muted">{blocked ? "סיימו את השמירה או שמרו את הטיוטה לפני הרענון." : updateFailed ? "העדכון לא הושלם. אפשר לנסות שוב." : activating ? "מפעילים את העדכון…" : "רעננו כדי לעבור אליה"}</span>
+        <div className="tm-update-copy flex min-w-0 flex-1 flex-col">
+          <span className="tm-update-title text-[14.5px] font-bold text-ink">גרסה חדשה זמינה</span>
+          <span role="status" className="tm-update-status text-[14px] text-muted">{blocked ? "סיימו את השמירה או שמרו את הטיוטה לפני הרענון." : updateFailed ? "העדכון לא הושלם. אפשר לנסות שוב." : activating ? "מפעילים את העדכון…" : "רעננו כדי לעבור אליה"}</span>
         </div>
 
         <button
@@ -89,16 +90,17 @@ export function UpdatePrompt() {
             } catch { setUpdateFailed(true); }
             finally { setActivating(false); }
           }}
-          className="min-h-[40px] flex-none rounded-pill bg-accent px-3.5 text-[13px] font-bold text-accent-contrast transition-[filter,scale] duration-200 active:scale-[0.96]"
+          className="tm-update-refresh min-h-[40px] flex-none rounded-pill bg-accent px-3.5 text-[13px] font-bold text-accent-contrast transition-[filter,scale] duration-200 active:scale-[0.96]"
         >
           רענון
         </button>
         <button
           type="button"
+          aria-label={inline ? undefined : "סגירה"}
           onClick={() => { setNeedRefresh(false); setBlocked(false); }}
-          className="min-h-[40px] flex-none px-2 text-[13px] font-semibold text-muted transition-[color,scale] duration-200 active:scale-[0.96]"
+          className="tm-update-dismiss min-h-[40px] flex-none px-2 text-[13px] font-semibold text-muted transition-[color,scale] duration-200 active:scale-[0.96]"
         >
-          אחר כך
+          {inline ? "אחר כך" : <CloseIcon size={16} aria-hidden="true" />}
         </button>
       </div>
     </div>

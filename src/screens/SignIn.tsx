@@ -68,25 +68,37 @@ export function SignIn() {
     });
   }
 
+  const displayedTermsLabel = nativeBuild ? termsLabel : "קראתי ואני מסכים לתקנון, למדיניות הפרטיות";
+  const measurementOption = offerMeasurement && <>
+    <label htmlFor={consentId}>{sharingLabel}.</label>{" "}
+    <button type="button" className="entry-consent-without" disabled={signingIn}
+      onClick={() => { acceptTerms(true, false); checkbox.current?.focus(); }}>אישור ללא מדידה</button>
+  </>;
+
   const consentControls = <>
     <div className={"entry-consent" + (shake ? " entry-consent-shake" : "")}
         onAnimationEnd={() => setShake(false)}>
         <label className="entry-consent-control" htmlFor={consentId}>
           <input ref={checkbox} id={consentId} type="checkbox" data-testid="signin-consent"
             checked={consent} disabled={signingIn} aria-invalid={invalidConsent || undefined}
-            aria-label={offerMeasurement ? `${termsLabel} ${sharingLabel}` : termsLabel}
+            aria-label={offerMeasurement ? `${displayedTermsLabel} ${sharingLabel}` : displayedTermsLabel}
             aria-describedby={invalidConsent ? consentId + "-error" : undefined}
             onChange={event => acceptTerms(event.currentTarget.checked)}/>
           <span aria-hidden="true"><CheckIcon size={19}/></span>
         </label>
         <div className={"entry-consent-copy" + (offerMeasurement ? " entry-consent-choice" : "")}>
-          <label htmlFor={consentId}>קראתי ואני מסכים/ה</label>{" "}
-          <Link to="/legal/terms">לתקנון</Link>{" "}
-          <Link to="/legal/privacy">ולמדיניות הפרטיות</Link>
-          {offerMeasurement && <>{" "}
-            <label htmlFor={consentId}>{sharingLabel}.</label>{" "}
-            <button type="button" className="entry-consent-without" disabled={signingIn}
-              onClick={() => { acceptTerms(true, false); checkbox.current?.focus(); }}>אישור ללא מדידה</button>
+          {nativeBuild ? <>
+            <label htmlFor={consentId}>קראתי ואני מסכים/ה</label>{" "}
+            <Link to="/legal/terms">לתקנון</Link>{" "}
+            <Link to="/legal/privacy">ולמדיניות הפרטיות</Link>
+            {offerMeasurement && <>{" "}{measurementOption}</>}
+          </> : <>
+            <div className="entry-consent-legal">
+              <label htmlFor={consentId}>קראתי ואני מסכים</label>{" "}
+              <Link to="/legal/terms">לתקנון</Link><span className="entry-consent-comma">,</span>{" "}
+              <Link to="/legal/privacy">למדיניות הפרטיות</Link>
+            </div>
+            {offerMeasurement && <div className="entry-consent-measurement">{measurementOption}</div>}
           </>}
         </div>
       </div>
