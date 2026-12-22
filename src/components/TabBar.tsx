@@ -1,4 +1,4 @@
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { nativeBuild } from "../lib/native/platform";
 import { useVehicleData } from "../context/VehicleDataContext";
@@ -19,12 +19,12 @@ const TABS = [
 /** The camera preference is consumed by the existing new-fill-up controller. */
 export function TabBar({ canAddFillup }: { canAddFillup: boolean }) {
   const navigate = useNavigate();
-  const home = useLocation().pathname === "/";
   const vehicle = useVehicleData();
   const electric = isEv(useData().activeVehicle);
   const action = electric ? "טענתי" : "תדלקתי";
   const EntryIcon = electric ? BatteryIcon : TabPumpIcon;
-  const shared = !nativeBuild && home && canAddFillup && Boolean(vehicle.vehicleId);
+  // The app shell only mounts this tab bar on its four primary destinations.
+  const shared = !nativeBuild && canAddFillup && Boolean(vehicle.vehicleId);
   const [selected, setSelected] = useState<"refuel" | "parking">("refuel");
   const parking = shared && selected === "parking";
   const [drag, setDrag] = useState<number | null>(null);
