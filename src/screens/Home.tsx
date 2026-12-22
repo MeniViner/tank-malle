@@ -31,6 +31,7 @@ import { MeasurementSheet } from "../components/tank/MeasurementSheet";
 import { HomeFuelPrice } from "../components/home/HomeFuelPrice";
 import { TabletStations } from "../components/home/TabletStations";
 import { trackUsage } from "../lib/monitoring/usage";
+import { nativeBuild } from "../lib/native/platform";
 import { SegmentSheet } from "../components/home/SegmentSheet";
 import { TankHero, type TankSheetEntry } from "../components/tank/TankHero";
 import { TankSheets } from "../components/tank/TankSheets";
@@ -54,7 +55,7 @@ export function Home({ tablet = false }: { tablet?: boolean }) {
     ? data.loadingFillups || data.observationsStatus === "loading" ? null : displayTankLevel(tank.estimate)
     : undefined;
   return <main className="home-page pt-safe" data-testid="home-page">
-    <div className="home-heading">
+    <div className={nativeBuild ? "home-heading" : "home-heading home-heading-sticky"}>
       <h1 className={tablet ? "tablet-home-title" : "sr-only"}>{tablet ? "בית הרכב" : "מצב הרכב"}</h1>
       <AppHeader tankLevel={fuelLevel} tankLow={isDisplayedTankLevelLow(fuelLevel ?? null, tank.estimate.reserveLevel)} />
     </div>
