@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {signedInWithData} from './helpers/app';
 import {seedVehicle,setActiveVehicle,listDocuments} from './helpers/emulator';
+import pumpCloudFixtures from '../src/lib/scan/engine/__fixtures__/cloud-pump-pairs.json';
 
 for(const mode of ['worker','offer','cloud','black','warm','missing','reset','quality','terminated','jump','expire','threshold','orientation','rapid','zero','stalledCallback']){
   for(const boundary of ['worker','offer','cloud'].includes(mode)?['account','vehicle']:['local']){
@@ -240,9 +241,11 @@ test('scan conditions actual worker and pilot adapter preserve the disputed visu
   });
   await page.goto('/fillup/new');
   await page.getByTestId('fillup-camera').click();
-  const sharp=(await import('sharp')).default;
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="white"/><g font-family="Arial" font-size="58"><text x="135" y="140">150.00</text><text x="130" y="220">19.765</text></g></svg>';
-  await page.getByLabel('תמונת משאבה').setInputFiles({name:'pump.png',mimeType:'image/png',buffer:await sharp(Buffer.from(svg)).png().toBuffer()});
+  // Frozen image with both printed values visible in an eligible bounded crop.
+  // Runtime font rendering and the cloud gate must not be conflated.
+  await page.getByLabel('תמונת משאבה').setInputFiles({name:'pump-eligible.png',mimeType:'image/png',buffer:Buffer.from(pumpCloudFixtures.eligible,'base64')});
+  await expect.poll(() => page.evaluate(()=>Number((window as any).requests ?? 0)),
+    {message:'Real worker and cloud adapter must reach the generation boundary'}).toBe(1);
   const confirm=page.getByRole('button',{name:/אישור.*19.765/});
   await expect(confirm).toBeVisible();
   await confirm.click();
@@ -254,6 +257,21 @@ test('scan conditions actual worker and pilot adapter preserve the disputed visu
   await expect.poll(async()=> (await listDocuments('scanSamples')).find(r=>r.data.uid===uid)?.data.evidence)
     .toMatchObject({response:'confirmed',reason:'disagreement',delivery:'cloud',offered:'150.00|19.765'});
   expect(external).toEqual([]);
+});
+
+test('scan conditions real worker rejects a disputed prior peak without sending an image to the cloud',async({page})=>{
+  const {uid,vehicleId}=await signedInWithData(page,{fillups:[]});
+  await page.route('**/src/lib/scan/cloudPilot.ts*',r=>r.fulfill({contentType:'application/javascript',
+    body:'export const cloudPilot=true,ownerCloudBuild=false,webAttestationKey="test";'}));
+  await page.route('**/src/lib/scan/cloudScan.ts*',r=>r.fulfill({contentType:'application/javascript',
+    body:'export async function cloudScan(k,c,x,s,g){window.blockedCloudCalls=(window.blockedCloudCalls||0)+1;g();return {total:"150.00",liters:"19.765"};}'}));
+  await page.goto('/fillup/new');
+  await page.getByTestId('fillup-camera').click();
+  await page.getByLabel('תמונת משאבה').setInputFiles({name:'pump-blocked.png',mimeType:'image/png',buffer:Buffer.from(pumpCloudFixtures.blocked,'base64')});
+  await expect(page.getByText('הספרות עדיין לא ברורות מספיק. נסו לצלם מקרוב.')).toBeVisible();
+  expect(await page.evaluate(()=>Number((window as any).blockedCloudCalls??0))).toBe(0);
+  await expect(page.getByRole('button',{name:/אישור.*19.765/})).toHaveCount(0);
+  expect(await listDocuments(`users/${uid}/vehicles/${vehicleId}/fillups`)).toHaveLength(0);
 });
 
 test('scan conditions original printed pump requires local confirmation before applying exact liters',async({page})=>{

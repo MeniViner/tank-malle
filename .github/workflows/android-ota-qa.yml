@@ -40,7 +40,7 @@ jobs:
           VITE_NATIVE_GOOGLE_WEB_CLIENT_ID=111111111111-qa.apps.googleusercontent.com
           EOF
           npm run native:ota:pack -- qa "$RUNNER_TEMP/channel"
-          (cd android && ./gradlew --no-daemon :app:testQaDebugUnitTest :app:assembleQaRelease)
+          (cd android && ./gradlew --no-daemon --stacktrace :app:testQaDebugUnitTest :app:assembleQaRelease)
           apk=android/app/build/outputs/apk/qa/release/app-qa-release.apk
           unzip -p "$apk" assets/capacitor.config.json | node -e '
             const config = JSON.parse(require("fs").readFileSync(0));
@@ -75,3 +75,20 @@ jobs:
             throw Error('OTA archive version differs from built APK');
           console.log('APK runtime, manifest, signed ZIP and build identity agree.');
           JS
+      - name: Print failed native test details
+        if: failure()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for file in Path('android/app/build/test-results/testQaDebugUnitTest').glob('TEST-*.xml'):
+              for case in ET.parse(file).findall('testcase'):
+                  failure = case.find('failure')
+                  if failure is None:
+                      failure = case.find('error')
+                  if failure is not None:
+                      print(case.get('classname'), case.get('name'))
+                      print(failure.get('message', ''))
+                      print('\n'.join((failure.text or '').splitlines()[:80]))
+          PY
