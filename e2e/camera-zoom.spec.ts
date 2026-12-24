@@ -54,6 +54,17 @@ test('camera zoom crops the scanned pixels with the preview and closes its strea
   await expect(slider).toHaveValue('1');
   await dialog.getByRole('button', { name: 'הגדלה פי 10' }).click();
   await expect(slider).toHaveValue('10');
+  await expect(dialog.getByText('מייצבים את התמונה…')).toBeVisible();
+  const count=()=>page.evaluate(()=> (window as any).__zoomPixels.length as number);
+  const before=await count();
+  await page.waitForTimeout(350);
+  await dialog.getByRole('button',{name:'הגדלה פי 2',exact:true}).click();
+  const after=await count();
+  expect(after).toBe(before);
+  await page.waitForTimeout(400);
+  expect(await count()).toBe(after);
+  await expect.poll(count).toBeGreaterThan(after);
+  await dialog.getByRole('button',{name:'הגדלה פי 10',exact:true}).click();
   await expect(dialog.locator('.scan-camera-frame')).toHaveCSS('transform', 'matrix(10, 0, 0, 10, 0, 0)');
   await slider.focus();
   await page.keyboard.press('Home');

@@ -14,12 +14,14 @@ export function LiveCamera({ onFailure,onFrame,onClose,onReset,onDiagnostic,wait
   const [zoom,setZoom]=useState<CameraZoomState|null>(null),[aspect,setAspect]=useState(4/3);
   const failure=useRef(onFailure),reset=useRef(onReset),paused=useRef(waiting),trace=useRef(onDiagnostic);
   const [guidance,setGuidance]=useState('');
+  const [zoomSettling,setZoomSettling]=useState(false);
   useLayoutEffect(()=>{failure.current=onFailure;frame.current=onFrame;reset.current=onReset;paused.current=waiting;trace.current=onDiagnostic;});
   const [state,setState]=useState<CameraStatus>('opening');
   useEffect(()=>{
     const opened=performance.now();let first=true;
     let cancelled=false,ownedStream:MediaStream|null=null,timer:ReturnType<typeof setTimeout>|undefined;
     let zoomGeneration=0,settleUntil=0,sampledFrames=0;
+    let settleTimer:ReturnType<typeof setTimeout>|undefined;
     const input=video.current;
     if(!input)return;
     let callback:number|undefined,track:MediaStreamTrack|undefined;
@@ -30,6 +32,7 @@ export function LiveCamera({ onFailure,onFrame,onClose,onReset,onDiagnostic,wait
     function stop(){
       cancelled=true;
       clearTimeout(timer);
+      clearTimeout(settleTimer);
       clearInterval(watch);
       if(callback!==undefined)input?.cancelVideoFrameCallback?.(callback);
       track?.removeEventListener('ended',ended);
@@ -59,6 +62,7 @@ export function LiveCamera({ onFailure,onFrame,onClose,onReset,onDiagnostic,wait
       if(!ready){if(now-start>=12000)halt('error');return;}
       if(paused.current){lastFrame=lastUseful=now;return;}
       if(now-start>=60000){halt('limit');return;}
+      if(zoomControl.current?.getState().busy||now<settleUntil){lastFrame=lastUseful=now;return;}
       if(processing)return;
       if(now-lastFrame>=5000){trace.current?.('unsupported');halt('stalled');return;}
       if(now-lastFrame>=1600 && !fallback){
@@ -147,7 +151,13 @@ export function LiveCamera({ onFailure,onFrame,onClose,onReset,onDiagnostic,wait
           ready=true;start=lastFrame=lastUseful=performance.now();
           zoomControl.current=createCameraZoom(track,nextZoom=>{
             if(cancelled)return;
-            reset.current();zoomGeneration++;sampledFrames=0;settleUntil=performance.now()+180;setZoom(nextZoom);
+            reset.current();zoomGeneration++;sampledFrames=0;
+            // Debounce from the last adjustment, including hardware completion.
+            // No worker receives a moving/obsolete crop during stabilization.
+            clearTimeout(settleTimer);
+            settleUntil=performance.now()+750;
+            setZoom(nextZoom);setZoomSettling(true);setGuidance('');
+            if(!nextZoom.busy)settleTimer=setTimeout(()=>{if(!cancelled)setZoomSettling(false);},750);
           });
           setZoom(zoomControl.current.getState());
           if(video.current.videoWidth&&video.current.videoHeight)setAspect(video.current.videoWidth/video.current.videoHeight);
@@ -158,7 +168,7 @@ export function LiveCamera({ onFailure,onFrame,onClose,onReset,onDiagnostic,wait
     return()=>{stop();document.removeEventListener('visibilitychange',background);window.removeEventListener('pagehide',pagehide);};
   },[]);
   const orientation=useRef(0);
-  return <CameraView aspect={aspect} zoom={zoom} state={state} hint={waiting?'ממתינים לאישור':guidance||hint} onClose={onClose}
+  return <CameraView aspect={aspect} zoom={zoom} state={state} hint={waiting?'ממתינים לאישור':zoomSettling?'מייצבים את התמונה…':guidance||hint} onClose={onClose}
     onZoom={value => zoomControl.current?.request(value)}>
     <video ref={video} playsInline muted autoPlay aria-label="תצוגת מצלמה"
       onResize={event => {
