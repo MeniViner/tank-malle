@@ -124,7 +124,7 @@ test('after reading, the rows found are framed in red for a moment before the fo
       const rect = box.getBoundingClientRect();
       const style = getComputedStyle(box);
       return { red: style.borderColor === 'rgb(255, 59, 48)', hasArea: rect.width > 0 && rect.height > 0 };
-    }), { intervals: [75] }).toEqual([{ red: true, hasArea: true }, { red: true, hasArea: true }]);
+    })), { intervals: [75] }).toEqual([{ red: true, hasArea: true }, { red: true, hasArea: true }]);
   await expect(dialog.getByText('המשאבה נקראה', { exact: true })).toBeVisible();
   await expect(dialog.getByTestId('scan-found-box')).toHaveCount(0);
 });
