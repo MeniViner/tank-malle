@@ -22,8 +22,8 @@ export default function NativeShell() {
   const vehicle = useVehicleData();
   const navigate = useNavigate();
   const uid = user?.uid;
-  const tripOwner = signingOut || data.accountDeletionPending || data.demo ? '' : uid ?? '';
-  const tripVehicle = data.activeVehicle?.id ?? '';
+  const tripOwner = signingOut || data.accountDeletionPending || data.demo || data.activeVehicle?.sharedAccess ? '' : uid ?? '';
+  const tripVehicle = data.activeVehicle?.sharedAccess ? '' : data.activeVehicle?.id ?? '';
   useEffect(() => {
     if (!canCaptureTrips() || loading || (tripOwner && !data.ready)) return;
     void bindTrips(tripOwner, tripVehicle).catch(() => {});
@@ -120,7 +120,7 @@ export default function NativeShell() {
     let active = true;
     const timeout = window.setTimeout(() => {
       const now = new Date();
-      void loadReminderInputs(uid, data.activeVehicles, data.settings, localDay(now)).then(inputs => {
+      void loadReminderInputs(uid, data.activeVehicles.filter(v=>!v.sharedAccess), data.settings, localDay(now)).then(inputs => {
         if (!active) return;
         const candidates = inputs.flatMap(input => planReminders(input, now)).sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
         return reconcileNativeReminders(uid, candidates, () => active);

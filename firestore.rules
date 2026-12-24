@@ -75,6 +75,62 @@ service cloud.firestore {
         || get(/databases/$(database)/documents/users/$(uid)).data.get('deletionPending', false) != true;
     }
 
+    // Family sharing is explicit and scoped to the owner's original vehicle.
+    // No membership grants access to the owner's profile or private collections.
+    function shareIdPart(value) {
+      return value is string && value.matches('^[A-Za-z0-9_-]{1,128}$');
+    }
+    function shareKey(ownerUid, vehicleId, memberUid) {
+      return ownerUid + ':' + vehicleId + ':' + memberUid;
+    }
+    function shareAccountActive(uid) {
+      let p = /databases/$(database)/documents/users/$(uid);
+      return exists(p) && get(p).data.get('deletionPending', false) != true;
+    }
+    function liveSharedVehicle(uid, vehicleId) {
+      let p = /databases/$(database)/documents/users/$(uid)/vehicles/$(vehicleId);
+      return shareAccountActive(uid) && exists(p)
+        && get(p).data.get('deletionPending', false) != true
+        && get(p).data.get('archived', false) != true;
+    }
+    function isSharedMember(uid, vehicleId) {
+      return isSignedIn() && request.auth.uid != uid
+        && shareAccountActive(request.auth.uid) && liveSharedVehicle(uid, vehicleId)
+        && exists(/databases/$(database)/documents/vehicleShareMembers/$(shareKey(uid, vehicleId, request.auth.uid)));
+    }
+    function verifiedShareEmail(email) {
+      return isSignedIn() && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') is string
+        && email != '' && email == request.auth.token.get('email', '').lower();
+    }
+    function inviteAllowsRequest(d, invite) {
+      return invite.ownerUid == d.ownerUid && invite.vehicleId == d.vehicleId
+        && invite.expiresAt > request.time
+        && (invite.kind == 'link' || (invite.kind == 'email' && verifiedShareEmail(invite.email)));
+    }
+    function shareRequestMatches(d, r) {
+      return d.ownerUid == r.ownerUid && d.vehicleId == r.vehicleId
+        && d.memberUid == r.requesterUid && d.displayName == r.displayName;
+    }
+    function shareRecordCollection(name) {
+      return name in ['fillups','observations','tankPlans','serviceEvents','maintenancePlans',
+        'vehicleExpenses','odometerReadings','vehicleIssues'];
+    }
+    function validRecordAuthor(uid, vehicleId, d) {
+      return d.keys().hasOnly(['collection','recordId','authorUid','displayName','recordedAt'])
+        && shareRecordCollection(d.collection) && shareIdPart(d.recordId)
+        && d.authorUid == request.auth.uid && isString(d.displayName, 60) && d.displayName.size() > 0
+        && d.recordedAt == request.time
+        && (isOwner(uid) || (isSharedMember(uid, vehicleId)
+          && get(/databases/$(database)/documents/vehicleShareMembers/$(shareKey(uid, vehicleId, request.auth.uid))).data.displayName == d.displayName));
+    }
+    function memberRecordCreate(uid, vehicleId, name, recordId) {
+      let p = /databases/$(database)/documents/users/$(uid)/vehicles/$(vehicleId)/recordAuthors/$(name + ':' + recordId);
+      return isSharedMember(uid, vehicleId) && !exists(p) && existsAfter(p)
+        && getAfter(p).data.authorUid == request.auth.uid
+        && getAfter(p).data.collection == name && getAfter(p).data.recordId == recordId;
+    }
+
     // Granted as a custom claim by scripts/grantAdmin.mjs. Claims are signed
     // by Firebase, so this cannot be spoofed from the client.
     function isAdmin() {
@@ -591,6 +647,70 @@ service cloud.firestore {
         && (!('updatedAt' in d) || d.updatedAt is timestamp || isEpochMillis(d.updatedAt));
     }
 
+    // Random, revocable bearer links disclose only the invitation target,
+    // never the vehicle or history. Email invitations are discoverable only by
+    // the exact verified Firebase email; neither form grants membership.
+    match /vehicleShareInvites/{inviteId} {
+      allow get: if isOwner(resource.data.ownerUid) || (isSignedIn()
+        && resource.data.kind == 'link' && resource.data.expiresAt > request.time)
+        || verifiedShareEmail(resource.data.email);
+      allow list: if isOwner(resource.data.ownerUid) || verifiedShareEmail(resource.data.email);
+      allow create: if isSignedIn() && shareIdPart(inviteId)
+        && request.resource.data.keys().hasOnly(['ownerUid','vehicleId','kind','email','createdAt','expiresAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && shareIdPart(request.resource.data.ownerUid) && shareIdPart(request.resource.data.vehicleId)
+        && liveSharedVehicle(request.auth.uid, request.resource.data.vehicleId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(8, 'd')
+        && ((request.resource.data.kind == 'link' && request.resource.data.email == '')
+          || (request.resource.data.kind == 'email' && isString(request.resource.data.email, 254)
+            && request.resource.data.email == request.resource.data.email.lower()
+            && request.resource.data.email.matches('^[^ @]+@[^ @]+[.][^ @]+$')));
+      allow update: if false;
+      allow delete: if isOwner(resource.data.ownerUid);
+    }
+
+    match /vehicleShareRequests/{requestId} {
+      allow read, delete: if isOwner(resource.data.ownerUid) || isOwner(resource.data.requesterUid);
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['ownerUid','vehicleId','requesterUid','displayName','inviteId','requestedAt'])
+        && request.resource.data.requesterUid == request.auth.uid
+        && request.resource.data.ownerUid != request.auth.uid
+        && shareIdPart(request.resource.data.ownerUid) && shareIdPart(request.resource.data.vehicleId)
+        && shareIdPart(request.resource.data.requesterUid) && shareIdPart(request.resource.data.inviteId)
+        && requestId == shareKey(request.resource.data.ownerUid, request.resource.data.vehicleId, request.auth.uid)
+        && shareAccountActive(request.auth.uid)
+        && liveSharedVehicle(request.resource.data.ownerUid, request.resource.data.vehicleId)
+        && !exists(/databases/$(database)/documents/vehicleShareMembers/$(requestId))
+        && isString(request.resource.data.displayName, 60) && request.resource.data.displayName.size() > 0
+        && request.resource.data.requestedAt == request.time
+        && exists(/databases/$(database)/documents/vehicleShareInvites/$(request.resource.data.inviteId))
+        && inviteAllowsRequest(request.resource.data,
+          get(/databases/$(database)/documents/vehicleShareInvites/$(request.resource.data.inviteId)).data);
+      allow update: if false;
+    }
+
+    match /vehicleShareMembers/{memberId} {
+      allow read, delete: if isOwner(resource.data.ownerUid) || isOwner(resource.data.memberUid);
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['ownerUid','vehicleId','memberUid','displayName','approvedAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUid != request.auth.uid
+        && shareIdPart(request.resource.data.ownerUid) && shareIdPart(request.resource.data.vehicleId)
+        && shareIdPart(request.resource.data.memberUid)
+        && memberId == shareKey(request.auth.uid, request.resource.data.vehicleId, request.resource.data.memberUid)
+        && liveSharedVehicle(request.auth.uid, request.resource.data.vehicleId)
+        && shareAccountActive(request.resource.data.memberUid)
+        && request.resource.data.approvedAt == request.time
+        && exists(/databases/$(database)/documents/vehicleShareRequests/$(memberId))
+        && shareRequestMatches(request.resource.data, get(/databases/$(database)/documents/vehicleShareRequests/$(memberId)).data)
+        // Approval consumes the one pending request; stale requests cannot
+        // resurrect membership after it is revoked.
+        && !existsAfter(/databases/$(database)/documents/vehicleShareRequests/$(memberId));
+      allow update: if false;
+    }
+
     match /users/{uid} {
       // Admins read the PROFILE only — display name, email, join date — which
       // the dashboard needs to list accounts and support needs to find one.
@@ -735,15 +855,42 @@ service cloud.firestore {
        * is one that should not exist.
        */
       match /vehicles/{vehicleId} {
-        allow read: if isOwner(uid);
+        allow get: if isOwner(uid) || isSharedMember(uid, vehicleId);
+        allow list: if isOwner(uid);
         allow delete: if isOwner(uid) && !existsAfter(/databases/$(database)/documents/costBenchmarks/$(uid + '__' + vehicleId));
         allow create, update: if isOwner(uid) && accountWritable(uid)
           && validVehicleWrite(resource == null ? {} : resource.data, request.resource.data);
 
+        allow update: if isSharedMember(uid, vehicleId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'nickname','make','model','year','plateNumber','fuelType','tankLiters','tankLitersSource',
+            'declaredKmPerLiter','declaredSource','tankSourceUrl','specSourceUrl','priceAdjustment',
+            'priceDiscount','manualPricePerLiter','tozeretCd','degemCd','tankPrefs','docs','biz',
+            'powertrain','battery','motorKw'
+          ]) && validVehicleWrite(resource.data, request.resource.data);
+
+        // Attribution is immutable and independent of the record payload, so
+        // existing serializers and undo/restore retain it, and revoking a
+        // member does not alter the historical author. Newly attributed
+        // records and their author must be created in the same atomic write.
+        match /recordAuthors/{authorId} {
+          allow read: if isOwner(uid) || isSharedMember(uid, vehicleId);
+          allow create: if isSignedIn() && liveSharedVehicle(uid, vehicleId)
+            && validRecordAuthor(uid, vehicleId, request.resource.data)
+            && authorId == request.resource.data.collection + ':' + request.resource.data.recordId
+            && !exists(/databases/$(database)/documents/users/$(uid)/vehicles/$(vehicleId)/$(request.resource.data.collection)/$(request.resource.data.recordId))
+            && existsAfter(/databases/$(database)/documents/users/$(uid)/vehicles/$(vehicleId)/$(request.resource.data.collection)/$(request.resource.data.recordId));
+          allow update: if false;
+          // Only the owner can remove an attribution, and only as part of
+          // permanent vehicle/account erasure, never when removing a member.
+          allow delete: if isOwner(uid) && (!accountWritable(uid)
+            || !careVehicleWritable(uid, vehicleId));
+        }
+
         match /fillups/{fillupId} {
-          allow read: if isOwner(uid);
+          allow read: if isOwner(uid) || isSharedMember(uid, vehicleId);
           allow delete: if isOwner(uid);
-          allow create: if isOwner(uid) && accountWritable(uid) && validFillup(request.resource.data)
+          allow create: if (isOwner(uid) && accountWritable(uid) || memberRecordCreate(uid, vehicleId, 'fillups', fillupId)) && validFillup(request.resource.data)
             && (request.resource.data.get('importSource','') != 'receipt-text-v1' || careVehicleWritable(uid, vehicleId))
             && versionOk(request.resource.data);
           // Optimistic concurrency: a client that stamps `version` must be
@@ -768,7 +915,10 @@ service cloud.firestore {
           // version/writeId alone cannot detect an intervening legacy patch.
           // These compatible rules cannot protect older unconditional clients;
           // preserve their queued inputs and upgrade before editing conflicts.
-          allow update: if isOwner(uid) && accountWritable(uid) && validFillup(request.resource.data)
+          allow update: if (isOwner(uid) && accountWritable(uid) || (isSharedMember(uid, vehicleId)
+              && request.resource.data.diff(resource.data).affectedKeys().hasAny(['writeId'])
+              && request.resource.data.version == resource.data.get('version', 0) + 1))
+            && validFillup(request.resource.data)
             && (request.resource.data.get('importSource','') != 'receipt-text-v1' || careVehicleWritable(uid, vehicleId))
             && ((('writeId' in request.resource.data)
                  && request.resource.data.diff(resource.data).affectedKeys().hasAny(['writeId']))
@@ -787,33 +937,38 @@ service cloud.firestore {
          * by other users, by the community aggregates or by an admin.
          */
         match /serviceEvents/{recordId} {
-          allow read, delete: if isOwner(uid);
-          allow create: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validService(request.resource.data) && request.resource.data.version == 1;
-          allow update: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validService(request.resource.data) && request.resource.data.version == resource.data.version + 1;
+          allow read: if isOwner(uid) || isSharedMember(uid, vehicleId);
+          allow delete: if isOwner(uid);
+          allow create: if (isOwner(uid) && accountWritable(uid) || memberRecordCreate(uid, vehicleId, 'serviceEvents', recordId)) && careVehicleWritable(uid, vehicleId) && validService(request.resource.data) && request.resource.data.version == 1;
+          allow update: if (isOwner(uid) && accountWritable(uid) || isSharedMember(uid, vehicleId)) && careVehicleWritable(uid, vehicleId) && validService(request.resource.data) && request.resource.data.version == resource.data.version + 1;
         }
 
         match /maintenancePlans/{recordId} {
-          allow read, delete: if isOwner(uid);
-          allow create: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validCarePlan(request.resource.data) && request.resource.data.version == 1;
-          allow update: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validCarePlan(request.resource.data) && request.resource.data.version == resource.data.version + 1;
+          allow read: if isOwner(uid) || isSharedMember(uid, vehicleId);
+          allow delete: if isOwner(uid);
+          allow create: if (isOwner(uid) && accountWritable(uid) || memberRecordCreate(uid, vehicleId, 'maintenancePlans', recordId)) && careVehicleWritable(uid, vehicleId) && validCarePlan(request.resource.data) && request.resource.data.version == 1;
+          allow update: if (isOwner(uid) && accountWritable(uid) || isSharedMember(uid, vehicleId)) && careVehicleWritable(uid, vehicleId) && validCarePlan(request.resource.data) && request.resource.data.version == resource.data.version + 1;
         }
 
         match /vehicleExpenses/{recordId} {
-          allow read, delete: if isOwner(uid);
-          allow create: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validCareExpense(request.resource.data) && request.resource.data.version == 1;
-          allow update: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validCareExpense(request.resource.data) && request.resource.data.version == resource.data.version + 1;
+          allow read: if isOwner(uid) || isSharedMember(uid, vehicleId);
+          allow delete: if isOwner(uid);
+          allow create: if (isOwner(uid) && accountWritable(uid) || memberRecordCreate(uid, vehicleId, 'vehicleExpenses', recordId)) && careVehicleWritable(uid, vehicleId) && validCareExpense(request.resource.data) && request.resource.data.version == 1;
+          allow update: if (isOwner(uid) && accountWritable(uid) || isSharedMember(uid, vehicleId)) && careVehicleWritable(uid, vehicleId) && validCareExpense(request.resource.data) && request.resource.data.version == resource.data.version + 1;
         }
 
         match /odometerReadings/{recordId} {
-          allow read, delete: if isOwner(uid);
-          allow create: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validMileage(request.resource.data) && request.resource.data.version == 1;
-          allow update: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validMileage(request.resource.data) && request.resource.data.version == resource.data.version + 1;
+          allow read: if isOwner(uid) || isSharedMember(uid, vehicleId);
+          allow delete: if isOwner(uid);
+          allow create: if (isOwner(uid) && accountWritable(uid) || memberRecordCreate(uid, vehicleId, 'odometerReadings', recordId)) && careVehicleWritable(uid, vehicleId) && validMileage(request.resource.data) && request.resource.data.version == 1;
+          allow update: if (isOwner(uid) && accountWritable(uid) || isSharedMember(uid, vehicleId)) && careVehicleWritable(uid, vehicleId) && validMileage(request.resource.data) && request.resource.data.version == resource.data.version + 1;
         }
 
         match /vehicleIssues/{recordId} {
-          allow read, delete: if isOwner(uid);
-          allow create: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validVehicleIssue(request.resource.data) && request.resource.data.version == 1;
-          allow update: if isOwner(uid) && accountWritable(uid) && careVehicleWritable(uid, vehicleId) && validVehicleIssue(request.resource.data) && request.resource.data.version == resource.data.version + 1;
+          allow read: if isOwner(uid) || isSharedMember(uid, vehicleId);
+          allow delete: if isOwner(uid);
+          allow create: if (isOwner(uid) && accountWritable(uid) || memberRecordCreate(uid, vehicleId, 'vehicleIssues', recordId)) && careVehicleWritable(uid, vehicleId) && validVehicleIssue(request.resource.data) && request.resource.data.version == 1;
+          allow update: if (isOwner(uid) && accountWritable(uid) || isSharedMember(uid, vehicleId)) && careVehicleWritable(uid, vehicleId) && validVehicleIssue(request.resource.data) && request.resource.data.version == resource.data.version + 1;
         }
 
         match /notificationStates/{recordId} {
@@ -823,13 +978,17 @@ service cloud.firestore {
         }
 
         match /observations/{observationId} {
-          allow read, delete: if isOwner(uid);
-          allow create, update: if isOwner(uid) && accountWritable(uid) && validObservation(request.resource.data);
+          allow read: if isOwner(uid) || isSharedMember(uid, vehicleId);
+          allow delete: if isOwner(uid);
+          allow create: if (isOwner(uid) && accountWritable(uid) || memberRecordCreate(uid, vehicleId, 'observations', observationId)) && validObservation(request.resource.data);
+          allow update: if (isOwner(uid) && accountWritable(uid) || isSharedMember(uid, vehicleId)) && validObservation(request.resource.data);
         }
 
         match /tankPlans/{planId} {
-          allow read, delete: if isOwner(uid);
-          allow create, update: if isOwner(uid) && accountWritable(uid) && validTankPlan(request.resource.data);
+          allow read: if isOwner(uid) || isSharedMember(uid, vehicleId);
+          allow delete: if isOwner(uid);
+          allow create: if (isOwner(uid) && accountWritable(uid) || memberRecordCreate(uid, vehicleId, 'tankPlans', planId)) && validTankPlan(request.resource.data);
+          allow update: if (isOwner(uid) && accountWritable(uid) || isSharedMember(uid, vehicleId)) && validTankPlan(request.resource.data);
         }
       }
     }

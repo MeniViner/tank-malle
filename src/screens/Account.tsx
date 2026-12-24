@@ -111,6 +111,7 @@ function VehicleSettings() {
   const electric = isEv(activeVehicle);
   return <>
     <section className="account-section"><h2 className="account-section-title">{activeVehicle ? 'הרכב הפעיל' : 'הרכבים שלי'}</h2><div className="tm-group">
+      <GroupRow icon={<CarIcon/>} title="שיתוף רכב" onClick={() => navigate("/shared-vehicles")}/>
       <GroupRow icon={<CarIcon/>} title="הרכבים שלי" value={label} testId="settings-vehicles" onClick={() => navigate('/settings/vehicles', {state:{accountReturn:'vehicle'}})}/>
       {activeVehicle && <GroupRow icon={<UserIcon/>} title="פרטי הרכב" testId="settings-vehicle-details" onClick={() => navigate(`/vehicle/edit/${encodeURIComponent(activeVehicle.id)}`, {state:{accountReturn:'vehicle'}})}/>}
       {activeVehicle && !electric && <GroupRow icon={<GaugeIcon/>} title="מיכל והרגלי תדלוק" subtitle="רזרבה, למידה והעדפה ידנית" testId="settings-tank-preferences" onClick={() => navigate('/vehicle?tab=prefs', {state:{accountReturn:'vehicle'}})}/>}

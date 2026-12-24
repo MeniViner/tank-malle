@@ -23,7 +23,7 @@ export function VehicleManager() {
 
 function VehicleManagerContent() {
   const { user } = useAuth();
-  const { vehicles, activeVehicle, setActiveVehicle, setVehicleArchived, deleteVehicle, ready } = useData();
+  const { vehicles, sharedOwnerVehicleIds, activeVehicle, setActiveVehicle, setVehicleArchived, deleteVehicle, ready } = useData();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const backToActivity = useActivityReturn();
@@ -110,8 +110,10 @@ function VehicleManagerContent() {
       ref={node => { if (node) cards.current.set(vehicle.id, node); else cards.current.delete(vehicle.id); }}>
       <div className="tm-vehicle-card-title">{!isArchived ? <Link to={`/vehicle/edit/${encodeURIComponent(vehicle.id)}`} aria-label={`פרטי הרכב · ${label}`}><h2><NumericText>{label}</NumericText></h2><p>{metadata}</p></Link> : <><h2><NumericText>{label}</NumericText></h2><p>{metadata}</p></>}</div>
       <div className="tm-vehicle-card-actions">
-        {isArchived ? <>{!vehicle.deletionPending ? <button type="button" className="tm-vehicle-restore" disabled={!!pending} onClick={() => void run(vehicle, 'restore')} aria-label={`החזרת ${label} מהארכיון`}>החזרה</button> : <span className="tm-vehicle-status">מחיקה ממתינה</span>}<button type="button" className="tm-icon-button text-danger" disabled={!!pending} onClick={() => setConfirm({ vehicle, kind: 'delete' })} aria-label={`${vehicle.deletionPending ? 'השלמת מחיקת' : 'מחיקת'} ${label}`}><TrashIcon size={19}/></button></> : <>{selected ? <span className="tm-vehicle-status" data-active>פעיל</span> : <button type="button" className="tm-vehicle-chip" disabled={!!pending} aria-label={`בחירה ברכב ${label}`} onClick={() => void run(vehicle, 'select')}>בחירה</button>}<button type="button" className="tm-icon-button" disabled={!!pending} onClick={() => setConfirm({ vehicle, kind: 'archive' })} aria-label={`העברת ${label} לארכיון`}><ArchiveIcon size={20}/></button></>}
+        {isArchived ? <>{!vehicle.deletionPending ? <button type="button" className="tm-vehicle-restore" disabled={!!pending} onClick={() => void run(vehicle, 'restore')} aria-label={`החזרת ${label} מהארכיון`}>החזרה</button> : <span className="tm-vehicle-status">מחיקה ממתינה</span>}<button type="button" className="tm-icon-button text-danger" disabled={!!pending} onClick={() => setConfirm({ vehicle, kind: 'delete' })} aria-label={`${vehicle.deletionPending ? 'השלמת מחיקת' : 'מחיקת'} ${label}`}><TrashIcon size={19}/></button></> : <>{selected ? <span className="tm-vehicle-status" data-active>פעיל</span> : <button type="button" className="tm-vehicle-chip" disabled={!!pending} aria-label={`בחירה ברכב ${label}`} onClick={() => void run(vehicle, 'select')}>בחירה</button>}{vehicle.sharedAccess?null:<button type="button" className="tm-icon-button" disabled={!!pending} onClick={() => setConfirm({ vehicle, kind: 'archive' })} aria-label={`העברת ${label} לארכיון`}><ArchiveIcon size={20}/></button>}</>}
       </div>
+      {vehicle.sharedAccess?<Link className="tm-vehicle-chip" to="/shared-vehicles">רכב משותף · ניהול הגישה</Link>:null}
+      {sharedOwnerVehicleIds?.has(vehicle.id) ? <Link className="tm-vehicle-chip" to={"/shared-vehicles?vehicle="+encodeURIComponent(vehicle.id)}>רכב משותף</Link> : null}
       {pending?.id === vehicle.id ? <p role="status" className="tm-vehicle-note">{pending.label}</p> : null}
     </article>;
   };
@@ -121,6 +123,7 @@ function VehicleManagerContent() {
     <div className="tm-page">
     {!ready && !vehicles.length ? <p role="status" className="tm-vehicle-note">טוענים את הרכבים…</p> : null}
     <section ref={activeSection} tabIndex={-1} className="tm-vehicle-section tm-vehicle-list" aria-label="רכבים פעילים">{active.map(vehicle => card(vehicle, false))}{ready && !active.length ? <div className="tm-vehicle-empty"><CarIcon size={30}/><h2>איזה רכב מצטרף?</h2><p>אפשר להוסיף רכב או להחזיר אחד מהארכיון.</p></div> : null}</section>
+    <Link className="tm-button tm-button-line" to="/shared-vehicles">שיתוף רכב</Link>
     <Link className="tm-button tm-button-line" to="/vehicles/new" state={SETTINGS_SURFACE_STATE}><PlusIcon size={20}/>הוספת רכב</Link>
     {archived.length ? <section className="tm-vehicle-section" aria-labelledby="archived-vehicles-heading"><h2 id="archived-vehicles-heading" className="tm-vehicle-section-title">בארכיון</h2><div className="tm-vehicle-list">{archived.map(vehicle => card(vehicle, true))}</div></section> : null}
     {pending && !vehicles.some(vehicle => vehicle.id === pending.id) ? <p role="status" className="tm-vehicle-note">{pending.label}</p> : null}
