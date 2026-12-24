@@ -8,13 +8,14 @@ import {
   SlidersIcon, TabPumpIcon, ToolsIcon, UploadIcon, UsersIcon, WifiIcon,
 } from '../components/icons';
 import {
-  JOBS, productReports, loadGithub, loadOperations, loadSystem, TANK_CLOUD, TANK_FIREBASE, TANK_GITHUB, TANK_HOSTING,
-  type GithubRun, type OperationsSnapshot,
+  JOBS, productReports, loadScheduledJobs, loadJourney, loadOperations, loadSystem, TANK_CLOUD, TANK_FIREBASE, TANK_GITHUB, TANK_HOSTING,
+  type GithubRun, type OperationsSnapshot, type JourneySnapshot, type Source,
 } from '../lib/adminOperations';
 import { getConsoleAccess, getConsoleTelemetry, getDeliveryReport, type ConsoleProbe, type ConsoleTelemetry } from '../lib/ownerConsole';
 import { num } from '../lib/format';
 import { AdminJourney } from '../components/admin/AdminOperations';
 import { ScanAccuracy } from '../components/admin/ScanAccuracy';
+import { RecentScanOverview } from '../components/admin/ScanOverview';
 import { Admin, OwnerFeedbackSummary, type AdminSection } from './Admin';
 import '../owner-console.css';
 
@@ -35,7 +36,7 @@ const groups = [
     { id: 'users', label: 'אנשים והרשאות', icon: UsersIcon, intro: 'חיפוש חשבונות ועיון בפרופילים ובסיכומים שפורסמו' },
     { id: 'data', label: 'מחירי דלק ותחנות', icon: TabPumpIcon, intro: 'מחירים מפוקחים, מקורות ותקינות קטלוג התחנות' },
     { id: 'gemini', label: 'תוצאות Gemini', icon: GaugeIcon, intro: 'הצעות קריאה של מד הקילומטרים והמשאבה מתוך דגימות הסריקה ששותפו' },
-    { id: 'scan', label: 'דיוק סריקות', icon: GaugeIcon, intro: 'דגימות קלט, תוצאות סריקה ושיפורים' },
+    { id: 'scan', label: 'תוצאות סריקות', icon: GaugeIcon, intro: 'מסירה, תוצאות שמירה, כיסוי דיווח וחקירת ניסיונות' },
     { id: 'feedback', label: 'משוב משתמשים', icon: MessageIcon, intro: 'הודעות מהאפליקציה ומעקב אחר הטיפול' },
     { id: 'import', label: 'ייבוא וייצוא', icon: UploadIcon, intro: 'כלי העברת הנתונים לחשבון באפליקציה' },
     { id: 'backups', label: 'גיבויים', icon: ArchiveIcon, intro: 'גיבויים מנוהלים בפרויקט וכלי השחזור של Firebase' },
@@ -63,7 +64,7 @@ const primaryNav: { name: string; items: [Tab, string][] }[] = [
 const workspaces: { main: Tab; name: string; links: [Tab, string][] }[] = [
   { main: 'monitor', name: 'שירותים ותשתית', links: [['monitor', 'זמינות וביצועים'], ['speed', 'מהירות'], ['api', 'קריאות API ותעבורה'], ['actions', 'בדיקות תפעול']] },
   { main: 'stats', name: 'שימוש במוצר', links: [['stats', 'פעילות וסיכומים'], ['journey', 'הצטרפות וסנכרון'], ['costs', 'הוצאות רכב']] },
-  { main: 'scan', name: 'סריקות', links: [['scan', 'ניסיונות ודיוק'], ['gemini', 'תוצאות Gemini']] },
+  { main: 'scan', name: 'סריקות', links: [['scan', 'ניסיונות ותוצאות'], ['gemini', 'תוצאות Gemini']] },
   { main: 'jobs', name: 'תפעול', links: [['jobs', 'משימות וריצות'], ['delivery', 'שליחת התראות'], ['backups', 'גיבויים'], ['github', 'GitHub ופריסות']] },
   { main: 'security', name: 'גישה ואבטחה', links: [['security', 'אבטחה ויומנים'], ['keys', 'גישה ל־API']] },
 ];
@@ -90,16 +91,17 @@ function Entry({ children }: { children: ReactNode }) {
 
 export function OwnerConsole() {
   const { user, claimsLoaded, isAdmin, signIn, signOutUser, signingIn, error } = useAuth();
-  const [access, setAccess] = useState<'allowed' | 'blocked' | 'unavailable'>();
+  const [authorization, setAccess] = useState<{ uid: string; result: 'allowed' | 'blocked' | 'unavailable' }>();
+  const access = authorization?.uid === user?.uid ? authorization?.result : undefined;
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!user || !claimsLoaded || !isAdmin) return;
     let active = true;
     void getConsoleAccess(user.uid).then(
-      allowed => { if (active) setAccess(allowed ? 'allowed' : 'blocked'); },
+      allowed => { if (active) setAccess({ uid: user.uid, result: allowed ? 'allowed' : 'blocked' }); },
       (cause: { code?: string }) => {
-        if (active) setAccess(cause.code === 'permission-denied' ? 'blocked' : 'unavailable');
+        if (active) setAccess({ uid: user.uid, result: cause.code === 'permission-denied' ? 'blocked' : 'unavailable' });
       },
     );
     return () => { active = false; };
@@ -117,7 +119,7 @@ export function OwnerConsole() {
     {access === 'unavailable' ? <Button full onClick={() => { setAccess(undefined); setAttempt(n => n + 1); }}>ניסיון נוסף</Button> : null}
     <Button full variant="secondary" onClick={() => void signOutUser()}>יציאה להחלפת חשבון</Button>
   </Entry>;
-  return <Console operator={user.displayName || 'מני וינר'} onSignOut={() => void signOutUser()} />;
+  return <Console key={user.uid} operator={user.displayName || 'מני וינר'} onSignOut={() => void signOutUser()} />;
 }
 
 function Console({ operator, onSignOut }: { operator: string; onSignOut: () => void }) {
@@ -231,23 +233,35 @@ async function readChecks(signal: AbortSignal) {
 }
 
 function useDiagnostics(revision: number, needsChecks: boolean, needsInventory: boolean, needsMetrics: boolean) {
-  const [checks, setChecks] = useState<LiveChecks>();
-  const [telemetry, setTelemetry] = useState<ConsoleTelemetry | null>();
-  const [operations, setOperations] = useState<OperationsSnapshot | null>();
+  const [checks, setChecks] = useState<{ revision: number; value: LiveChecks }>();
+  const [telemetry, setTelemetry] = useState<{ revision: number; value: ConsoleTelemetry | null }>();
+  const [operations, setOperations] = useState<{ revision: number; value: Source<OperationsSnapshot> }>();
+  const [journey, setJourney] = useState<{ revision: number; value: Source<JourneySnapshot> }>();
+  const [jobs, setJobs] = useState<{ revision: number; value: Source<GithubRun[]> }>();
   useEffect(() => {
     const controller = new AbortController();
     const current = () => !controller.signal.aborted;
-    if (needsChecks) void readChecks(controller.signal).then(value => { if (current()) setChecks(value); });
-    if (needsInventory) void getConsoleTelemetry().catch(() => null).then(value => { if (current()) setTelemetry(value); });
-    if (needsMetrics) void loadOperations(controller.signal).then(value => { if (current()) setOperations(value.status === 'ok' ? value.value : null); });
+    if (needsChecks) void readChecks(controller.signal).then(value => { if (current()) setChecks({ revision, value }); });
+    if (needsInventory) void getConsoleTelemetry().catch(() => null).then(value => { if (current()) setTelemetry({ revision, value }); });
+    if (needsMetrics) {
+      void loadOperations(controller.signal).then(value => { if (current()) setOperations({ revision, value }); });
+      void loadJourney(controller.signal).then(value => { if (current()) setJourney({ revision, value }); });
+      void loadScheduledJobs(controller.signal).then(value => { if (current()) setJobs({ revision, value }); });
+    }
     return () => controller.abort();
   }, [revision, needsChecks, needsInventory, needsMetrics]);
-  return { checks, telemetry, operations };
+  const op = operations?.revision === revision ? operations.value : undefined;
+  return { checks: checks?.revision === revision ? checks.value : undefined,
+    telemetry: telemetry?.revision === revision ? telemetry.value : undefined,
+    operations: op?.status === 'ok' ? op.value : op ? null : undefined,
+    journey: journey?.revision === revision ? journey.value : undefined,
+    jobs: jobs?.revision === revision ? jobs.value : undefined };
 }
 
 function LiveRows({ checks }: { checks: LiveChecks | undefined }) {
   const status = (source: LiveChecks[keyof LiveChecks] | undefined) => !source ? <State tone="neutral">בודק</State>
     : source.status === 'ok' ? <State tone="ok">{ms(source.value.ms)}</State>
+    : source.status === 'disabled' ? <State tone="neutral">לא מופעל</State>
     : <State tone="bad">הבדיקה לא עברה</State>;
   const hosting = checks?.hosting;
   const config = checks?.firestore.status === 'ok' ? checks.firestore.value.value : null;
@@ -260,7 +274,7 @@ function LiveRows({ checks }: { checks: LiveChecks | undefined }) {
   ]} />;
 }
 
-function Health({ telemetry, checks, operations }: ReturnType<typeof useDiagnostics>) {
+function Health({ telemetry, checks, operations, journey, jobs }: ReturnType<typeof useDiagnostics>) {
   const [openedAt] = useState(() => Date.now());
   const now = telemetry?.checkedAt ?? 0;
   const recent = (telemetry?.probes ?? []).filter(probe => probe.at >= now - 24 * HOUR);
@@ -268,7 +282,7 @@ function Health({ telemetry, checks, operations }: ReturnType<typeof useDiagnost
   const main = checks?.hosting;
   const core = checks && [checks.hosting, checks.firestore];
   const ok = core?.every(source => source.status === 'ok');
-  const callCount = operations?.metrics.calls.days?.at(-1);
+  const callCount = operations?.metrics.calls.status === 'ok' ? operations.metrics.calls.days?.at(-1) : null;
   const problems: { label: string; target: Tab }[] = [];
   if (checks) {
     for (const [id, label] of [['hosting', 'אתר האפליקציה'], ['firestore', 'תצורת Firestore'], ['registry', 'מרשם הרכב']] as const) {
@@ -281,24 +295,21 @@ function Health({ telemetry, checks, operations }: ReturnType<typeof useDiagnost
   const config = checks?.firestore.status === 'ok' ? checks.firestore.value.value : null;
   if (config?.lastFailure && config.lastFailure >= (config.lastSuccess ?? 0))
     problems.push({ label: 'עדכון מחירי הדלק האחרון נכשל', target: 'jobs' });
+  else if (config?.hasConfig && config.lastSuccess && openedAt - config.lastSuccess > 6 * HOUR)
+    problems.push({ label: 'עדכון מחירים מוצלח אחרון לפני יותר מ־6 שעות', target: 'data' });
+  else if (config && !config.hasConfig) problems.push({ label: 'תצורת מחירי דלק חסרה', target: 'data' });
+  const jobRows = jobs?.status === 'ok' ? jobs.value : null;
+  if (jobRows) for (const job of JOBS) {
+    const latest = jobRows.find(run => run.path === '.github/workflows/' + job.file);
+    if (latest?.conclusion === 'failure' && job.file !== 'fuel-prices.yml') problems.push({ label: job.title + ' · ריצה אחרונה נכשלה', target: 'jobs' });
+    const at = latest ? Date.parse(latest.run_started_at) : NaN;
+    const window = job.file === 'fuel-prices.yml' ? 6 : job.file === 'admin-operations.yml' ? 12 : 36;
+    if (Number.isFinite(at) && openedAt - at > window * HOUR) problems.push({ label: job.title + ' · לא נצפתה ריצה עדכנית', target: 'jobs' });
+  }
+  const j = journey?.status === 'ok' ? journey.value : null;
+  if (j && openedAt - j.collectedAt > 12 * HOUR) problems.push({ label: 'דוח שימוש וסנכרון לא עודכן ב־12 שעות', target: 'journey' });
+  if (operations && openedAt - operations.collectedAt > 12 * HOUR) problems.push({ label: 'דוח עומס השירותים לא עודכן ב־12 שעות', target: 'api' });
   return <>
-    <Panel title="דורש בדיקה" meta={checks && telemetry !== undefined ? `${problems.length} חריגות בבדיקות` : undefined}>
-      {problems.length > 0 ? <Rows rows={problems.map(({ label, target }) => ({ label, value: <Link className="oc-link" to={href(target)}>לפרטים</Link> }))} />
-        : <p className="oc-note" role="status">{checks && telemetry !== undefined ? 'לא נמצאו חריגות בבדיקות השירותים האחרונות.' : 'בודקים את מצב השירותים…'}</p>}
-    </Panel>
-    <div className="oc-overview">
-      <Panel title="פעילות אחרונה">
-        <Rows rows={[
-          { label: 'בדיקת שירותים מהשרת', at: telemetry?.checkedAt, target: 'monitor' as const },
-          { label: 'איסוף מדדי שימוש', at: operations?.collectedAt, target: 'journey' as const },
-          { label: 'עדכון מחירי הדלק', at: config?.lastSuccess, target: 'data' as const },
-        ].filter(item => item.at).sort((a,b) => Number(b.at) - Number(a.at)).map(item => ({
-          label: item.label, detail: date(item.at), value: <Link className="oc-link" to={href(item.target)}>לפרטים</Link>,
-        }))} />
-        {!telemetry?.checkedAt && !operations?.collectedAt && !config?.lastSuccess && <p className="oc-note">טרם התקבלה פעילות להצגה.</p>}
-      </Panel>
-      <OwnerFeedbackSummary />
-    </div>
     <section className="oc-health" data-health={core ? (ok ? 'ok' : 'bad') : 'pending'}>
       <div className="oc-health-title"><span>{ok ? <CheckIcon size={24} /> : <WifiIcon size={24} />}</span><div><h2>{core ? (ok ? 'השירותים המרכזיים זמינים' : 'נדרשת בדיקה') : 'בודקים זמינות'}</h2><p>{main?.status === 'ok' ? <>גרסה <bdi>{main.value.value.version}</bdi> · <bdi>{main.value.value.commit.slice(0, 8)}</bdi></> : 'Firebase Hosting ו־Firestore'}</p></div></div>
       <div className="oc-uptime">
@@ -310,11 +321,32 @@ function Health({ telemetry, checks, operations }: ReturnType<typeof useDiagnost
       </div>
       <div className="oc-figures"><Figure label="בקשות API ביממה" value={numeric(callCount)} /><Figure label="Hosting · זמן תגובה" value={main?.status === 'ok' ? ms(main.value.ms) : '—'} /></div>
     </section>
+    <Panel title="דורש בדיקה" meta={checks && telemetry !== undefined && journey && jobs ? `${problems.length} חריגות בדיווחים שהתקבלו` : undefined}>
+      {problems.length > 0 ? <Rows rows={problems.map(({ label, target }) => ({ label, value: <Link className="oc-link" to={href(target)}>לפרטים</Link> }))} />
+        : <p className="oc-note" role="status">{checks && telemetry !== undefined ? 'לא נמצאו חריגות בדיווחים שהתקבלו.' : 'בודקים את מצב השירותים…'}</p>}
+      <p className="oc-note">כיסוי: בדיקות שירותים {checks ? 'התקבלו' : 'ממתין'} · דוח שימוש {journey?.status === 'ok' ? 'התקבל' : journey ? 'לא זמין' : 'ממתין'} · ריצות GitHub {jobs?.status === 'ok' ? 'התקבלו' : jobs ? 'לא זמינות' : 'ממתין'}. מקור חסר אינו מעיד שהכול תקין.</p>
+    </Panel>
+    <ProductPulse journey={journey} telemetry={telemetry} />
+    <RecentScanOverview />
+    <div className="oc-overview">
+      <Panel title="פעילות אחרונה">
+        <Rows rows={[
+          { label: 'בדיקת שירותים מהשרת', at: telemetry?.checkedAt, target: 'monitor' as const },
+          { label: 'איסוף מדדי שימוש', at: j?.collectedAt, target: 'journey' as const },
+          { label: 'איסוף מדדי עומס', at: operations?.collectedAt, target: 'api' as const },
+          { label: 'עדכון מחירי הדלק', at: config?.lastSuccess, target: 'data' as const },
+        ].filter(item => item.at).sort((a,b) => Number(b.at) - Number(a.at)).map(item => ({
+          label: item.label, detail: date(item.at), value: <Link className="oc-link" to={href(item.target)}>לפרטים</Link>,
+        }))} />
+        {!telemetry?.checkedAt && !j?.collectedAt && !operations?.collectedAt && !config?.lastSuccess && <p className="oc-note">טרם התקבלה פעילות להצגה.</p>}
+      </Panel>
+      <OwnerFeedbackSummary />
+    </div>
     <div className="oc-overview">
       <Panel title="בדיקת השירותים" meta={<Link className="oc-link" to="/admin?tab=monitor">לניטור מלא</Link>}><LiveRows checks={checks} /></Panel>
-      <Panel title="תמונת שימוש" meta={telemetry?.checkedAt ? date(telemetry.checkedAt) : undefined}><div className="oc-figures oc-figures--wide">
-        <Figure label="פרופילים" value={numeric(telemetry?.inventory.users)} /><Figure label="סיכומים שפורסמו" value={numeric(telemetry?.inventory.userSummaries)} />
-        <Figure label="קריאות מסמכים ביממה" value={numeric(operations?.metrics.reads.days?.at(-1))} /><Figure label="כתיבות מסמכים ביממה" value={numeric(operations?.metrics.writes.days?.at(-1))} />
+      <Panel title="תמונת שימוש" meta={operations?.end ? date(operations.end) : undefined}><div className="oc-figures oc-figures--wide">
+
+        <Figure label="קריאות מסמכים בחלון האחרון" value={numeric(operations?.metrics.reads.status === 'ok' ? operations.metrics.reads.days?.at(-1) : null)} /><Figure label="כתיבות מסמכים בחלון האחרון" value={numeric(operations?.metrics.writes.status === 'ok' ? operations.metrics.writes.days?.at(-1) : null)} />
       </div></Panel>
       <Panel title="בדיקות שרת אחרונות" meta={<Link className="oc-link" to="/admin?tab=monitor">היסטוריה</Link>}><ProbeTable probes={telemetry?.probes.slice(-6)} /></Panel>
       <Panel title="תפעול שוטף"><Rows rows={[
@@ -325,6 +357,29 @@ function Health({ telemetry, checks, operations }: ReturnType<typeof useDiagnost
       ]} /></Panel>
     </div>
   </>;
+}
+
+function ProductPulse({ journey, telemetry }: { journey?: Source<JourneySnapshot>; telemetry?: ConsoleTelemetry | null }) {
+  const [openedAt] = useState(() => Date.now());
+  const data = journey?.status === 'ok' ? journey.value : null;
+  function count(report: JourneySnapshot['operations'] | undefined, key: string) {
+    const value = report?.status === 'ok' ? report.counts?.[key] : null;
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+  }
+  const available = data?.operations?.status === 'ok';
+  return <section className="oc-panel"><header><h2>פעילות מוצר וסנכרון</h2><Link className="oc-link" to={href('journey')}>לדוחות המלאים</Link></header>
+    <p className="oc-note">7 ימים מלאים · מדידת GA4 בלבד{data ? ` · נאסף ${date(data.collectedAt)}` : journey ? ' · דוח לא זמין' : ' · טוענים דוח…'}{data && openedAt - data.collectedAt > 12 * HOUR ? ' · לא עדכני' : ''}</p>
+    <div className="oc-scan-metrics">
+      <Figure label="משתמשים במשפך שסיימו כניסה" value={numeric(count(data?.funnel,'signin_completed'))} />
+      <Figure label="משתמשים במשפך שיצרו רכב ראשון" value={numeric(count(data?.funnel,'vehicle_created'))} />
+      <Figure label="פעולות שנשמרו במכשיר" value={numeric(count(data?.operations,'write_local'))} />
+      <Figure label="אישורי שרת" value={numeric(count(data?.operations,'write_synced'))} />
+      <Figure label="אושרו לאחר דקה ומעלה" value={numeric(count(data?.operations,'write_synced_after_minute'))} />
+      <Figure label="ניסיונות OTA שנכשלו" value={numeric(count(data?.ota,'ota_failed'))} />
+    </div>
+    <p className="oc-note">אלה אירועים ומשתמשים שנמדדו במשפך, לא מספר משתמשים/רכבים פעילים. {available ? 'אישור שרת עשוי להתקבל ביום אחר, ולכן ההפרש בין הספירות אינו מספר התקלות.' : 'אין דיווח זמין על סנכרון.'}{data?.operations.limited || data?.funnel.limited ? ' הדוח חלקי.' : ''}</p>
+    <p className="oc-note">מאגר החשבונות: {numeric(telemetry?.inventory.users)} פרופילים · {numeric(telemetry?.inventory.userSummaries)} סיכומי רכב שפורסמו{telemetry?.checkedAt ? ` · נאסף ${date(telemetry.checkedAt)}` : ''}. <Link className="oc-link" to={href('stats')}>סטטיסטיקות פעילות ורכב</Link></p>
+  </section>;
 }
 
 function ProbeTable({ probes, showVersion = false }: { probes: ConsoleProbe[] | undefined; showVersion?: boolean }) {
@@ -369,7 +424,7 @@ function Jobs({ revision, onlyPush }: { revision: number; onlyPush: boolean }) {
   const [runs, setRuns] = useState<GithubRun[] | null>();
   useEffect(() => {
     const controller = new AbortController();
-    void loadGithub(controller.signal).scheduled.then(result => {
+    void loadScheduledJobs(controller.signal).then(result => {
       if (!controller.signal.aborted) setRuns(result.status === 'ok' ? result.value : null);
     });
     return () => controller.abort();

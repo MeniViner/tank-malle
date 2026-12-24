@@ -33,6 +33,16 @@ test('desktop console is exclusive to the enrolled Google account and keeps the 
   await deleteApp(admin);
   await setDocument('scanSamples/corrected-odometer', { kind: 'odometer', createdAt: Date.now(), outcome: 'read',
     fallback: 'read', source: 'file', guess: '12000', final: '12001' });
+  const sampleBase = { uid: owner.uid, createdAt: Date.now(), source: 'camera', kind: 'pump', session: 'test-scan',
+    appVersion: '1.12.0', engine: 11, platform: 'android', attempt: 1 };
+  const evidence = { v:2, response:'confirmed', delivery:'cloud', stage:'answer', offered:'100.00|15.000',
+    recognition:'read', reason:'none', capture:'live', decision:'suggest', protected:0, threshold:.8, raw:.9, local:null, build:'test' };
+  await setDocument('scanSamples/confirmed-pump', { ...sampleBase, outcome:'unreadable', guess:null, evidence });
+  await setDocument('scanSamples/timeout-pump', { ...sampleBase, attempt:2, outcome:'unreadable', guess:null,
+    evidence:{ ...evidence, response:'failed', delivery:'none', stage:'off', offered:null, recognition:'timeout' } });
+  // Server timestamps and counts are fixtures, never production readings.
+  await setDocument('adminOperations/journey', { collectedAt: Date.now(), funnel: { status:'ok', counts:{signin_completed:3,vehicle_created:2}},
+    operations:{status:'ok',counts:{write_local:8,write_synced:7,write_synced_after_minute:2}} });
   await setDocument('ownerConsole/access', { uid: owner.uid });
   await setDocument('ownerConsole/telemetry', { version: 1, checkedAt: Date.now(), probes: [], backups: [], latency: null, inventory: { users: 2 } });
   await page.route('**/build-info.json', route => route.fulfill({ json: { version: '1.11.7', dirty: false, commit: 'a'.repeat(40) } }));
@@ -53,6 +63,17 @@ test('desktop console is exclusive to the enrolled Google account and keeps the 
   await expect(page.getByRole('heading', { name: 'מצב כללי' })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'מדורי הקונסולה' });
   await expect(page.getByRole('heading', { name: 'דורש בדיקה' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'פעילות מוצר וסנכרון' })).toBeVisible();
+  await expect(page.getByRole('region', { name:'מבט על סריקות' })).toContainText('3 ניסיונות תקינים');
+  await page.getByRole('link', { name: /שגיאות עיבוד \/ זמן: 1/ }).click();
+  await expect(page.getByLabel('חריגות', { exact:true })).toHaveValue('technical');
+  await expect(page.getByText('ניסיון אחד', { exact:true })).toBeVisible();
+  await page.getByRole('button', { name:'איפוס מסננים' }).click();
+  await expect(page.getByLabel('חריגות', { exact:true })).toHaveValue('');
+  await page.getByLabel('סוג סיום ניסיון', { exact:true }).selectOption('confirmed');
+  await expect(page.getByText('ניסיון אחד', { exact:true })).toBeVisible();
+  await page.getByRole('button', { name:'איפוס מסננים' }).click();
+  await expect(page.getByLabel('סוג סיום ניסיון', { exact:true })).toHaveValue('');
   await nav.getByRole('link', { name: 'סריקות', exact: true }).click();
   await page.getByLabel('סוג צג', { exact: true }).selectOption('odometer');
   await page.getByLabel('אופן הקריאה', { exact: true }).selectOption('read');
@@ -66,7 +87,7 @@ test('desktop console is exclusive to the enrolled Google account and keeps the 
   await expect(page.getByLabel('סוג צג', { exact: true })).toHaveValue('');
   await page.getByRole('link', { name: 'תוצאות Gemini' }).click();
   await expect(page.getByRole('heading', { name: 'מה קרה להצעות הסריקה?' })).toBeVisible();
-  await expect(page.getByRole('row', { name: /קילומטראז׳/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^קילומטראז׳/ })).toBeVisible();
   await page.getByRole('button', { name: 'הצעה ששונתה בשמירה · 1' }).click();
   await expect(page.getByRole('heading', { name: 'הצעה ששונתה בשמירה' })).toBeVisible();
   const search = page.getByRole('searchbox', { name: 'חיפוש מדור' });
@@ -85,7 +106,15 @@ test('desktop console is exclusive to the enrolled Google account and keeps the 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('navigation', { name: 'מדורי ניהול' })).toBeVisible();
   await expect(nav).toHaveCount(0);
+  await page.getByRole('button', { name: 'סריקה', exact:true }).click();
+  await expect(page.getByRole('region', { name:'מבט על סריקות' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { message:'mobile scan report must not overflow the viewport' }).toBe(true);
   await page.getByRole('button', { name: 'תוצאות Gemini' }).click();
   await expect(page.getByRole('heading', { name: 'מה קרה להצעות הסריקה?' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(other.token);
+  await expect(page.getByRole('heading', { name:'הגישה שמורה לבעלים' })).toBeVisible();
+  await expect(page.getByRole('region', { name:'מבט על סריקות' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name:'מה קרה להצעות הסריקה?' })).toHaveCount(0);
 });
