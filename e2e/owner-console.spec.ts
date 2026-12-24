@@ -42,7 +42,8 @@ test('desktop console is exclusive to the enrolled Google account and keeps the 
     evidence:{ ...evidence, response:'failed', delivery:'none', stage:'off', offered:null, recognition:'timeout' } });
   // Server timestamps and counts are fixtures, never production readings.
   await setDocument('adminOperations/journey', { collectedAt: Date.now(), funnel: { status:'ok', counts:{signin_completed:3,vehicle_created:2}},
-    operations:{status:'ok',counts:{write_local:8,write_synced:7,write_synced_after_minute:2}} });
+    operations:{status:'ok',counts:{write_local:8,write_synced:7,write_synced_after_minute:2}},
+    ota:{status:'ok',counts:{ota_failed:2,ota_channel_missing:5}} });
   await setDocument('ownerConsole/access', { uid: owner.uid });
   await setDocument('ownerConsole/telemetry', { version: 1, checkedAt: Date.now(), probes: [], backups: [], latency: null, inventory: { users: 2 } });
   await page.route('**/build-info.json', route => route.fulfill({ json: { version: '1.11.7', dirty: false, commit: 'a'.repeat(40) } }));
@@ -64,6 +65,9 @@ test('desktop console is exclusive to the enrolled Google account and keeps the 
   const nav = page.getByRole('navigation', { name: 'מדורי הקונסולה' });
   await expect(page.getByRole('heading', { name: 'דורש בדיקה' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'פעילות מוצר וסנכרון' })).toBeVisible();
+  const figures = page.locator('.oc-scan-metrics > div');
+  await expect(figures.filter({ hasText:'ניסיונות OTA שנכשלו' }).locator('bdi')).toHaveText('2');
+  await expect(figures.filter({ hasText:'פתיחות ללא ערוץ OTA תואם' }).locator('bdi')).toHaveText('5');
   await expect(page.getByRole('region', { name:'מבט על סריקות' })).toContainText('3 ניסיונות תקינים');
   await page.getByRole('link', { name: /שגיאות עיבוד \/ זמן: 1/ }).click();
   await expect(page.getByLabel('חריגות', { exact:true })).toHaveValue('technical');
@@ -97,6 +101,11 @@ test('desktop console is exclusive to the enrolled Google account and keeps the 
   await page.getByRole('navigation', { name: 'תוצאות חיפוש במדורים' }).getByRole('link', { name: 'הצטרפות וסנכרון' }).click();
   await page.getByRole('radio', { name: 'שמירה וסנכרון' }).click();
   await expect(page.getByRole('heading', { name: 'שמירות ואישורי שרת' })).toBeVisible();
+  await page.getByRole('radio', { name: 'עדכוני Android' }).click();
+  const otaRows = page.locator('.admin-ops-row');
+  await expect(otaRows.filter({ hasText:'ניסיונות עדכון שנכשלו בזמן חיבור לרשת' }).locator('.admin-ops-row-value')).toHaveText('2');
+  await expect(otaRows.filter({ hasText:'פתיחות ללא ערוץ עדכון תואם למעטפת' }).locator('.admin-ops-row-value')).toHaveText('5');
+  await expect(otaRows.filter({ hasText:'חזרות אוטומטיות לגרסה המובנית' }).locator('.admin-ops-row-value')).toHaveText('—');
   await nav.getByText('כלי עזר', { exact: true }).click();
   await nav.getByRole('link', { name: 'קטלוג האוספים' }).click();
   await expect(page.getByRole('row', { name: /פרופילים.*users.*2/ })).toBeVisible();

@@ -49,3 +49,18 @@ it('preserves observed zero bytes and distinguishes absent counters from HTTP fa
   expect(report.traffic).toEqual({ status: 'ok', counts: { web_hosting_bytes: 0 }, limited: true });
   expect(report.opens.status).toBe('limited');
 });
+
+
+it('collects missing OTA runtime channels separately from update failures', async () => {
+  vi.stubGlobal('fetch', async (_url: string, options: RequestInit) => {
+    const payload = JSON.parse(String(options.body));
+    const keys = payload.dimensionFilter?.filter?.inListFilter?.values;
+    if (!keys?.includes('ota_failed')) return new Response(null, { status: 403 });
+    expect(keys).toContain('ota_channel_missing');
+    return Response.json({ rows: [
+      { dimensionValues: [{ value: 'ota_failed' }], metricValues: [{ value: '2' }] },
+      { dimensionValues: [{ value: 'ota_channel_missing' }], metricValues: [{ value: '5' }] },
+    ] });
+  });
+  expect((await readJourney('fixture')).ota).toMatchObject({ status: 'ok', counts: { ota_failed: 2, ota_channel_missing: 5 } });
+});
