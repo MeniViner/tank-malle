@@ -38,7 +38,13 @@ async function readJpeg(request) {
   let at = 0;
   for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
   if (bytes[0] !== 255 || bytes[1] !== 216 || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) return null;
-  return bytes.toBase64();
+  // Use Web APIs supported by both Workers and our Node 22 CI runtime.
+  // Chunk the conversion to avoid exceeding the spread-argument limit.
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  }
+  return btoa(binary);
 }
 
 export default {

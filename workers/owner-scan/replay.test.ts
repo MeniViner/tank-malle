@@ -22,7 +22,13 @@ it('runs the signed Worker envelope with local JWKS and deterministic provider r
       body:new Uint8Array([255,216,1,2,255,217])}),{OWNER_UID:uid,GEMINI_API_KEY:'fixture'});
     const answer='{"total":"150.00","liters":"19.765","price":null}';
     provider.mockResolvedValueOnce(Response.json({candidates:[{content:{parts:[{thought:true,text:'ignored'},{text:answer}]}}]}));
-    expect(await (await run()).text()).toBe(answer);
+    const success = await run();
+    expect(success.status).toBe(200);
+    expect(await success.text()).toBe(answer);
+    const payload = JSON.parse(provider.mock.calls[0][1].body);
+    expect(payload.contents[0].parts[1].inlineData).toEqual({
+      mimeType: 'image/jpeg', data: '/9gBAv/Z',
+    });
     expect(provider.mock.calls[0][1].body).not.toMatch(/19\.765|150\.00|7\.61|fixture/);
     for(const status of [429,500]){
       provider.mockResolvedValueOnce(new Response(null,{status}));
