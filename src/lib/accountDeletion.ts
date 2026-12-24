@@ -1,4 +1,4 @@
-import { eraseVehicleSharing, leaveAllSharedVehicles } from "./vehicleSharing";
+import { anonymizeSharedAuthors, eraseVehicleSharing, leaveAllSharedVehicles } from "./vehicleSharing";
 import { VEHICLE_COLLECTIONS as CARE_COLLECTIONS } from "./vehicle/model";
 import {
   collection, deleteDoc, doc, getDocFromServer, getDocsFromServer, query,
@@ -44,6 +44,7 @@ export function clearAccountLocalStorage(uid: string): void {
  */
 export async function clearAccountLocalData(uid: string, clearScanCorrections: () => Promise<void> = deleteLegacyScanData): Promise<void> {
   clearAccountLocalStorage(uid);
+  if(typeof sessionStorage!=="undefined")sessionStorage.removeItem("tm.shared.active."+uid);
   await clearScanCorrections();
 }
 export function clearVehicleLocalDrafts(uid:string,vehicleId:string): void {
@@ -90,12 +91,13 @@ export async function runAccountDeletion(steps: {
   return { ok: true, deleted, failed: [] };
 }
 
-export function accountDataDeletionSteps(db: Firestore, uid: string) {
+export function accountDataDeletionSteps(db: Firestore, uid: string, verifiedEmail?: string|null) {
   return [
     // A server-side guard prevents other open tabs from adding new personal
     // records while the bounded deletion walks the account's collections.
     { label: "deletion-lock", run: () => setDoc(doc(db, "users", uid), { deletionPending: true, costDeletionAttemptAt: serverTimestamp(), settings: { shareTcoBenchmarks: false } }, { merge: true }) },
-    { label: "sharing", run: async () => { await eraseVehicleSharing(db, uid); await leaveAllSharedVehicles(db, uid); } },
+    { label: "sharing-attribution", run: () => anonymizeSharedAuthors(db,uid) },
+    { label: "sharing", run: async () => { await eraseVehicleSharing(db, uid); await leaveAllSharedVehicles(db, uid, verifiedEmail); } },
     { label: "cost-benchmark", run: async () => { if (!await withdrawCostBenchmarks(uid, db)) throw new Error("cost-withdrawal-unconfirmed"); } },
     { label: "vehicles", run: async () => {
       const vehicles = await getDocsFromServer(collection(db, "users", uid, "vehicles"));

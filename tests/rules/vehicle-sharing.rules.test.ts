@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+
+import { anonymizeSharedAuthors, decodeRecordAuthor, leaveAllSharedVehicles } from "../../src/lib/vehicleSharing";
+vi.mock("../../src/lib/firebase", () => ({ db: {} }));
+import { accountDataDeletionSteps } from "../../src/lib/accountDeletion";
 
 let env: RulesTestEnvironment;
 beforeAll(async () => {
@@ -124,6 +128,64 @@ describe('family vehicle sharing',()=>{
     await assertSucceeds(getDoc(doc(car(second),'vehicleExpenses','parking')));
     await assertSucceeds(deleteDoc(grant(member()))); // account can revoke its own membership
     await assertSucceeds(getDoc(doc(car(o),'recordAuthors','vehicleExpenses:parking')));
+  });
+  it('erases the deleting guest’s attribution even after revoke, preserving original records and other authors',async()=>{
+    await approve();
+    const m=member(),o=owner();
+    const batch=writeBatch(m);
+    batch.set(fill(m),{...refuel,version:1,writeId:'member.1'});
+    batch.set(auth(m),{collection:'fillups',recordId:'f',authorUid:'member',displayName:'Avi',recordedAt:serverTimestamp()});
+    await assertSucceeds(batch.commit());
+    const original=(await getDoc(fill(o))).data();
+    const authorBefore=(await getDoc(auth(o))).data();
+    // Force another page and include old, already-revoked cars. The guest
+    // must not gain permission to read their record payloads during erasure.
+    await env.withSecurityRulesDisabled(async ctx=>{
+      const db=ctx.firestore();
+      for(let i=0;i<12;i++){
+        const id='past'+i;
+        await setDoc(doc(db,'users','owner','vehicles','private','recordAuthors','fillups:'+id),
+          {collection:'fillups',recordId:id,authorUid:'member',displayName:'Avi',recordedAt:Timestamp.now()});
+      }
+      await setDoc(auth(db,'legacy'),{collection:'fillups',recordId:'legacy',authorUid:'owner',displayName:'Meni',recordedAt:Timestamp.now()});
+    });
+    await assertSucceeds(setDoc(inv(o,'email'),invitation('email','family@example.com')));
+    await assertSucceeds(setDoc(inv(o,'other-email'),invitation('email','other@example.com')));
+    const allOwn=query(collectionGroup(m,'recordAuthors'),where('authorUid','==','member'),limit(10));
+    await assertFails(getDocs(allOwn));
+    await assertFails(updateDoc(auth(m),{authorUid:null,displayName:''}));
+    await assertFails(deleteDoc(inv(m,'email')));
+    await assertSucceeds(deleteDoc(grant(o)));
+    const steps=accountDataDeletionSteps(m,'member','Family@EXAMPLE.com');
+    await steps[0].run();
+    await assertSucceeds(getDocs(allOwn));
+    await assertFails(getDocs(query(collectionGroup(m,'recordAuthors'),limit(10))));
+    await assertFails(getDocs(query(collectionGroup(m,'recordAuthors'),where('authorUid','==','owner'),limit(10))));
+    await assertFails(getDoc(auth(m)));
+    await assertFails(getDoc(fill(m)));
+    await assertFails(updateDoc(fill(m),{odometer:100001,version:2,writeId:'changed'}));
+    await assertFails(updateDoc(auth(m,'legacy'),{authorUid:null,displayName:''}));
+    await assertFails(updateDoc(auth(m),{authorUid:null,displayName:'Someone'}));
+    await assertFails(updateDoc(auth(m),{authorUid:null,displayName:'',recordId:'other'}));
+    await assertFails(updateDoc(auth(m),{authorUid:null,displayName:'',recordedAt:serverTimestamp()}));
+    // Correct deletion step, followed by an idempotent retry.
+    await steps.find(step=>step.label==='sharing-attribution')!.run();
+    await anonymizeSharedAuthors(m,'member');
+    expect((await getDocs(allOwn)).empty).toBe(true);
+    expect((await getDoc(fill(o))).data()).toEqual(original);
+    const anonymized=(await getDoc(auth(o))).data()!;
+    expect(anonymized).toEqual({...authorBefore,authorUid:null,displayName:''});
+    expect(decodeRecordAuthor('fillups:f',anonymized)?.displayName).toBe('משתמש שנמחק');
+    expect((await getDoc(auth(o,'legacy'))).data()?.displayName).toBe('Meni');
+    await assertFails(updateDoc(auth(o),{authorUid:'owner',displayName:'Meni'}));
+    await steps.find(step=>step.label==='sharing')!.run();
+    await leaveAllSharedVehicles(m,'member','family@example.com');
+    expect((await getDocs(query(collection(o,'vehicleShareInvites'),where('ownerUid','==','owner')))).docs.map(row=>row.id)).not.toContain('email');
+    expect((await getDoc(inv(o,'other-email'))).exists()).toBe(true);
+    expect((await getDoc(inv(o,'link'))).exists()).toBe(true);
+    await assertFails(deleteDoc(inv(m,'other-email')));
+    await assertSucceeds(deleteDoc(doc(m,'users','member')));
+    await assertFails(getDocs(allOwn));
   });
   it('rejects expired/revoked links and prevents reads while deleting a vehicle or account',async()=>{
     await assertFails(setDoc(inv(owner(),'expired'),{...invitation(),expiresAt:Timestamp.fromMillis(Date.now()-1000)}));

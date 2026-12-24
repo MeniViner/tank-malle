@@ -3148,7 +3148,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         deletingRef.current = true;
         setAccountDeletionPending(true);
       },
-      data: accountDataDeletionSteps(db, uid),
+      data: accountDataDeletionSteps(db, uid, user.emailVerified?user.email:null),
       profile: async () => {
         const ref = doc(db, "users", uid);
         await deleteDoc(ref);

@@ -83,7 +83,7 @@ export function AccountActions({ openDeleteConfirmation = false }: { openDeleteC
       if (result.needsReauth) {
         showToast({ tone: "info", title: "נדרשת התחברות מחדש לפני המחיקה", detail: "לא נמחק דבר. התחברו שוב ונסו שנית." });
       } else if (result.ok) {
-        showToast({ tone: "success", title: "החשבון וכל הנתונים נמחקו" });
+        showToast({ tone: "success", title: "החשבון והנתונים שבבעלותך נמחקו" });
       } else {
         showToast({ tone: "error", title: result.deleted.length ? "המחיקה נעצרה לפני השלמתה" : "המחיקה לא החלה",
           detail: result.failed.includes("pending-writes") ? "יש שינויים שעוד לא עלו לענן במכשיר. טפלו בהם לפני המחיקה."
@@ -117,11 +117,11 @@ export function AccountActions({ openDeleteConfirmation = false }: { openDeleteC
       confirmLabel="התנתקות בכל זאת" tone="danger"
       onConfirm={() => void reallySignOut(false)} onCancel={() => { checkGeneration.current += 1; setConfirmSignOut(false); }} />
     <ConfirmDialog open={deleteStep === 1} title="למחוק את החשבון?"
-      body="כל הרכבים, התדלוקים, הטיפולים והנתונים יימחקו לצמיתות. לא ניתן לשחזר. כדאי לשמור גיבוי קודם."
+      body="הרכבים והנתונים שבבעלותך יימחקו לצמיתות. ברכבים של אחרים הרשומות יישארו בלי שם או מזהה חשבון בתוויות שלך. כדאי לשמור גיבוי קודם."
       confirmLabel="המשך למחיקה" onConfirm={() => setDeleteStep(2)} onCancel={() => setDeleteStep(0)} />
     <ConfirmDialog open={deleteStep === 2} title="אישור אחרון"
       body={<>
-        <p>זו ההזדמנות האחרונה לבטל. למחוק את כל הנתונים לצמיתות?</p>
+        <p>זו ההזדמנות האחרונה לבטל. למחוק את החשבון ואת הנתונים שבבעלותך לצמיתות?</p>
         {passwordAccount ? <label className="mt-4 flex flex-col gap-2">סיסמה לאישור המחיקה
           <input type="password" dir="ltr" autoComplete="current-password" value={deletionPassword}
             disabled={deleting} onChange={event => setDeletionPassword(event.currentTarget.value)}

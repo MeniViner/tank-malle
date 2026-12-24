@@ -153,7 +153,7 @@ export function Profile() {
       }
 
       if (result.ok) {
-        showToast({ tone: "success", title: "החשבון וכל הנתונים נמחקו" });
+        showToast({ tone: "success", title: "החשבון והנתונים שבבעלותך נמחקו" });
       } else {
         // Never report a clean sweep that did not happen.
         showToast({
@@ -323,7 +323,7 @@ export function Profile() {
         </ListCard>
 
         <p className="px-1 pb-2 text-[14px] leading-relaxed text-muted">
-          מחיקת חשבון היא פעולה בלתי הפיכה — כל הרכבים, התדלוקים והנתונים יימחקו לצמיתות.
+          מחיקת חשבון היא פעולה בלתי הפיכה — הרכבים והנתונים שבבעלותך יימחקו. ברכב של אדם אחר הרשומות יישארו, ללא השיוך האישי בתוויות שלך.
         </p>
       </div>
 
@@ -411,7 +411,7 @@ export function Profile() {
       <ConfirmDialog
         open={deleteStep === 1}
         title="למחוק את החשבון?"
-        body="כל הרכבים והתדלוקים יימחקו לצמיתות. לא ניתן לשחזר."
+        body="הרכבים והתדלוקים שבבעלותך יימחקו לצמיתות. ברכבים של אחרים הרשומות יישארו בלי שם או מזהה חשבון בתוויות שלך."
         confirmLabel="המשך למחיקה"
         onConfirm={() => setDeleteStep(2)}
         onCancel={() => setDeleteStep(0)}
@@ -420,7 +420,7 @@ export function Profile() {
       <ConfirmDialog
         open={deleteStep === 2}
         title="אישור אחרון"
-        body="זו ההזדמנות האחרונה לבטל. למחוק את כל הנתונים לצמיתות?"
+        body="זו ההזדמנות האחרונה לבטל. למחוק את החשבון ואת הנתונים שבבעלותך לצמיתות?"
         confirmLabel="כן, מחקו הכול"
         onConfirm={() => void reallyDelete()}
         onCancel={() => setDeleteStep(0)}

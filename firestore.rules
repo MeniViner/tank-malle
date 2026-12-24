@@ -131,6 +131,17 @@ service cloud.firestore {
         && getAfter(p).data.collection == name && getAfter(p).data.recordId == recordId;
     }
 
+    // An account being erased may enumerate only its own historical author
+    // metadata, even after a grant was revoked. This group rule grants no
+    // access to any enclosing vehicle, record payload, or other creator.
+    function deletingOwnAuthor(d) {
+      return isSignedIn() && !accountWritable(request.auth.uid)
+        && d.get('authorUid', null) == request.auth.uid;
+    }
+    match /{path=**}/recordAuthors/{authorId} {
+      allow list: if deletingOwnAuthor(resource.data) && request.query.limit <= 10;
+    }
+
     // Granted as a custom claim by scripts/grantAdmin.mjs. Claims are signed
     // by Firebase, so this cannot be spoofed from the client.
     function isAdmin() {
@@ -668,7 +679,8 @@ service cloud.firestore {
             && request.resource.data.email == request.resource.data.email.lower()
             && request.resource.data.email.matches('^[^ @]+@[^ @]+[.][^ @]+$')));
       allow update: if false;
-      allow delete: if isOwner(resource.data.ownerUid);
+      allow delete: if isOwner(resource.data.ownerUid)
+        || (verifiedShareEmail(resource.data.email) && !accountWritable(request.auth.uid));
     }
 
     match /vehicleShareRequests/{requestId} {
@@ -880,7 +892,11 @@ service cloud.firestore {
             && authorId == request.resource.data.collection + ':' + request.resource.data.recordId
             && !exists(/databases/$(database)/documents/users/$(uid)/vehicles/$(vehicleId)/$(request.resource.data.collection)/$(request.resource.data.recordId))
             && existsAfter(/databases/$(database)/documents/users/$(uid)/vehicles/$(vehicleId)/$(request.resource.data.collection)/$(request.resource.data.recordId));
-          allow update: if false;
+          // Erasure removes the creator's identifying fields, not the
+          // underlying record or its immutable original collection/date.
+          allow update: if deletingOwnAuthor(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['authorUid','displayName'])
+            && request.resource.data.authorUid == null && request.resource.data.displayName == '';
           // Only the owner can remove an attribution, and only as part of
           // permanent vehicle/account erasure, never when removing a member.
           allow delete: if isOwner(uid) && (!accountWritable(uid)
