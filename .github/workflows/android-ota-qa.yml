@@ -40,7 +40,12 @@ jobs:
           VITE_NATIVE_GOOGLE_WEB_CLIENT_ID=111111111111-qa.apps.googleusercontent.com
           EOF
           npm run native:ota:pack -- qa "$RUNNER_TEMP/channel"
-          (cd android && ./gradlew --no-daemon --stacktrace :app:testQaDebugUnitTest :app:assembleQaRelease)
+          # ApkFlinger exhausted the default 1536 MiB heap while packaging MapLibre
+          # and the minified release on Ubuntu. Bound worker concurrency and give
+          # the CI daemon enough memory; do not retry or skip a failed build.
+          (cd android && ./gradlew --no-daemon --stacktrace --max-workers=2 \
+            '-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m' \
+            :app:testQaDebugUnitTest :app:assembleQaRelease)
           apk=android/app/build/outputs/apk/qa/release/app-qa-release.apk
           unzip -p "$apk" assets/capacitor.config.json | node -e '
             const config = JSON.parse(require("fs").readFileSync(0));
