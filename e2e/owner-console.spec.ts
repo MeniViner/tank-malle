@@ -61,14 +61,14 @@ test('desktop console is exclusive to the enrolled Google account and keeps the 
   await page.getByRole('button', { name: 'תמונה מהמכשיר · 1' }).click();
   await page.getByRole('button', { name: 'פרטים', exact: true }).click();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'פרטי ניסיון · נקרא ותוקן' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'פרטי ניסיון · שונה בשמירה' })).toBeVisible();
   await page.getByRole('button', { name: 'איפוס מסננים' }).click();
   await expect(page.getByLabel('סוג צג', { exact: true })).toHaveValue('');
   await page.getByRole('link', { name: 'תוצאות Gemini' }).click();
   await expect(page.getByRole('heading', { name: 'מה קרה להצעות הסריקה?' })).toBeVisible();
   await expect(page.getByRole('row', { name: /קילומטראז׳/ })).toBeVisible();
-  await page.getByRole('button', { name: 'הצעה שתוקנה · 1' }).click();
-  await expect(page.getByRole('heading', { name: 'הצעה שתוקנה' })).toBeVisible();
+  await page.getByRole('button', { name: 'הצעה ששונתה בשמירה · 1' }).click();
+  await expect(page.getByRole('heading', { name: 'הצעה ששונתה בשמירה' })).toBeVisible();
   const search = page.getByRole('searchbox', { name: 'חיפוש מדור' });
   await search.fill('no-such-section');
   await expect(page.getByText('לא נמצא מדור מתאים.')).toBeVisible();

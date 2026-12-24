@@ -101,16 +101,25 @@ function parseDateStyles(stylesXml: string | null): Set<number> {
   return dateStyles;
 }
 
-function parseSheet(
+// Bound the materialized table, not just the compressed bytes. A tiny sparse
+// sheet can otherwise request billions of empty rows or cells.
+const MAX_IMPORT_ROWS = 20_000;
+const MAX_IMPORT_COLUMNS = 256;
+const MAX_IMPORT_CELLS = 250_000;
+
+export function parseSheet(
   xml: string,
   shared: string[],
   dateStyles: Set<number>,
 ): { rows: Cell[][]; formulas: boolean[][] } {
   const rows: Cell[][] = [];
   const formulas: boolean[][] = [];
+  let allocated = 0;
 
   for (const rowMatch of xml.matchAll(/<row[^>]*\br="(\d+)"[^>]*>([\s\S]*?)<\/row>/g)) {
     const rowIndex = Number(rowMatch[1]) - 1;
+    if (!Number.isSafeInteger(rowIndex) || rowIndex < 0 || rowIndex >= MAX_IMPORT_ROWS || rowIndex < rows.length)
+      throw new UnsupportedArchiveError("worksheet row is out of range or out of order");
     const cells: Cell[] = [];
     const cellFormulas: boolean[] = [];
 
@@ -123,6 +132,11 @@ function parseSheet(
       const type = attr(tag, "t") ?? "n";
       const style = Number(attr(tag, "s") ?? "-1");
       const index = reference ? columnIndex(reference) : cells.length;
+      if (!Number.isSafeInteger(index) || index < 0 || index >= MAX_IMPORT_COLUMNS)
+        throw new UnsupportedArchiveError("worksheet column is out of range");
+      allocated += Math.max(0, index + 1 - cells.length);
+      if (allocated > MAX_IMPORT_CELLS)
+        throw new UnsupportedArchiveError("worksheet exceeds the import cell limit");
 
       const rawValue = body.match(/<v>([\s\S]*?)<\/v>/)?.[1];
       const isFormula = /<f[\s>]/.test(body);

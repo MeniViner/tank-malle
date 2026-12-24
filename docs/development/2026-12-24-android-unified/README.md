@@ -43,3 +43,12 @@ saved. Existing single-choice review remains when no alternatives are present.
 - Existing journal filters, manual export/recovery, price-change alert, sustained consumption detection, and distance reminder thresholds are preserved. The feedback's separate new product proposals (scheduled external backups, shared family vehicle access, budget alerts, predictive refuel/maintenance advice, expanded map and advanced filters) are not claimed as implemented by these bug fixes; they need independent requirements and validation. Do not silently change users' financial records to reconcile differing statistical denominators.
 
 Verification: initial local full Vitest run timed out in a pre-existing 5s OCR performance test under concurrent load; the serial run passed. Android packaging initially failed incrementally; retry succeeded. QA Debug unit tests: 57 passed; lint: 0 errors / 25 warnings, no DataExtractionRules; physical Samsung QA instrumentation: 6 passed including RTL/LTR dense-pin fit. Release-specific smoke and final post-review test/CI outcomes are recorded separately before publication.
+
+
+## Critical review of 24 December
+- The manual odometer suggestion is now a placeholder, not editable input. A complete typed/pasted reading remains unchanged. Three digits complete the prior thousands block only on leaving the field if the candidate is not below the prior reading; near a rollover, the complete reading is required.
+- Rules reject forged per-vehicle community benchmark IDs, require an existing owned vehicle, and preserve the single legacy UID document for older clients. Existing samples are not declared authentic; multiple real vehicles and legacy rows remain a residual abuse surface.
+- OCR images must have a matching sample, uid and creation timestamp; both timestamps are bounded to one day ahead of server time. Existing retention cleanup still applies. The automated learner currently receives no independent visual proof and therefore cannot tune global acceptance thresholds from client labels alone.
+- XLSX materialized tables are bounded to 20,000 rows, 256 columns and 250,000 cells; malformed/excessively sparse imports fail explicitly.
+- Restore Car App minimum API 1 from main; native features continue to be runtime-gated. Physical older-host validation remains outstanding.
+- Family sharing is being handled independently, not in the stabilization PR. No production rules/client deployment until final CI and native release smoke pass.

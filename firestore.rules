@@ -924,7 +924,14 @@ service cloud.firestore {
       allow create, update: if ownsBenchmark(docId) && accountWritable(request.auth.uid)
         && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
           || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('settings', {}).get('shareBenchmarks', true) != false)
-        && validBenchmark(request.resource.data);
+        && validBenchmark(request.resource.data)
+        // Keep the single legacy UID document writable for older clients, but
+        // reject arbitrary per-vehicle IDs and require a real owned vehicle.
+        && (docId == request.auth.uid
+          || ('vehicleId' in request.resource.data
+            && request.resource.data.vehicleId.size() > 0
+            && docId == request.auth.uid + '__' + request.resource.data.vehicleId
+            && careVehicleWritable(request.auth.uid, request.resource.data.vehicleId)));
       allow delete: if ownsBenchmark(docId) || isAdmin();
     }
 
@@ -1023,7 +1030,7 @@ service cloud.firestore {
                                'confidence','ms','frames','seconds','width','height','journal','platform','final','result','labeledAt','evidence'])
         && (!('evidence' in d) || scanEvidence(d.evidence,d))
         && d.uid == request.auth.uid
-        && d.createdAt is number && d.createdAt > 1700000000000 && d.createdAt < 4102444800000
+        && d.createdAt is number && d.createdAt > 1700000000000 && d.createdAt <= request.time.toMillis() + 86400000
         && careDay(d.day) && isString(d.appVersion, 20) && careInt(d.engine, 100000)
         && d.kind in ['pump','odometer'] && d.source in ['camera','file']
         && isString(d.session, 64) && d.session.size() > 0 && d.attempt is int && d.attempt >= 1 && d.attempt <= 99
@@ -1047,6 +1054,7 @@ service cloud.firestore {
     function validScanImages(d) {
       return d.keys().hasOnly(['uid','createdAt','strips','thumb'])
         && d.uid == request.auth.uid && d.createdAt is number
+        && d.createdAt > 1700000000000 && d.createdAt <= request.time.toMillis() + 86400000
         && d.strips is list && d.strips.size() <= 3
         && scanStripAt(d.strips, 0) && scanStripAt(d.strips, 1) && scanStripAt(d.strips, 2)
         && (d.thumb == null || validScanPicture(d.thumb));
@@ -1068,7 +1076,10 @@ service cloud.firestore {
     }
     match /scanImages/{sampleId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create: if isSignedIn() && accountWritable(request.auth.uid) && validScanImages(request.resource.data);
+      allow create: if isSignedIn() && accountWritable(request.auth.uid) && validScanImages(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/scanSamples/$(sampleId))
+        && getAfter(/databases/$(database)/documents/scanSamples/$(sampleId)).data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/scanSamples/$(sampleId)).data.createdAt == request.resource.data.createdAt;
       allow update: if false;
       allow delete: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
     }

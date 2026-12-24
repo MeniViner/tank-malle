@@ -75,6 +75,17 @@ describe('scanSamples', () => {
 });
 
 describe('scanImages', () => {
+  beforeEach(async () => {
+    for (const id of ['a','b','c']) await assertSucceeds(setDoc(doc(alice(), 'scanSamples/'+id), sample));
+  });
+  it('requires the matching parent, owner and retention timestamp', async () => {
+    await assertFails(setDoc(doc(alice(), 'scanImages/missing'), images));
+    await assertFails(setDoc(doc(alice(), 'scanImages/a'), {...images, createdAt: sample.createdAt + 1}));
+    await assertFails(setDoc(doc(alice(), 'scanSamples/future'), {...sample, createdAt: Date.now()+7*86400000}));
+    await assertSucceeds(setDoc(doc(bob(), 'scanSamples/other'), {...sample,uid:'bob'}));
+    await assertFails(setDoc(doc(alice(), 'scanImages/other'), images));
+  });
+
   it('accepts up to three strips and an optional thumbnail', async () => {
     await assertSucceeds(setDoc(doc(alice(), 'scanImages/a'), images));
     await assertSucceeds(setDoc(doc(alice(), 'scanImages/b'), { ...images, strips: [strip, strip, strip], thumb: { w: 250, h: 188, jpeg: '/9j/BBBB' } }));

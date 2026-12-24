@@ -76,7 +76,7 @@
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <meta-data android:name="androidx.car.app.theme" android:resource="@style/CarAppTheme" />
-        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="6" />
+        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
         <!-- Android Auto must bind externally. StationCarService validates the caller's
              package and signing certificate with HostValidator during the handshake. -->
         <service android:name=".StationCarService" android:exported="true" tools:ignore="ExportedService">

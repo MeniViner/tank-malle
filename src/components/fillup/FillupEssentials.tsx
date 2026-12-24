@@ -52,6 +52,13 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
   const prefix = historyComplete && bounds.max === null && previous !== null &&
     Number.isSafeInteger(previous) && previous >= 1000 && previous % 1000 < 800
     ? String(previous).slice(0, -3) : "";
+  // Keep the suggestion out of the editable value: typing, paste and autofill
+  // must always replace the complete reading, never append to the prefix.
+  function finishSuffix(raw: string) {
+    if (!offerPrefix || !prefix || !/^\d{3}$/.test(raw)) return;
+    const candidate = Number(prefix + raw);
+    if (previous !== null && candidate >= previous) onOdometerChange(String(candidate));
+  }
   // A long odometer jump or an implausible consumption is what an unrecorded refuel looks like.
   const suggestsMissed = warnings.some(warning => warning.field === "odometer" || warning.field === "consumption");
   const authored = new Set(receipt.authored);
@@ -94,12 +101,18 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
             ? `המחיר לליטר חייב להיות עד ${price(FILLUP_LIMITS.pricePerLiterMax)}` : errors.pricePerLiter}</NumericText> : undefined}
           caption={priceDerived ? "חושב מהסכום ומהליטרים" : authored.has("pricePerLiter") ? "המחיר שהקלדתם" : priceCaption} />
         <PumpDisplayRow id="fillup-odometer" data-testid="fillup-odometer" label="קילומטראז׳" unit="ק״מ"
-          inputMode="numeric" value={odometer || (offerPrefix ? prefix : "")} placeholder={bounds.min !== null ? String(bounds.min) : "0"}
+          inputMode="numeric" value={odometer} placeholder={offerPrefix && prefix ? prefix + "···" : bounds.min !== null ? String(bounds.min) : "0"}
           onFocus={() => { if (!odometer) setOfferPrefix(true); }}
-          onBlur={() => setOfferPrefix(false)}
-          onChange={event => { setOfferPrefix(false); onOdometerChange(event.currentTarget.value); }}
+          onBlur={event => { finishSuffix(event.currentTarget.value); setOfferPrefix(false); }}
+          onKeyDown={event => {
+            if (event.key === "Enter" && offerPrefix && prefix && /^\d{3}$/.test(event.currentTarget.value)) {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+          onChange={event => onOdometerChange(event.currentTarget.value)}
           error={rangeCaption ?? (errors.odometer ? <NumericText>{errors.odometer}</NumericText> : undefined)}
-          caption={previousCaption} />
+          caption={offerPrefix && prefix && !odometer ? <>הקלידו 3 ספרות אחרונות או את הקריאה המלאה · {previousCaption}</> : previousCaption} />
       </PumpDisplay>
     </div>
 

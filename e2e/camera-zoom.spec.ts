@@ -104,15 +104,33 @@ test('manual odometer starts with a safe prefix without recording it or overridi
   const field=page.getByTestId('fillup-odometer');
   await expect(field).toHaveValue('');
   await field.click();
-  await expect(field).toHaveValue('128');
+  await expect(field).toHaveValue('');
+  await expect(field).toHaveAttribute('placeholder','128···');
   await page.getByTestId('fillup-total').click();
   await expect(field).toHaveValue('');
   await field.click();
   await page.keyboard.press('End');
   await page.keyboard.type('450');
-  await expect(field).toHaveValue('128450');
+  await expect(field).toHaveValue('450');
   await page.getByTestId('fillup-total').click();
   await expect(field).toHaveValue('128450');
+});
+
+test('manual odometer accepts a complete reading from typing or replacement with a suggested prefix', async ({ page }) => {
+  await signedInWithData(page, { fillups: [{ id:'prior',date:new Date(Date.now()-86400000),odometer:128100,liters:40 }] });
+  await page.goto('/fillup/new');
+  const field=page.getByTestId('fillup-odometer');
+  await field.click();
+  await page.keyboard.type('129020');
+  await expect(field).toHaveValue('129020');
+  await page.getByTestId('fillup-total').click();
+  await expect(field).toHaveValue('129020');
+  await field.fill('');
+  await page.getByTestId('fillup-total').click();
+  await field.click();
+  await field.fill('129050');
+  await page.getByTestId('fillup-total').click();
+  await expect(field).toHaveValue('129050');
 });
 
 test('manual odometer leaves the whole input editable near a thousand boundary', async ({ page }) => {
