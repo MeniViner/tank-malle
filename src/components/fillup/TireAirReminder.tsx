@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
@@ -32,7 +32,7 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
   const key = !nativeBuild && ready && !signingOut && !accountDeletionPending && !sharedSelectionPending && user && activeVehicle && !activeVehicle.sharedAccess && !isEv(activeVehicle)
     ? tireAirKey(user.uid, activeVehicle.id) : null;
   const rawPlan = useSyncExternalStore(subscribe, () => storageData(key));
-  const plan = readTireAirPlan(rawPlan);
+  const plan = useMemo(() => readTireAirPlan(rawPlan), [rawPlan]);
   const count = plan ? tireAirCount(plan, fillups, pendingFillupIds) : 0;
   const [setup, setSetup] = useState<{ key: string; savedId: string } | null>(null);
   const [prompt, setPrompt] = useState<{ key: string; currentId: string | null; continue?: () => void } | null>(null);
@@ -91,14 +91,18 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
   // document on the server, check again when its live snapshot catches up.
   useEffect(() => {
     if (!finishPending || !key || finishPending.key !== key) return;
-    if (!plan || finishPending.rawPlan !== rawPlan) { setFinishPending(null); return; }
-    if (loadingFillups || fillupsFromCache || promptHere || setupHere || pendingFillupIds.has(finishPending.id)) return;
+    const planChanged = !plan || finishPending.rawPlan !== rawPlan;
     const saved = fillups.find(fillup => fillup.id === finishPending.id);
-    if (!saved) return;
-    setFinishPending(null);
-    if (!tireAirCountsRefuel(plan, saved, pendingFillupIds) || !tireAirDueOnFinish(plan, count)) return;
-    trackUsage('tire_air_shown');
-    setPrompt({ key, currentId: saved.id });
+    if (!planChanged && (loadingFillups || fillupsFromCache || promptHere || setupHere || !saved || pendingFillupIds.has(saved.id))) return;
+    // The saved screen can be leaving in this same render. Open the modal
+    // after the new route commits, and cancel if the vehicle or plan changes.
+    const id = window.setTimeout(() => {
+      setFinishPending(null);
+      if (planChanged || !plan || !saved || !tireAirCountsRefuel(plan, saved, pendingFillupIds) || !tireAirDueOnFinish(plan, count)) return;
+      trackUsage('tire_air_shown');
+      setPrompt({ key, currentId: saved.id });
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [finishPending, key, plan, rawPlan, loadingFillups, fillupsFromCache, promptHere, setupHere, pendingFillupIds, fillups, count]);
 
   function respond(choice: 'done' | 'snooze' | 'next') {
