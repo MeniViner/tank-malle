@@ -51,6 +51,8 @@ function VehicleSharingContent() {
   const [notice,setNotice]=useState("");
   const [error,setError]=useState("");
   const [pending,setPending]=useState(false);
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30000);return()=>window.clearInterval(timer);},[]);
   const [link,setLink]=useState<{token:string;url:string}|null>(null);
   const [incoming,setIncoming]=useState<{token:string;invite:VehicleShareInvite|null;error:boolean}|null>(null);
   const ownerInvites=useShareRows(Boolean(uid&&!demo&&target),SHARING_COLLECTIONS.invites,"ownerUid",uid,decodeShareInvite);
@@ -83,10 +85,10 @@ function VehicleSharingContent() {
     setLink({token:id,url:inviteLink(id)});if(direct)setEmail("");
   },direct?"נוצרה הזמנה לחשבון עם הדוא״ל הזה. לא נשלחה הודעת דוא״ל.":"הקישור מוכן לשיתוף למשך 7 ימים.");};
   const request=(invite:VehicleShareInvite)=>void perform(()=>requestSharedVehicle(db,invite,uid,name),"הבקשה נשלחה. עדיין אין גישה עד שבעל הרכב יאשר.");
-  const activeInvites=(ownerInvites.rows??[]).filter(r=>r.vehicleId===target?.id&&r.expiresAt.toMillis()>Date.now());
+  const activeInvites=(ownerInvites.rows??[]).filter(r=>r.vehicleId===target?.id&&r.expiresAt.toMillis()>now);
   const requests=(ownerRequests.rows??[]).filter(r=>r.vehicleId===target?.id);
   const members=(ownerMembers.rows??[]).filter(r=>r.vehicleId===target?.id);
-  const emailInvites=(myEmail.rows??[]).filter(r=>r.ownerUid!==uid&&r.expiresAt.toMillis()>Date.now());
+  const emailInvites=(myEmail.rows??[]).filter(r=>r.ownerUid!==uid&&r.expiresAt.toMillis()>now);
   const linked= incoming?.token===token ? incoming.invite:null;
   const visibleInvites=[...(linked&&linked.ownerUid!==uid?[linked]:[]),...emailInvites.filter(r=>r.id!==linked?.id)];
   return <main className="vehicle-page vehicle-v2-page tm-vehicle-sharing pb-safe pt-safe" dir="rtl">

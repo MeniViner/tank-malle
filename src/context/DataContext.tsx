@@ -1305,7 +1305,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     );
   }, [activeVehicles, settings.activeVehicleId,selectedSharedId,sharedSelectionPending]);
   useEffect(()=>{
-    if(selectedSharedId&&guestCatalog.ready&&!guestCatalog.pendingIds.includes(selectedSharedId)&&(!guestCatalog.grantIds.includes(selectedSharedId)||!vehicles.some(v=>v.id===selectedSharedId)))chooseShared(null);
+    if(!selectedSharedId||!guestCatalog.ready||guestCatalog.pendingIds.includes(selectedSharedId)
+      ||(guestCatalog.grantIds.includes(selectedSharedId)&&vehicles.some(v=>v.id===selectedSharedId)))return;
+    // Synchronize the local selector with the authoritative listener. Let the
+    // render with the revoked grant finish before publishing a cleared key;
+    // an open guest editor must observe its own lost access, not a new car.
+    let current=true;
+    queueMicrotask(()=>{if(current)chooseShared(null);});
+    return()=>{current=false;};
   },[selectedSharedId,guestCatalog.ready,guestCatalog.grantIds,guestCatalog.pendingIds,vehicles,chooseShared]);
   // The cached catalog carries no raw identities; only a listener snapshot does.
   // Spec enrichment needs that raw before-image, so it waits for this.

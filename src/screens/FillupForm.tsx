@@ -74,13 +74,13 @@ export function FillupForm() {
   const stop = draft?.kind === 'fillup' ? draft : undefined;
   // Never rebind an open guest editor to a different vehicle after revocation
   // (the owner's fallback may coincidentally have the same record ID).
-  const openedGuest=useRef(selectedSharedId??(activeVehicle?.sharedAccess?activeVehicle.id:null));
+  const [openedGuest,setOpenedGuest]=useState(()=>selectedSharedId??(activeVehicle?.sharedAccess?activeVehicle.id:null));
   // Bumped when the user chooses to reload a record another device changed.
   const [reloads, setReloads] = useState(0);
 
   if(sharedSelectionPending)return <EditState kind="loading" />;
-  if(!openedGuest.current&&activeVehicle?.sharedAccess)openedGuest.current=activeVehicle.id;
-  if(openedGuest.current&&activeVehicle?.id!==openedGuest.current)return <EditState kind="not-found" title="הגישה לרכב המשותף אינה זמינה" body="חזרו לרשימת הרכבים. לא בוצעה שמירה ברכב אחר." onBack={()=>navigate("/settings/vehicles",{replace:true})}/>;
+  if(!openedGuest&&activeVehicle?.sharedAccess)setOpenedGuest(activeVehicle.id);
+  if(openedGuest&&activeVehicle?.id!==openedGuest)return <EditState kind="not-found" title="הגישה לרכב המשותף אינה זמינה" body="חזרו לרשימת הרכבים. לא בוצעה שמירה ברכב אחר." onBack={()=>navigate("/settings/vehicles",{replace:true})}/>;
   if (opId && !outboxReady) return <EditState kind="loading" />;
 
   if (!fillupId) {
