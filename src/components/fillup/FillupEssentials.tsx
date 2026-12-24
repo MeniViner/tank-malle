@@ -47,25 +47,26 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
   warnings, evaluation, units, endChoice, onEndChoice, shaking, totalRef, autoFocus,
   historyComplete, tankFields = true, continuityBreak, onContinuityChange, onReviewCapacity,
 }: FillupEssentialsProps) {
-  const [insertedPrefix, setInsertedPrefix] = useState("");
+  const [prefixArmed, setPrefixArmed] = useState(false);
   const previous = bounds.min;
   const prefix = historyComplete && bounds.max === null && previous !== null &&
     Number.isSafeInteger(previous) && previous >= 1000 && previous % 1000 < 800
     ? String(previous).slice(0, -3) : "";
   // The input owns the initial digits. Focus alone must never dirty the draft,
   // protect a field from OCR, or create a reading that could be saved.
-  const prefilling = !!prefix && insertedPrefix === prefix;
+  const prefilling = !!prefix && prefixArmed;
   const displayed = odometer || (prefilling ? prefix : "");
   const completing = prefilling && displayed.startsWith(prefix) && displayed.length < prefix.length + 3;
   function editOdometer(next: string) {
-    if (prefilling) {
+    if (!prefilling) setPrefixArmed(false);
+    else {
       const appended = next.startsWith(displayed) && /^\d+$/.test(next);
       if (appended && next.length > prefix.length + 3) {
         // More than three typed digits means the driver is entering a full reading.
         next = next.slice(prefix.length);
-        setInsertedPrefix("");
+        setPrefixArmed(false);
       } else if (!next.startsWith(prefix) || (!appended && !displayed.startsWith(next))) {
-        setInsertedPrefix("");
+        setPrefixArmed(false);
       } else if (next === prefix) {
         next = "";
       }
@@ -116,14 +117,16 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
         <PumpDisplayRow id="fillup-odometer" data-testid="fillup-odometer" label="קילומטראז׳" unit="ק״מ"
           inputMode="numeric" value={displayed} placeholder={bounds.min !== null ? String(bounds.min) : "0"}
           onFocus={event => {
-            if (odometer || !prefix) return;
-            setInsertedPrefix(prefix);
+            if (odometer) return;
+            // History may arrive after focus. Any manual edit disarms late insertion.
+            setPrefixArmed(true);
+            if (!prefix) return;
             const input = event.currentTarget;
             requestAnimationFrame(() => {
               if (document.activeElement === input && input.value === prefix) input.setSelectionRange(prefix.length, prefix.length);
             });
           }}
-          onBlur={() => setInsertedPrefix("")}
+          onBlur={() => setPrefixArmed(false)}
           onChange={event => editOdometer(event.currentTarget.value)}
           error={completing ? undefined : rangeCaption ?? (errors.odometer ? <NumericText>{errors.odometer}</NumericText> : undefined)}
           caption={completing ? <>השלימו את 3 הספרות האחרונות · {previousCaption}</> : previousCaption} />
