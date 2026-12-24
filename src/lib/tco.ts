@@ -1,3 +1,10 @@
+import { price } from './format';
+
+/** Unit rate for the projected dashboard. Keep the unrounded TCO value for calculations. */
+export function projectedCostPerKm(value: number | null) {
+  return value !== null && Number.isFinite(value) ? price(value) + ' לק״מ' : null;
+}
+
 import { validDay } from './maintenance/model';
 import { isVehicleDocMap, VEHICLE_DOC_COST_MAX, type VehicleDocKey } from './vehicle/documents';
 import type { LedgerRow } from './vehicle/derived';
@@ -21,6 +28,10 @@ export interface TcoResult {
   window: number;
   windowStart: string;
   perKm: number | null;
+  /** Denominator of the estimated rate, in km/month (not measured interval). */
+  monthlyDistanceEstimate?: number | null;
+  /** Legacy insurance rows cannot reliably be split between mandatory and optional cover. */
+  unallocatedInsuranceCount?: number;
   complete: boolean;
   lowerBound: boolean;
   fuelThisMonth: number | null;
@@ -111,8 +122,11 @@ export function calculateTco({ ledger, docs, today, kmPerDay, incomplete = false
     : currentFuel.reduce((sum, row) => sum + ledgerAmount(row)!, 0);
   const excludedRows = dated.filter(row => row.day >= windowStart && isExcludedFromOwnership(row));
   const excluded = { monthly: excludedRows.reduce((sum, row) => sum + (ledgerAmount(row) ?? 0), 0) / window, count: excludedRows.length };
-  return { parts, month, year: month === null ? null : month * 12, missing, window, windowStart, excluded,
-    perKm: month !== null && kmPerDay !== null && Number.isFinite(kmPerDay) && kmPerDay > 0 ? month / (kmPerDay * 30.4) : null,
+  const monthlyDistanceEstimate=kmPerDay!==null && Number.isFinite(kmPerDay) && kmPerDay>0 ? kmPerDay*30.4 : null;
+  const unallocatedInsuranceCount=hasInsuranceDocumentCost&&(mandatory===null||coverage===null)
+    ? rows.filter(row=>category(row)==='insurance').length : 0;
+  return { parts, month, monthlyDistanceEstimate, unallocatedInsuranceCount, year: month === null ? null : month * 12, missing, window, windowStart, excluded,
+    perKm: month !== null && monthlyDistanceEstimate !== null ? month / monthlyDistanceEstimate : null,
     complete: !missing.length && history.some(row => row.kind === 'fuel'), lowerBound: !incomplete && !unknownRefund, fuelThisMonth };
 }
 

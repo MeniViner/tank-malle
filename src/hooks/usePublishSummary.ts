@@ -38,9 +38,9 @@ export function usePublishSummary(stats: Stats): void {
 
   useEffect(() => {
     // Sample data never reaches the community summaries.
-    if (demo || !ready || !user || loadingFillups || accountDeletionPending || (activeVehicle && vehicleData.incomplete)) return;
+    if (activeVehicle?.sharedAccess || demo || !ready || !user || loadingFillups || accountDeletionPending || (activeVehicle && vehicleData.incomplete)) return;
     const next = activeVehicle ? { ...summariseVehicle(activeVehicle, stats), ledger: summariseLedger(vehicleData.ledger) } : null;
-    const scope = JSON.stringify([user.uid, activeVehicles.map((v) => v.id).sort()]);
+    const scope = JSON.stringify([user.uid, activeVehicles.filter(v=>!v.sharedAccess).map((v) => v.id).sort()]);
     const key = `${user.uid}/${activeVehicle?.id ?? "none"}`;
     if (scope === lastScope.current && (!next || !summaryChanged(lastWritten.current[key], next))) return;
     lastScope.current = scope;

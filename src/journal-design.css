@@ -3,7 +3,7 @@
   padding: calc(24px + env(safe-area-inset-top, 0px)) 20px calc(118px + env(safe-area-inset-bottom, 0px));
 }
 .journal-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.journal-heading h1 { margin: 0; font: 400 62px/.9 var(--font-display); }
+.journal-heading h1 { margin: 0; font: 400 clamp(44px, 14vw, 62px)/1.1 var(--font-display); }
 .journal-add { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 17px; border: 1px solid var(--line); border-radius: 99px; background: var(--ink); color: var(--bg); font: 600 15px/1.3 var(--font-sans); cursor: pointer; }
 .journal-search { display: flex; align-items: center; gap: 10px; min-height: 46px; padding-inline: 12px 5px; border: 1px solid var(--line-control); border-radius: var(--r-md); background: var(--surface); color: var(--ink-2); }
 .journal-search > svg { flex: none; }

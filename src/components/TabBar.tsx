@@ -1,13 +1,12 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useRef, useState, type CSSProperties, type ReactElement } from "react";
-import { nativeBuild } from "../lib/native/platform";
 import { useVehicleData } from "../context/VehicleDataContext";
 import { useData } from "../context/DataContext";
 import { isEv } from "../lib/vehicle/v3Fields";
 import { int } from "../lib/format";
 import { trackUsage } from "../lib/monitoring/usage";
 import { NumRun } from "./Fmt";
-import { BatteryIcon, ParkingIcon, TabCarIcon, TabHomeIcon, TabInsightsIcon, TabJournalIcon, TabPumpIcon } from "./icons";
+import { PinIcon, BatteryIcon, ParkingIcon, TabCarIcon, TabHomeIcon, TabInsightsIcon, TabJournalIcon, TabPumpIcon } from "./icons";
 
 const TABS = [
   { to: "/", label: "בית", Icon: TabHomeIcon },
@@ -17,14 +16,14 @@ const TABS = [
 ];
 
 /** The camera preference is consumed by the existing new-fill-up controller. */
-export function TabBar({ canAddFillup }: { canAddFillup: boolean }) {
+export function TabBar({ canAddFillup, tablet }: { canAddFillup: boolean; tablet?: boolean }) {
   const navigate = useNavigate();
   const vehicle = useVehicleData();
   const electric = isEv(useData().activeVehicle);
   const action = electric ? "טענתי" : "תדלקתי";
   const EntryIcon = electric ? BatteryIcon : TabPumpIcon;
-  // The app shell only mounts this tab bar on its four primary destinations.
-  const shared = !nativeBuild && canAddFillup && Boolean(vehicle.vehicleId);
+  // The app shell only mounts this tab bar on its primary destinations.
+  const shared = canAddFillup && Boolean(vehicle.vehicleId);
   const [selected, setSelected] = useState<"refuel" | "parking">("refuel");
   const parking = shared && selected === "parking";
   const [drag, setDrag] = useState<number | null>(null);
@@ -38,6 +37,7 @@ export function TabBar({ canAddFillup }: { canAddFillup: boolean }) {
 
   return <nav aria-label="ניווט ראשי" className="tm-tabbar" data-testid="tab-bar">
     {TABS.slice(0, 2).map(tab => <Tab key={tab.to} {...tab} />)}
+    {tablet && <Tab to="/stations" label="תחנות" Icon={PinIcon} />}
     {shared ? <div className="tm-entry-slot" data-testid="entry-switcher" data-selected={parking ? "parking" : "refuel"}
       data-dragging={drag !== null || undefined} style={{"--entry-progress":progress} as CSSProperties}>
       <button type="button" className={`tm-refuel-fab${parking ? " tm-entry-parking" : ""}`}

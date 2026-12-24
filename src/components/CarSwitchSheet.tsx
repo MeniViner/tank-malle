@@ -65,6 +65,7 @@ export function CarSwitchSheet({ onClose }: { onClose: () => void }) {
             <span className="tm-car-choice-copy">
               <strong><NumericText>{vehicleShort(vehicle)}</NumericText></strong>
               {detail ? <span><NumericText>{detail}</NumericText></span> : null}
+              {vehicle.sharedAccess?<span>רכב משותף · עריכה בחיבור לאינטרנט</span>:null}
             </span>
             {selected ? <CheckIcon size={22} className="shrink-0" /> : null}
           </button>;

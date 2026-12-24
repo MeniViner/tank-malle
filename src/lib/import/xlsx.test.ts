@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { canReadZip, listSheetNames, readWorkbook } from "./xlsx";
+import { canReadZip, listSheetNames, readWorkbook, parseSheet, UnsupportedArchiveError } from "./xlsx";
 import { parseRows } from "./rows";
 
 /**
@@ -216,3 +216,17 @@ describe("a workbook whose raw inputs are formulas", () => {
 async function rowsOf(file: ArrayBuffer): Promise<unknown[][]> {
   return (await readWorkbook(file)).rows;
 }
+
+
+describe("sparse worksheet resource limits", () => {
+  it("rejects an impossibly distant row before allocating", () => {
+    expect(() => parseSheet('<row r="2000000000"><c r="A2000000000"><v>1</v></c></row>', [], new Set())).toThrow(UnsupportedArchiveError);
+  });
+  it("rejects an excessive column before filling missing cells", () => {
+    expect(() => parseSheet('<row r="1"><c r="ZZZZZZZZZZ1"><v>1</v></c></row>', [], new Set())).toThrow(UnsupportedArchiveError);
+  });
+  it("rejects cumulative sparse allocation", () => {
+    const xml = Array.from({length: 1000}, (_, n) => '<row r="' + (n+1) + '"><c r="IV' + (n+1) + '"><v>1</v></c></row>').join("");
+    expect(() => parseSheet(xml, [], new Set())).toThrow(UnsupportedArchiveError);
+  });
+});

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { calculateTco, tcoLegendParts, type TcoInput, type TcoPart } from './tco';
 import { EMPTY_CARE, type ServiceEvent, type VehicleExpense } from './maintenance/model';
-import { buildLedger } from './vehicle/derived';
+import { buildLedger, mileageEvidence, periodSummary } from './vehicle/derived';
+import { buildSegments, sortFillups } from './stats';
 import { EMPTY_EXTRA } from './vehicle/model';
 import type { Fillup } from './types';
 
@@ -154,4 +155,36 @@ describe('v3 TCO legend order', () => {
     expect(tcoLegendParts({ parts: [part('other', 10), part('fuel', 10)] }).map(row => row.id)).toEqual(['other', 'fuel']);
     expect(tcoLegendParts({ parts: [part('fuel', 0)] })).toEqual([]);
   });
+});
+
+// Avi's report can be reproduced without changing any user's data. Each rate
+// measures a different denominator or expense population.
+it('keeps the reported 1.03 / 0.93 / 0.71 / 1.00 rates distinct for identical source data',()=>{
+  const fills=[
+    {...fill('old','2025-12-01',490),odometer:10000,isFullTank:false},
+    {...fill('opening','2026-07-01',220),odometer:11000},
+    {...fill('middle','2026-09-01',355),odometer:11500},
+    {...fill('last','2026-12-11',355),odometer:12000},
+  ];
+  const care={...EMPTY_CARE,vehicleExpenses:[expense('parking',58000,'2026-02-01')]};
+  const ledger=buildLedger(fills,[],care,EMPTY_EXTRA);
+  const mileage=mileageEvidence(fills,[],care);
+  const projected=calculateTco({ledger,docs:{test:{cost:369}},today:'2026-12-21',kmPerDay:5});
+  const six=periodSummary(ledger,mileage,'2026-07-01','2026-12-21');
+  const all=periodSummary(ledger,mileage,'1900-01-01','2026-12-21');
+  const segments=buildSegments(sortFillups(fills));
+  const measured=segments.reduce((sum,entry)=>sum+entry.cost,0)/segments.reduce((sum,entry)=>sum+entry.km,0);
+  expect(projected.perKm).toBeCloseTo(1.03,2);
+  expect(six.costPerKm).toBeCloseTo(.93,3);
+  expect(measured).toBeCloseTo(.71,3);
+  expect(all.costPerKm).toBeCloseTo(1,3);
+  expect(all.fuelPerKm).toBeCloseTo(.71,3);
+});
+
+it('makes partial insurance coverage visible without counting the same generic invoice twice',()=>{
+  const result=calculateTco(input({ledger:rows([fill('fuel')],[expense('insurance',120000)]),
+    docs:{mandatory:{cost:1200},test:{cost:120}}}));
+  expect(result.complete).toBe(false);
+  expect(result.unallocatedInsuranceCount).toBe(1);
+  expect(result.monthlyDistanceEstimate).toBeCloseTo(608);
 });

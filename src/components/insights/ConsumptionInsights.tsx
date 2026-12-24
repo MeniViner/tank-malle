@@ -1,4 +1,5 @@
 import { useMemo, useRef } from "react";
+import { useTabletLayout } from "../../hooks/useTabletLayout";
 import { Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import { consumptionComparison } from "../../lib/consumptionPresentation";
 import { consumption, dayMonthShort, int, num } from "../../lib/format";
@@ -15,6 +16,7 @@ export function ConsumptionInsights({ stats, summary, vehicle, units, range, his
   historyReady: boolean;
   onSelect: (endId: string, returnFocus?: () => HTMLElement | null) => void;
 }) {
+  const wide = useTabletLayout(641);
   const rootRef = useRef<HTMLDivElement>(null);
   const points = useMemo(() => consumptionPoints(summary, stats, units), [summary, stats, units]);
   const selectPoint = (endId: string) => {
@@ -37,7 +39,7 @@ export function ConsumptionInsights({ stats, summary, vehicle, units, range, his
       <InsightCard label={<>{historyReady ? "צריכה ממוצעת" : "צריכה בתדלוקים הזמינים"} · לפי המרחק והדלק שנמדדו · <NumericText>{range.compactLabel}</NumericText></>}
         title={<span data-testid="insights-consumption-average">{units === "kmPerLiter" ? "אתה נוסע " : "אתה צורך "}
           <ConsumptionValue kmPerLiter={summary.average} units={units} long /></span>}>
-        <InsightChart label={`צריכה · ${unit}`} testId="insights-consumption-chart" points={points.length} pointSpacing={44}>
+        <InsightChart label={`צריכה · ${unit}`} testId="insights-consumption-chart" points={points.length} pointSpacing={44} timelineKey={range.label}>
           <LineChart data={points} margin={{ ...CHART_MARGIN, top: 26, left: 24, right: 24 }} accessibilityLayer={false}>
             {/* v3 quiet chart (D6): straight segments, no value axis; the average is labelled on its dashed line. */}
             <XAxis {...TIME_AXIS} /><YAxis {...QUIET_VALUE_AXIS} />
@@ -64,6 +66,15 @@ export function ConsumptionInsights({ stats, summary, vehicle, units, range, his
           </tr>)}</tbody>
         </InsightTable>
       </InsightCard>
+      {wide && <section className="car-panel tablet-measurements">
+        <h2>בין תדלוקים</h2>
+        {summary.ordered.slice(-8).reverse().map(segment =>
+          <button key={segment.endId} type="button" onClick={() => onSelect(segment.endId)}>
+            <span><NumericText>{dayMonthShort(segment.startDate) + " – " + dayMonthShort(segment.endDate)}</NumericText>
+              <small><Distance value={segment.km} /> · <Quantity value={segment.liters} /></small></span>
+            <b><ConsumptionValue kmPerLiter={segment.kmPerLiter} units={units} /></b>
+          </button>)}
+      </section>}
       <FactsStrip label="מדדי הצריכה בתקופה" testId="insights-consumption-facts">
         <SegmentFact segment={summary.best!} units={units} title="המקטע הטוב" testId="insights-best-segment" onSelect={onSelect} />
         <SegmentFact segment={summary.worst!} units={units} title="המקטע החלש" testId="insights-worst-segment" onSelect={onSelect} />

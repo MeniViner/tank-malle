@@ -29,7 +29,7 @@ import { HomeSpotlight } from "../components/home/HomeSpotlight";
 import { ConsumptionComparison } from "../components/home/ConsumptionComparison";
 import { MeasurementSheet } from "../components/tank/MeasurementSheet";
 import { HomeFuelPrice } from "../components/home/HomeFuelPrice";
-import { TabletStations } from "../components/home/TabletStations";
+import { TabletBriefs } from "../components/home/TabletBriefs";
 import { trackUsage } from "../lib/monitoring/usage";
 import { nativeBuild } from "../lib/native/platform";
 import { SegmentSheet } from "../components/home/SegmentSheet";
@@ -108,6 +108,7 @@ function HomeBody({ stats, tank, enriching, tablet }: { stats: Stats; tank: Tank
   const energy100 = ev ? energyPer100Km(tco, kmPerDay) : null;
 
   return <div ref={body} className="home-body">
+    {active?.sharedAccess?<p className="tm-vehicle-note" data-testid="home-shared-vehicle">רכב משותף · העדכונים נשמרים בחיבור לאינטרנט</p>:null}
     {active && !loading && status ? <HomeStatusLine status={status} passage={tank.estimate.expectedRefuel} /> : null}
     <HomeSpotlight items={spotlight.items} onOpen={openItem} onDismiss={spotlight.dismiss} onEmpty={focusContent} />
     {!active ? data.vehicles.length === 0 ? <section className="home-empty" data-testid="home-no-vehicle">
@@ -133,11 +134,10 @@ function HomeBody({ stats, tank, enriching, tablet }: { stats: Stats; tank: Tank
           {tank.estimate.available ? <Button size="sm" variant="ghost" data-testid="first-fillup-gauge" onClick={() => setTankEntry("gauge")}><GaugeIcon size={15} aria-hidden="true"/>עדכון המחוון</Button> : null}
         </div>
       </section> : null}
-      {tablet && <div className="tablet-home-overview">
-        <TcoBlock tco={tco} />
-        <TabletStations electric={ev} />
-      </div>}
-      <FactsStrip label="הרכב במספרים" testId="home-facts" layout="tiles" className={tablet ? undefined : "home-metrics"}>
+      {tablet && <TabletBriefs tco={tco} electric={ev} level={level}
+        openTank={() => setTankEntry(level === null ? "gauge" : "summary")}
+        openSegment={() => stats.lastSegment ? setSegmentId(stats.lastSegment.endId) : navigate("/stats?tab=cons")} />}
+      <FactsStrip label="הרכב במספרים" testId="home-facts" layout={tablet ? undefined : "tiles"} className={tablet ? undefined : "home-metrics"}>
         <Fact testId="home-km-day" label="נוסע ביום" onClick={() => navigate("/vehicle")}
           sub={kmPerDay !== null && kmPerDay > 0 ? kmPerDay < .5 ? "פחות מקילומטר ביום" : <>כ־<NumRun>{int(kmPerDay * 30)}</NumRun> ק״מ בחודש</> : "אחרי כמה רישומים"}
           value={kmPerDay !== null && kmPerDay >= .5 ? int(kmPerDay) : null} unit="ק״מ בממוצע" />

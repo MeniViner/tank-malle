@@ -23,7 +23,6 @@ import { parkingPlaces, parkingCities, possibleParkingDuplicates, parkingMetaOf,
 import { ParkingDateTimeFields } from './ParkingDateTimeFields';
 import { ParkingLocationControl } from './ParkingLocationControl';
 import type { ParkingLocationMatch } from '../../lib/maintenance/parkingLocation';
-import { nativeBuild } from '../../lib/native/platform';
 import { trackUsage } from '../../lib/monitoring/usage';
 import '../../care-entry-design.css';
 const ParkingReceiptImport = lazy(() => import('./ParkingReceiptImport'));
@@ -65,17 +64,17 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
   const latestOdometer = currentOdometer ? currentOdometer.ambiguous ? currentOdometer.maximum : currentOdometer.odometer : null;
   const odoPlaceholder = latestOdometer !== null ? String(latestOdometer) : '0';
   const [odo,setOdo] = useState(() => restore('odo', record && 'odometer' in record ? record.odometer === null ? '' : String(record.odometer) : completionDefaults?.odometer != null ? String(completionDefaults.odometer) : ''));
-  const [cost,setCost] = useState(() => restore('cost', record && 'costAgorot' in record ? record.costAgorot === null ? '' : String(record.costAgorot / 100) : completionDefaults?.costAgorot != null ? String(completionDefaults.costAgorot / 100) : initialExpense==='parking' && !nativeBuild ? '0' : ''));
+  const [cost,setCost] = useState(() => restore('cost', record && 'costAgorot' in record ? record.costAgorot === null ? '' : String(record.costAgorot / 100) : completionDefaults?.costAgorot != null ? String(completionDefaults.costAgorot / 100) : initialExpense==='parking' ? '0' : ''));
   const [parkingTimeAuthored,setParkingTimeAuthored] = useState(() => restore('parkingTimeAuthored', Boolean(record && parkingTimeOf(record))));
   const [parkingTime,setParkingTime] = useState(() => {
     const now = new Date();
     const local = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-    return restore('parkingTime', record && 'category' in record && record.category==='parking' ? parkingTimeOf(record) : initialExpense==='parking' && !nativeBuild ? local : '');
+    return restore('parkingTime', record && 'category' in record && record.category==='parking' ? parkingTimeOf(record) : initialExpense==='parking' ? local : '');
   });
   const [notes,setNotes] = useState(() => restore('notes', record?.notes ? (record && 'category' in record && record.category === 'parking' ? parkingNotesBody(record.notes) : record.notes) : stopLocationNote(stop)));
   const [garage,setGarage] = useState(() => restore('garage', service?.garage ?? completionDefaults?.garage ?? ''));
   const [jobs,setJobs] = useState<Job[]>(() => restore('jobs', service?.jobs ?? (completePlan ? [completePlan.job] : [])));
-  const [completed,setCompleted] = useState(() => restore('completed', service?.completedPlanIds ?? (completePlan ? [completePlan.id] : [])));
+  const [completed,setCompleted] = useState(() => restore('completed', completePlan ? [...new Set([...(service?.completedPlanIds ?? []),completePlan.id])].slice(0,8) : service?.completedPlanIds ?? []));
   const [job,setJob] = useState<Job>(() => restore('job', plan?.job ?? initialJob ?? 'periodic'));
   const [dueDay,setDueDay] = useState(() => {
     const draft = restore('dueDay', plan?.dueDay ?? planDefaults?.dueDay ?? '');
@@ -202,7 +201,7 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
   };
   const parkingMode=expenseMode&&category==='parking';
   const parkingQuick=initialExpense==='parking'&&!record;
-  const parkingCompact=parkingMode&&step===1&&!nativeBuild;
+  const parkingCompact=parkingMode&&step===1;
   const parkingCategoryBack=parkingCompact&&!parkingQuick&&!record;
   const suggestions=parkingMode?parkingPlaces(parkingHistory,parkingCity,parkingPlace):[];
   const showTitle=fullHeight&&(!!record||(serviceMode&&jobs.includes('custom'))||(expenseMode&&category==='other'));

@@ -1,3 +1,5 @@
+import { bits, type Origins } from '../lib/scan/sampleStats';
+import { savedOrigins } from '../lib/scan/provenance';
 import "../fillup-design.css";
 import "./drive-stop.css";
 import { beginFillupSave, trackUsage } from '../lib/monitoring/usage';
@@ -66,13 +68,19 @@ export function FillupForm() {
   const handoff = useLocation().state as {scope?:string;stop?:ParkedStop}|null;
   const [search] = useSearchParams();
   const opId = search.get("op");
-  const { activeVehicle, fillups, loadingFillups, fillupsError, malformedFillups, outbox, outboxReady } = useData();
+  const { activeVehicle, fillups, loadingFillups, fillupsError, malformedFillups, outbox, outboxReady, sharedSelectionPending, selectedSharedId } = useData();
   const draft = !fillupId && !opId && search.get('parked') === '1' && user && activeVehicle
     && handoff?.scope === user.uid + '/' + activeVehicle.id ? decodeParkedStop(handoff.stop, openedAt) : undefined;
   const stop = draft?.kind === 'fillup' ? draft : undefined;
+  // Never rebind an open guest editor to a different vehicle after revocation
+  // (the owner's fallback may coincidentally have the same record ID).
+  const [openedGuest,setOpenedGuest]=useState(()=>selectedSharedId??(activeVehicle?.sharedAccess?activeVehicle.id:null));
   // Bumped when the user chooses to reload a record another device changed.
   const [reloads, setReloads] = useState(0);
 
+  if(sharedSelectionPending)return <EditState kind="loading" />;
+  if(!openedGuest&&activeVehicle?.sharedAccess)setOpenedGuest(activeVehicle.id);
+  if(openedGuest&&activeVehicle?.id!==openedGuest)return <EditState kind="not-found" title="הגישה לרכב המשותף אינה זמינה" body="חזרו לרשימת הרכבים. לא בוצעה שמירה ברכב אחר." onBack={()=>navigate("/settings/vehicles",{replace:true})}/>;
   if (opId && !outboxReady) return <EditState kind="loading" />;
 
   if (!fillupId) {
@@ -326,11 +334,11 @@ function FillupEditor({
   const [{ key: draftKey, draft: restoredDraft, metered }] = useState(() => {
     const id = operation?.opId ?? initial?.id ?? (stop ? "stop-" + stop.id : "new");
     const originalKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", id);
-    const originalDraft = readFillupDraft(originalKey);
+    const originalDraft = activeVehicle?.sharedAccess ? null : readFillupDraft(originalKey);
     if (!electric || initial || operation) return { key: originalKey, draft: originalDraft, metered: initial?.energyUnit === "kWh" };
     // A draft from a previous version may contain litres. Let its owner finish it in the original unit.
     const chargeKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", id + "-charge");
-    const chargeDraft = readFillupDraft(chargeKey);
+    const chargeDraft = activeVehicle?.sharedAccess ? null : readFillupDraft(chargeKey);
     return originalDraft && !chargeDraft ? { key: originalKey, draft: originalDraft, metered: false }
       : { key: chargeKey, draft: chargeDraft, metered: true };
   });
@@ -475,14 +483,17 @@ function FillupEditor({
   const saveLock = useRef(false);
   /** This form's scan attempts; the saved numbers become their label. Kept in the draft, so a reload does not lose them. */
   const [scanBook, setScanBook] = useState<ScanBook>(() => readScanBook(restoredDraft?.scan) ?? newScanBook());
+  const origins=useRef<Partial<Origins>>({});
   const scanBookRef = useRef(scanBook);
   const recordScanAttempt = useCallback((attempt: Parameters<typeof recordScanSample>[1], labelable: boolean) => {
-    if (!user) return;
+    if (!user||activeVehicle?.sharedAccess) return;
     const book = scanBookRef.current, count = Math.min(99, book[attempt.kind] + 1);
     const entry = recordScanSample({ uid: user.uid, session: book.session, attempt: count }, attempt);
-    const next = { ...book, [attempt.kind]: count, samples: entry && labelable ? [...book.samples, entry] : book.samples };
+    const partial=entry?.origin && attempt.kind==='pump' && !labelable && attempt.protected!==3;
+    const keep=entry && (partial || (labelable && (!attempt.confirmed || entry.origin)));
+    const next = { ...book, [attempt.kind]: count, samples: keep ? [...book.samples, {...entry,partial:!!partial}].slice(-50) : book.samples };
     scanBookRef.current = next; setScanBook(next);
-  }, [user]);
+  }, [user,activeVehicle?.sharedAccess]);
   const [saved, setSaved] = useState<SavedSession | null>(null);
   const committedSaved = useRef<SavedSession | null>(null);
   useLayoutEffect(() => { committedSaved.current = saved; }, [saved]);
@@ -508,9 +519,10 @@ function FillupEditor({
   useAppUpdateBlocker((draftStorageFailed && draftDirty && !saved) || saving || pumpWriteState === "journaling");
   useEffect(() => {
     if (draftCleared.current) return;
+    if(activeVehicle?.sharedAccess){setDraftStorageFailed(Boolean(draftDirty));return;}
     if (!draftDirty) { removeFillupDraft(draftKey); return; }
     setDraftStorageFailed(!writeFillupDraft(draftKey, draft));
-  }, [draft, draftDirty, draftKey]);
+  }, [draft, draftDirty, draftKey,activeVehicle?.sharedAccess]);
   useEffect(() => {
     if (!draftStorageFailed || !draftDirty) return;
     const preventLoss = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -1048,7 +1060,10 @@ function FillupEditor({
     };
     // Labelled once the undo window has passed; an undone save labels nothing.
     const labelScans = () => {
-      const entries = scanBookRef.current.samples;
+      const book=scanBookRef.current;
+      const fields=savedOrigins(receipt,origins.current,restoredDraft?'restored':editing?'protected':'unknown');
+      const entries=book.samples.map(e=>e.applied===undefined?e:{...e,
+        provenance:{...fields,applied:e.applied,multiple:book[e.kind]>1}});
       scanBookRef.current = { ...scanBookRef.current, samples: [] };
       return scheduleScanLabels(user?.uid ?? "", entries, { total: String(nextRecord.totalCost), liters: String(nextRecord.liters), odometer: String(nextRecord.odometer) });
     };
@@ -1060,6 +1075,7 @@ function FillupEditor({
         });
         const labels = labelScans();
         const submission = submitted.current;
+        void submission?.receipt.settled.then(ok=>{if(!ok)labels.cancel();});
         clearDraft();
         if (!stillMounted() || !submission?.isCurrent()) return;
         const undoDeadline = Date.now() + 5000;
@@ -1100,6 +1116,7 @@ function FillupEditor({
         finishMeasurement(!!queuedId);
         const labels = labelScans();
         const submission = submitted.current;
+        void submission?.receipt.settled.then(ok=>{if(!ok)labels.cancel();});
         clearDraft();
         if (!stillMounted() || !submission?.isCurrent()) return;
         const session: SavedSession = { labels,
@@ -1267,6 +1284,7 @@ function FillupEditor({
       </div>
     </header>
     <div className="fillup-content" data-testid="fillup-scroll">
+      {activeVehicle?.sharedAccess?<p className="fillup-warning" data-testid="shared-fillup-online">רכב משותף · השמירה מתבצעת בחיבור לשרת בלבד</p>:null}
       <div className="fillup-chips fillup-context-chips">
         <button type="button" className="tm-chip" data-testid="fillup-date" onClick={openDate}
           aria-invalid={submitAttempted && !dateConfirmed ? true : undefined}
@@ -1317,8 +1335,8 @@ function FillupEditor({
         onOdometer={setOdometer} previous={bounds.min} station={station?.name ?? ""}
         onStation={name => setStation(name ? { name } : null)} full={endChoice === "full"}
         onFull={full => setTankDraft(current => withEndChoice(current, full ? "full" : "partial"))}
-        gap={continuityBreak} onGap={setContinuityBreak} errors={visibleErrors} odometerError={blockMessage} /> : <FillupEssentials receipt={receipt} onReceiptChange={(field, value) => { if (field === "pricePerLiter") priceInteracted.current = true; setReceipt(current => typeReceiptField(current, field, value)); }}
-        odometer={odometer} odometerValue={odometerValue} onOdometerChange={setOdometer} bounds={bounds}
+        gap={continuityBreak} onGap={setContinuityBreak} errors={visibleErrors} odometerError={blockMessage} /> : <FillupEssentials receipt={receipt} onReceiptChange={(field, value) => { origins.current[field==="totalCost"?"total":field==="pricePerLiter"?"price":"liters"]="manual"; if (field === "pricePerLiter") priceInteracted.current = true; setReceipt(current => typeReceiptField(current, field, value)); }}
+        odometer={odometer} odometerValue={odometerValue} onOdometerChange={value=>{origins.current.odometer='manual';setOdometer(value);}} bounds={bounds}
         errors={visibleErrors} odometerError={blockMessage} priceCaption={<NumericText>{resolved.label}</NumericText>} priceValue={priceValue}
         conflict={conflict} receiptBlocked={fieldErrors.some(error => ["totalCost", "pricePerLiter", "liters"].includes(error.field))} warnings={warnings} evaluation={draftEvaluation} units={settings.units} endChoice={endChoice}
         onEndChoice={choice => setTankDraft(current => withEndChoice(current, choice))}
@@ -1331,7 +1349,7 @@ function FillupEditor({
         notesError={visibleErrors.notes}
         storedPostedPrice={openedRecord?.postedPricePerLiter ?? null} clearStoredPosted={clearStoredPosted}
         onClearStoredPosted={setClearStoredPosted} postedPriceError={visibleErrors.postedPricePerLiter} />
-      {isEdit && !dateWasInvalid ? <Button full variant="danger" size="sm" onClick={() => setConfirmDelete(true)} disabled={saving} data-testid="fillup-delete">
+      {isEdit && !dateWasInvalid && !activeVehicle?.sharedAccess ? <Button full variant="danger" size="sm" onClick={() => setConfirmDelete(true)} disabled={saving} data-testid="fillup-delete">
         <TrashIcon size={18} />מחיקת התדלוק
       </Button> : null}
       {operation ? <button type="button" className="fillup-text-action fillup-danger-action" onClick={async () => {
@@ -1344,7 +1362,8 @@ function FillupEditor({
       <p className="sr-only">{vehicleShort(activeVehicle)}</p>
     </div>
     <footer className="fillup-bottom-bar">
-      <Button full onClick={() => void save()} loading={saving} data-testid="fillup-save">
+      {!canSave&&!saving && <p className="fillup-error" id="fillup-save-reason" data-testid="fillup-save-reason">{!dateConfirmed ? "בחרו תאריך ושעה" : blockMessage || fieldErrors[0]?.message || (!Number.isFinite(odometerValue)||odometerValue<=0 ? "הזינו קילומטראז׳" : !Number.isFinite(litersValue)||litersValue<=0 ? "הזינו כמות" : "השלימו פרטי תדלוק תקינים")}</p>}
+      <Button full onClick={() => void save()} loading={saving} aria-describedby={!canSave&&!saving ? "fillup-save-reason" : undefined} data-testid="fillup-save">
         {operation ? "שמירה ושליחה מחדש" : isEdit ? "שמירת שינויים" : electric ? "שמירת טעינה" : "שמירת תדלוק"}
       </Button>
     </footer>
@@ -1359,6 +1378,7 @@ function FillupEditor({
     {importOpen ? <Suspense fallback={<p role="status">טוענים ייבוא קבלה…</p>}><ReceiptImport fillups={fillups}
       hasAuthored={receipt.authored.length > 0 || date !== initialDraft.current.date} onClose={() => setImportOpen(false)}
       onApply={(candidate, identity) => {
+        Object.assign(origins.current,{total:'import',liters:'import'});
         setReceipt(previous => typeReceiptField(typeReceiptField(previous, "totalCost", candidate.total), "liters", candidate.liters));
         dateTouched.current = true; setDateFromPhoto(false);
         setDate(new Date(`${candidate.day}T${candidate.time}:00`).getTime()); setDateConfirmed(true);
@@ -1379,6 +1399,17 @@ function FillupEditor({
         ...(odometer.trim() ? ["odometer" as const] : []),
       ]}
       onApply={(scan, acceptedFields) => {
+        const book=scanBookRef.current;
+        const samples=book.samples.map(e=>({...e}));
+        for(const key of new Set(acceptedFields.map(k=>k==='odometer'?'odometer':'total'))){
+          const kind=key==='odometer'?'odometer':'pump';
+          const owner=[...samples].reverse().find(e=>e.kind===kind&&e.origin&&e.applied===0);
+          if(owner){
+            owner.applied=acceptedFields.reduce((mask,k)=>((k==='odometer')===(kind==='odometer'))?mask|bits[k]:mask,0);
+            for(const field of acceptedFields)if(owner.applied&bits[field])origins.current[field]=owner.origin;
+          }
+        }
+        scanBookRef.current={...book,samples};setScanBook(scanBookRef.current);
         setScanCompleted(acceptedFields.length > 0);
         setReceipt(previous => {
           let next = previous;

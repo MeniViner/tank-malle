@@ -2,7 +2,7 @@ import { openCareHistory,openCareRecord,openCareCosts } from "./helpers/care";
 import { startCareEditor,setCareTitle,addCareJob } from './helpers/care';
 import { expect,test } from '@playwright/test';
 import { signedInWithData } from './helpers/app';
-import { listDocuments } from './helpers/emulator';
+import { listDocuments, seedRegulatedPrice } from './helpers/emulator';
 import { readFile } from 'node:fs/promises';
 import { exportedFileTime } from './helpers/exports';
 
@@ -105,6 +105,38 @@ test('manual odometer entry after a pump reading keeps accepted and previously t
   expect(await listDocuments(`users/${scope.uid}/vehicles/${scope.vehicleId}/fillups`)).toHaveLength(0);
   await page.getByTestId('fillup-camera').click();
   await dialog.getByRole('button',{name:'סגירה',exact:true}).click();
+  await expect(page.getByLabel('ליטרים',{exact:true})).toHaveValue('40.000');
+});
+
+test('an updated price hint does not cancel an in-flight gallery reading',async({page})=>{
+  const sharp=(await import('sharp')).default;const {demoPhoto}=await import('../src/lib/scan/fixtures');
+  const image=demoPhoto('pump');const buffer=await sharp(Buffer.from(image.data),{raw:{width:image.width,height:image.height,channels:4}}).png().toBuffer();
+  await signedInWithData(page,{fillups:[],regulatedPrice:7.31});
+  await page.goto('/fillup/new');await page.getByTestId('fillup-total').fill('280');
+  await expect(page.getByLabel('מחיר לליטר',{exact:true})).toHaveValue('7.31');
+  await page.getByTestId('fillup-camera').click();
+  const dialog=page.getByRole('dialog');
+  await page.evaluate(()=>{
+    const state={started:false,cancelled:false,release:()=>{}};
+    (window as unknown as {__priceScan:typeof state}).__priceScan=state;
+    window.Worker=class {
+      onmessage?: (event:MessageEvent)=>void;
+      postMessage(){
+        state.started=true;
+        state.release=()=>this.onmessage?.(new MessageEvent('message',{data:{status:'read',confidence:.99,values:{total:'287.60',liters:'40.000'}}}));
+      }
+      terminate(){state.cancelled=true;}
+    } as unknown as typeof Worker;
+  });
+  await dialog.getByLabel('תמונת משאבה',{exact:true}).setInputFiles({name:'pump.png',mimeType:'image/png',buffer});
+  await expect.poll(()=>page.evaluate(()=>(window as unknown as {__priceScan:{started:boolean}}).__priceScan.started)).toBe(true);
+  await seedRegulatedPrice(7.50);
+  await expect(page.getByLabel('מחיר לליטר',{exact:true})).toHaveValue('7.5');
+  expect(await page.evaluate(()=>(window as unknown as {__priceScan:{cancelled:boolean}}).__priceScan.cancelled)).toBe(false);
+  await page.evaluate(()=>(window as unknown as {__priceScan:{release:()=>void}}).__priceScan.release());
+  await expect(dialog.getByText('המשאבה נקראה',{exact:true})).toBeVisible();
+  await dialog.getByRole('button',{name:'מילוי ידני',exact:true}).click();
+  await expect(page.getByTestId('fillup-total')).toHaveValue('280');
   await expect(page.getByLabel('ליטרים',{exact:true})).toHaveValue('40.000');
 });
 
@@ -214,7 +246,7 @@ test('a pending camera result cannot reopen the camera after the page goes to th
     } as any;
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
       const canvas=document.createElement('canvas');canvas.width=640;canvas.height=480;const stream=canvas.captureStream(5);(window as any).__cameras.push(stream);
-      const draw=()=>{canvas.getContext('2d')!.fillRect(0,0,640,480);};draw();const timer=setInterval(()=>{if(stream.active)draw();else clearInterval(timer);},100);return stream;
+      const draw=()=>{const ctx=canvas.getContext('2d')!;ctx.fillStyle='#385971';ctx.fillRect(0,0,640,480);};draw();const timer=setInterval(()=>{if(stream.active)draw();else clearInterval(timer);},100);return stream;
     }});
   });
   await page.getByRole('button',{name:'פתיחת מצלמה',exact:true}).click();

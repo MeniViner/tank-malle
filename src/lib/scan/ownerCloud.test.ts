@@ -26,7 +26,7 @@ it('public scans send a crop only for the enrolled Google owner and only through
     toDataURL: () => 'data:image/jpeg;base64,AQ==',
   }) });
   const generated = vi.fn();
-  const read = () => cloudScan('odometer', { width: 1, height: 1, data: new Uint8Array([0]) } as Gray,
+  const read = () => cloudScan('odometer', { width: 64, height: 24, data: Uint8Array.from({length:1536},(_,i)=>i%8<4?255:0) } as Gray,
     {}, new AbortController().signal, generated);
   mocks.auth.currentUser.getIdTokenResult.mockResolvedValue({ claims: { admin: true }, signInProvider: 'google.com', token: 'fixture' });
   mocks.getConsoleAccess.mockResolvedValueOnce(false).mockResolvedValueOnce(true);

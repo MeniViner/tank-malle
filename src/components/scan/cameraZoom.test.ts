@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { boundedZoom, cameraFrameCrop, createCameraZoom } from './cameraZoom';
+import { boundedZoom, cameraFrameCrop, createCameraZoom, digitalCrop } from './cameraZoom';
 
 type Track = Parameters<typeof createCameraZoom>[0];
 function camera({ available = true, ignore = false } = {}) {
@@ -21,7 +21,7 @@ describe('camera zoom', () => {
   it('uses track capabilities and preserves existing capture constraints', async () => {
     const { track, applyConstraints } = camera(), changed = vi.fn();
     const zoom = createCameraZoom(track, changed);
-    expect(zoom.getState()).toMatchObject({ mode: 'camera', min: 1, max: 6, value: 1 });
+    expect(zoom.getState()).toMatchObject({ mode: 'camera', min: 1, max: 20, cameraMax: 6, value: 1 });
     zoom.request(2.34);
     expect(zoom.getState()).toMatchObject({ value: 2.3, busy: true });
     await complete();
@@ -29,6 +29,20 @@ describe('camera zoom', () => {
     expect(zoom.getState()).toMatchObject({ value: 2.3, busy: false });
   });
 
+
+  it('continues past the physical maximum with an actual centered crop', async () => {
+    const { track, applyConstraints } = camera();
+    const zoom = createCameraZoom(track, vi.fn());
+    zoom.request(18); await complete();
+    expect(applyConstraints.mock.calls[0][0].advanced).toEqual([{ zoom: 6 }]);
+    expect(zoom.getState()).toMatchObject({ value: 18, crop: 3, busy: false });
+    expect(digitalCrop(zoom.getState())).toBe(3);
+    zoom.request(12); await complete();
+    expect(applyConstraints).toHaveBeenCalledTimes(1);
+    expect(digitalCrop(zoom.getState())).toBe(2);
+    zoom.request(2); await complete();
+    expect(digitalCrop(zoom.getState())).toBe(1);
+  });
 
   it('replaces previous zoom constraints so a second drag can change hardware zoom', async () => {
     const { track } = camera();
@@ -74,7 +88,7 @@ describe('camera zoom', () => {
     for (const getCapabilities of [() => ({}), () => ({ zoom: { min: 1, max: 1 } } as MediaTrackCapabilities), () => { throw new Error('unsupported'); }]) {
       const zoom = createCameraZoom({ ...track, getCapabilities }, vi.fn());
       zoom.request(3);
-      expect(zoom.getState()).toMatchObject({ mode: 'digital', value: 3, min: 1, max: 4, busy: false });
+      expect(zoom.getState()).toMatchObject({ mode: 'digital', value: 3, min: 1, max: 12, busy: false });
     }
     expect(applyConstraints).not.toHaveBeenCalled();
   });
@@ -115,6 +129,10 @@ describe('digital camera capture matches the centered preview', () => {
   it('keeps every pixel at 1×, then center-crops before downsampling at 2×', () => {
     expect(cameraFrameCrop(1920, 1080, 1, 960)).toEqual({ sx: 0, sy: 0, sw: 1920, sh: 1080, width: 960, height: 540 });
     expect(cameraFrameCrop(1920, 1080, 2, 960)).toEqual({ sx: 480, sy: 270, sw: 960, sh: 540, width: 960, height: 540 });
+  });
+
+  it('crops to 12× before resizing without inventing pixels', () => {
+    expect(cameraFrameCrop(1920, 1080, 12, 960)).toEqual({ sx: 880, sy: 495, sw: 160, sh: 90, width: 160, height: 90 });
   });
 
   it('matches portrait and fractional zoom without stretching or upscaling', () => {

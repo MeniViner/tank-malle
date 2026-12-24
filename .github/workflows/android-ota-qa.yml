@@ -1,14 +1,6 @@
 name: Android OTA compatibility
 on:
   pull_request:
-    paths:
-      - 'android/**'
-      - '.github/workflows/android-ota-qa.yml'
-      - 'capacitor.config.ts'
-      - 'scripts/android-ota.mjs'
-      - 'scripts/prepare-native.mjs'
-      - 'src/lib/native/androidUpdates*'
-      - 'package-lock.json'
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,7 +40,12 @@ jobs:
           VITE_NATIVE_GOOGLE_WEB_CLIENT_ID=111111111111-qa.apps.googleusercontent.com
           EOF
           npm run native:ota:pack -- qa "$RUNNER_TEMP/channel"
-          (cd android && ./gradlew --no-daemon :app:testQaDebugUnitTest :app:assembleQaRelease)
+          # ApkFlinger exhausted the default 1536 MiB heap while packaging MapLibre
+          # and the minified release on Ubuntu. Bound worker concurrency and give
+          # the CI daemon enough memory; do not retry or skip a failed build.
+          (cd android && ./gradlew --no-daemon --stacktrace --max-workers=2 \
+            '-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m' \
+            :app:testQaDebugUnitTest :app:assembleQaRelease)
           apk=android/app/build/outputs/apk/qa/release/app-qa-release.apk
           unzip -p "$apk" assets/capacitor.config.json | node -e '
             const config = JSON.parse(require("fs").readFileSync(0));
@@ -56,3 +53,47 @@ jobs:
                 !config.plugins.LiveUpdate.publicKey.startsWith("-----BEGIN PUBLIC KEY-----") ||
                 !config.plugins.LiveUpdate.autoBlockRolledBackBundles) process.exit(1);'
           unzip -p "$apk" assets/capacitor.plugins.json | grep -q 'io.capawesome.capacitorjs.plugins.liveupdate'
+          node --input-type=module - "$apk" "$RUNNER_TEMP/channel" <<'JS'
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          import { resolve } from 'node:path';
+          import { createHash, verify } from 'node:crypto';
+          const [apk, channel] = process.argv.slice(2);
+          const read = (archive, file) => JSON.parse(execFileSync('unzip', ['-p', archive, file], {encoding:'utf8'}));
+          const built = read(apk, 'assets/public/build-info.json');
+          const config = read(apk, 'assets/capacitor.config.json');
+          if (!/^[a-f0-9]{64}$/.test(built.otaRuntime)) throw Error('APK has no OTA runtime');
+          const dir = resolve(channel,'qa',built.otaRuntime);
+          const env = JSON.parse(readFileSync(resolve(dir,'latest.json'),'utf8'));
+          const m = JSON.parse(env.payload);
+          const key = config.plugins.LiveUpdate.publicKey;
+          if (m.runtime !== built.otaRuntime || m.commit !== built.commit ||
+              !verify('sha256',Buffer.from(env.payload),key,Buffer.from(env.signature,'base64')))
+            throw Error('OTA manifest is not signed for the built APK runtime');
+          const archive = resolve(dir,m.commit+'.zip');
+          const bytes = readFileSync(archive);
+          if (createHash('sha256').update(bytes).digest('hex') !== m.checksum ||
+              !verify('sha256',bytes,key,Buffer.from(m.signature,'base64')))
+            throw Error('OTA archive integrity/signature failed');
+          const packaged = read(archive,'build-info.json');
+          if (packaged.otaRuntime !== built.otaRuntime || packaged.commit !== built.commit)
+            throw Error('OTA archive version differs from built APK');
+          console.log('APK runtime, manifest, signed ZIP and build identity agree.');
+          JS
+      - name: Print failed native test details
+        if: failure()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for file in Path('android/app/build/test-results/testQaDebugUnitTest').glob('TEST-*.xml'):
+              for case in ET.parse(file).findall('testcase'):
+                  failure = case.find('failure')
+                  if failure is None:
+                      failure = case.find('error')
+                  if failure is not None:
+                      print(case.get('classname'), case.get('name'))
+                      print(failure.get('message', ''))
+                      print('\n'.join((failure.text or '').splitlines()[:80]))
+          PY

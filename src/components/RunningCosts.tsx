@@ -28,8 +28,8 @@ export function RunningCosts({from,to,year,ev=false}:{from:string;to:string;year
       <Fact variant="minor" label="טיפולים" value={vehicleMoney(s.maintenance)} />
       <Fact variant="minor" label="הוצאות נוספות" value={vehicleMoney(s.other)} />
       <Fact variant="minor" label="החזרים" value={vehicleMoney(-s.refunds)} />
-      <Fact label="הכול לק״מ" sub="כל ההוצאות בטווח הקילומטראז׳ המתועד" valueTestId="running-cost-per-km" value={rate(s.costPerKm)} unit="אג׳ לק״מ" />
-      <Fact label="רכישות דלק לק״מ" sub="מה ששולם בתדלוקים, באותו טווח" valueTestId="running-fuel-per-km" value={rate(s.fuelPerKm)} unit="אג׳ לק״מ" />
+      <Fact label="הוצאות מתועדות לק״מ" sub="כל ההוצאות בטווח הקילומטראז׳ המתועד" valueTestId="running-cost-per-km" value={rate(s.costPerKm)} unit="אג׳ לק״מ" />
+      <Fact label={ev ? "רכישות חשמל לק״מ" : "רכישות דלק לק״מ"} sub={ev ? "מה ששולם בטעינות, באותו טווח" : "מה ששולם בתדלוקים, באותו טווח"} valueTestId="running-fuel-per-km" value={rate(s.fuelPerKm)} unit="אג׳ לק״מ" />
       {s.excludedCount ? <Fact label={EXCLUDED_LABEL} muted valueTestId="running-excluded" value={vehicleMoney(s.excludedAgorot)}
         sub={<><NumRun>{s.excludedCount}</NumRun> {s.excludedCount===1?'רשומה':'רשומות'} · מחוץ לסה״כ ולעלות לק״מ</>} /> : null}
     </FactsStrip>

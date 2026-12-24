@@ -9,16 +9,16 @@ describe('scan engine on synthetic displays', () => {
     expect(r).toMatchObject({ status: 'read', values: { total: '287.60', liters: '40.000' } });
     expect(scanPhoto(demoPhoto('pump'), 'pump').pump[0].price).toBe('7.19');
   });
+  const pumpPhoto = (total: string, liters: string) => { const image = blank(820, 640); drawDigits(image, total, 150, 70); drawDigits(image, liters, 150, 255); return image; };
   it('finishes an amount whose last digit was not seen from the litres and the one price that fits', () => {
-    // Real case: 226.13 beside the dark bezel read as "226.1"; 28.806 L at 7.85 = 226.13. No price row is shown.
-    const photo = (total: string, liters: string) => { const image = blank(820, 640); drawDigits(image, total, 150, 70); drawDigits(image, liters, 150, 255); return image; };
-    const r = recognizeDisplay(photo('226.1', '28.806'), 'pump');
-    expect(r).toMatchObject({ status: 'read', values: { total: '226.13', liters: '28.806' } });
-    expect(scanPhoto(photo('226.1', '28.806'), 'pump').pump[0].price).toBeNull();
-    // A complete amount is still read as printed.
-    expect(recognizeDisplay(photo('226.13', '28.806'), 'pump')).toMatchObject({ status: 'read', values: { total: '226.13', liters: '28.806' } });
-    // Litres that no price in range turns into an amount starting 226.1: nothing is invented.
-    expect(recognizeDisplay(photo('226.1', '30.000'), 'pump').status).toBe('unreadable');
+    expect(recognizeDisplay(pumpPhoto('226.1', '28.806'), 'pump')).toMatchObject({ status:'read', values:{ total:'226.13', liters:'28.806' } });
+    expect(scanPhoto(pumpPhoto('226.1', '28.806'), 'pump').pump[0].price).toBeNull();
+  });
+  it('preserves a complete amount', () => {
+    expect(recognizeDisplay(pumpPhoto('226.13', '28.806'), 'pump')).toMatchObject({ status:'read', values:{total:'226.13', liters:'28.806'} });
+  });
+  it('does not invent a missing digit if no price fits', () => {
+    expect(recognizeDisplay(pumpPhoto('226.1', '30.000'), 'pump').status).toBe('unreadable');
   });
   it('reads a sale whose decimal points are too small to see when the sum is exact', () => {
     // Real case (a pump photographed small): "16380" over "23201" with no visible points and no price row; 23.201 L at 7.06 = 163.80.
@@ -49,8 +49,8 @@ describe('scan engine on synthetic displays', () => {
   });
   it('refuses a blank picture, a wrong-sized buffer and a pump with no coherent sale', () => {
     const blank = { width: 300, height: 200, data: new Uint8ClampedArray(300 * 200 * 4).fill(120) };
-    expect(recognizeDisplay(blank, 'odometer')).toEqual({ status: 'unreadable' });
-    expect(recognizeDisplay({ width: 300, height: 200, data: new Uint8ClampedArray(10) }, 'pump')).toEqual({ status: 'unreadable' });
+    expect(recognizeDisplay(blank, 'odometer')).toEqual({ status: 'unreadable', candidates: 0 });
+    expect(recognizeDisplay({ width: 300, height: 200, data: new Uint8ClampedArray(10) }, 'pump')).toEqual({ status: 'unreadable', failure: 'invalid' });
     const r = recognizeDisplay(lineFixture('170549'), 'pump');
     expect(r.status).toBe('unreadable');
     expect(ACCEPT.pump).toBeGreaterThan(0);
@@ -71,4 +71,29 @@ describe('scan engine on synthetic displays', () => {
     expect(acceptOdometer(c, { lastOdometer: null })).toBe(false);
     expect(acceptOdometer(ACCEPT.odometerFirst)).toBe(true);
   });
+});
+
+it('preserves real leading sevens in both polarities across scales',()=>{
+  let automatic=0,review=0;
+  for(const odometer of ['72451','743216','782459','70000','703158','712345']){
+    for(const scale of [.6,1,1.5])for(const light of [false,true]){
+      const result=recognizeDisplay(lineFixture(odometer,{scale,light}),'odometer');
+      if(result.status!=='read')continue;
+      expect(result.values).toEqual({odometer});
+      if(result.review)review++;
+      else automatic++;
+    }
+  }
+  expect(automatic).toBeGreaterThanOrEqual(26);
+  expect(automatic+review).toBeGreaterThanOrEqual(34);
+},10000);
+
+it('does not revive a cloud crop rejected by the earlier area bound',async()=>{
+  const {displayCloudCrop}=await import('./cloudCrop');
+  const image=blank(720,960);
+  const result=scanPhoto(image,'odometer');
+  const word=scanPhoto(demoPhoto('odometer'),'odometer').odometer[0].word;
+  const anchor={...word,line:{...word.line,cx:62,cy:642,height:207,length:362,ux:.242,uy:-.970}};
+  expect(displayCloudCrop(image,result,anchor)).toBeUndefined();
+  expect(displayCloudCrop(image,result,{...anchor,line:{...anchor.line,cx:360,height:48}})).toBeDefined();
 });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildDemo, DEMO_EV_ID, DEMO_FUEL_ID, isDemoVehicleId } from "./demo";
 import { CARE_COLLECTIONS, validCareRecord } from "../maintenance/model";
+import { EMPTY_CARE } from "../maintenance/model";
+import { mileageEvidence, periodSummary, buildLedger } from "../vehicle/derived";
+import { EMPTY_EXTRA } from "../vehicle/model";
 import { isEv } from "../vehicle/v3Fields";
 
 describe("demo data", () => {
@@ -37,4 +40,16 @@ describe("demo data", () => {
     expect(isDemoVehicleId("abc")).toBe(false);
     expect(isDemoVehicleId(null)).toBe(false);
   });
+});
+
+it("demo mileage stays consistent across fill-ups and service records", () => {
+  for (const now of [Date.UTC(2026,11,21,10), Date.UTC(2026,10,20,10)]) {
+    const demo=buildDemo("fuel",now);
+    for(const id of [DEMO_FUEL_ID,DEMO_EV_ID]){
+      const fillups=demo.fillups[id],care={...EMPTY_CARE,...demo.care?.[id]} as typeof EMPTY_CARE;
+      const summary=periodSummary(buildLedger(fillups,[],care,EMPTY_EXTRA),mileageEvidence(fillups,[],care),"1900-01-01","2199-12-31");
+      expect(summary.mileageInconsistent).toBe(false);
+      expect(summary.distance).toBeGreaterThan(0);
+    }
+  }
 });

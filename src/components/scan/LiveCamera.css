@@ -44,3 +44,7 @@
 }
 .scan-camera-zoom input::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid white; border-radius: 50%; background: #f7d779; }
 .scan-camera-zoom :is(input, button):focus-visible { outline: 2px solid white; outline-offset: -2px; border-radius: 8px; }
+.scan-odometer-choices {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+}
+.scan-odometer-choices button { min-height: 44px; font-variant-numeric: tabular-nums; }

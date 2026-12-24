@@ -39,7 +39,7 @@ const env = {
 };
 if (platform === 'android' && process.env.TANK_MALLE_SIGNING_DIR) {
   Object.assign(env, otaBuildSettings(process.env.TANK_MALLE_SIGNING_DIR, profile,
-    JSON.stringify([settings, env.TANK_MALLE_ANDROID_GOOGLE_SERVICES ? readFileSync(env.TANK_MALLE_ANDROID_GOOGLE_SERVICES, 'utf8') : null])));
+    JSON.stringify([settings, env.TANK_MALLE_ANDROID_GOOGLE_SERVICES ? JSON.parse(readFileSync(env.TANK_MALLE_ANDROID_GOOGLE_SERVICES, 'utf8')) : null])));
 }
 const scanPilot = env.VITE_SCAN_AI_PILOT === '1';
 if (scanPilot && !(platform === 'android' ? env.TANK_MALLE_ANDROID_GOOGLE_SERVICES : env.TANK_MALLE_IOS_GOOGLE_SERVICES)) {

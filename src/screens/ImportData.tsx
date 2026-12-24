@@ -47,8 +47,8 @@ function AccountImportData() {
   const { user } = useAuth();
   const captureMount = useAccountScope(user?.uid);
   const {
-    activeVehicles,
-    activeVehicle,
+    activeVehicles: allActiveVehicles,
+    activeVehicle: selectedVehicle,
     loadVehicleFillups,
     loadVehicleCatalog,
     importTankUpdates,
@@ -58,6 +58,8 @@ function AccountImportData() {
     captureAccountAction,
   } = useData();
 
+  const activeVehicles=allActiveVehicles.filter(v=>!v.sharedAccess);
+  const activeVehicle=selectedVehicle?.sharedAccess?activeVehicles[0]??null:selectedVehicle;
   const [stage, setStage] = useState<Stage>("choose");
   const [error, setError] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");

@@ -358,7 +358,7 @@ test("malformed-only and denied history never claim the vehicle has no records",
 
   const originalRules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
   let replaced = 0;
-  const denied = originalRules.replace(/(match \/fillups\/\{fillupId\}\s*\{\s*)allow read: if isOwner\(uid\);/, (_match, prefix: string) => {
+  const denied = originalRules.replace(/(match \/fillups\/\{fillupId\}\s*\{\s*)allow read: if isOwner\(uid\) \|\| isSharedMember\(uid, vehicleId\);/, (_match, prefix: string) => {
     replaced += 1; return `${prefix}allow read: if false;`;
   });
   expect(replaced).toBe(1);

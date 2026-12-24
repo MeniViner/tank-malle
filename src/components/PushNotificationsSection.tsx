@@ -103,6 +103,7 @@ export function PushNotificationsSection({ compact = false }: { compact?: boolea
     {compact ? (canToggle ? <SettingsDisclosure label="מידע על התראות למכשיר" content={<p>{note}</p>}>{row}</SettingsDisclosure>
       : <>{row()}<p className="account-note settings-push-note">{note}</p></>)
       : <><div className="tm-group">{row()}</div><p className="helper">{note}</p></>}
+    {status && status !== 'on' && <p className="account-note settings-push-note">העדפות החשבון נשמרות בנפרד. במכשיר הזה התראות מערכת אינן פעילות כרגע; הרשימה בתוך האפליקציה ומכשירים אחרים אינם מושבתים.</p>}
     {remote && (status === 'denied' || status === 'on') ? <GroupRow title="פתיחת הגדרות התראות ב־Android" onClick={() => {
       const current = capture(); setSystemError(false);
       void import('../lib/native/remotePush').then(module => { if (current()) return module.TankRemotePush.openSettings(); }).catch(() => { if (current()) setSystemError(true); });

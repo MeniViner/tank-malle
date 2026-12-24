@@ -676,6 +676,20 @@ describe("benchmarks", () => {
     ...over,
   });
 
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async context => {
+      for (const id of ["v1", "v2"]) await setDoc(doc(context.firestore(), "users", ALICE, "vehicles", id), vehicle());
+    });
+  });
+
+  it("rejects forged suffixes, missing vehicles and missing vehicleId", async () => {
+    await assertFails(setDoc(doc(alice(), "benchmarks", `${ALICE}__v2`), summary()));
+    await assertFails(setDoc(doc(alice(), "benchmarks", `${ALICE}__missing`), summary({ vehicleId: "missing" })));
+    const legacy: Record<string, unknown> = summary();
+    delete legacy.vehicleId;
+    await assertFails(setDoc(doc(alice(), "benchmarks", `${ALICE}__v1`), legacy));
+  });
+
   it("lets a user write their own per-vehicle document", async () => {
     await assertSucceeds(
       setDoc(doc(alice(), "benchmarks", `${ALICE}__v1`), summary()),

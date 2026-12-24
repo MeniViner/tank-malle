@@ -4,4 +4,5 @@
     <string name="title_activity_main">טנק מלא</string>
     <string name="package_name">com.meniviner.tankmalle</string>
     <string name="custom_url_scheme">com.meniviner.tankmalle</string>
+    <string name="fuel_map_attribution" translatable="false">© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles</string>
 </resources>

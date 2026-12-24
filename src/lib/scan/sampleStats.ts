@@ -1,6 +1,7 @@
 /** Accuracy figures from scan samples (see `samples.ts`); pure, shared by the Admin screen and scripts/scan-learn. */
 
 export type ScanSampleRow = {
+  evidence?:AttemptEvidence; provenance?:Provenance;
   id: string; uid: string; createdAt: number; day: string; appVersion: string; engine: number;
   kind: 'pump' | 'odometer'; source: 'camera' | 'file'; session: string; attempt: number;
   outcome: 'read' | 'unreadable'; guess: string | null; confidence: number | null;
@@ -14,6 +15,8 @@ export function toSampleRow(id: string, d: Record<string, unknown>): ScanSampleR
   const text = (v: unknown, max = 64) => typeof v === 'string' ? v.slice(0, max) : '', number = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : 0;
   if ((d.kind !== 'pump' && d.kind !== 'odometer') || (d.outcome !== 'read' && d.outcome !== 'unreadable') || !number(d.createdAt)) return null;
   return {
+    ...((d.evidence as AttemptEvidence)?.v===2?{evidence:d.evidence as AttemptEvidence,
+      provenance:d.provenance as Provenance|undefined}:{}),
     id, uid: text(d.uid, 128), createdAt: number(d.createdAt), day: text(d.day, 10) || new Date(number(d.createdAt)).toISOString().slice(0, 10),
     appVersion: text(d.appVersion, 20) || '?', engine: number(d.engine), kind: d.kind, source: d.source === 'file' ? 'file' : 'camera',
     session: text(d.session) || id, attempt: Math.max(1, number(d.attempt)), outcome: d.outcome, guess: text(d.guess, 40) || null,
@@ -26,11 +29,11 @@ export function toSampleRow(id: string, d: Record<string, unknown>): ScanSampleR
 
 export type ScanTally = {
   attempts: number; read: number; unreadable: number;
-  /** Attempts whose fill-up was saved, so the true numbers are known. */
+  /** Attempts whose fill-up was saved, so the saved values are available. */
   labeled: number;
   /** Shown and equal to what was saved / shown and then changed by the person. */
   right: number; wrong: number;
-  /** Not shown, and the engine's best guess was in fact right (a threshold cost, not a reading error). */
+  /** No automatic delivery, recorded guess agreed with the save. */
   missedRight: number; typed: number;
 };
 const empty = (): ScanTally => ({ attempts: 0, read: 0, unreadable: 0, labeled: 0, right: 0, wrong: 0, missedRight: 0, typed: 0 });
@@ -50,9 +53,9 @@ export function tally(rows: readonly ScanSampleRow[]): ScanTally {
 /** Share of a count, or null when there is nothing to divide by (shown as "—", never as 0%). */
 export const share = (part: number, whole: number): number | null => whole > 0 ? part / whole : null;
 export const readRate = (t: ScanTally) => share(t.read, t.attempts);
-/** Of the attempts whose truth is known: shown and right. */
+/** Of the attempts whose save is known: shown and right. */
 export const rightRate = (t: ScanTally) => share(t.right, t.labeled);
-/** Of the readings shown whose truth is known: wrong. The number to keep near zero. */
+/** Of the readings shown whose save is known: wrong. The number to keep near zero. */
 export const wrongRate = (t: ScanTally) => share(t.wrong, t.right + t.wrong);
 
 export function groupBy<K extends string>(rows: readonly ScanSampleRow[], key: (row: ScanSampleRow) => K): { key: K; tally: ScanTally }[] {
@@ -78,7 +81,7 @@ export function byDay(rows: readonly ScanSampleRow[], days: number, now: number)
  */
 export function triesToRead(rows: readonly ScanSampleRow[]): { tasks: number; first: number; second: number; later: number; never: number } {
   const tasks = new Map<string, ScanSampleRow[]>();
-  for (const r of rows) { const k = `${r.session}|${r.kind}`; if (!tasks.has(k)) tasks.set(k, []); tasks.get(k)!.push(r); }
+  for (const r of rows) { const k = JSON.stringify([r.uid,r.session,r.kind]); if (!tasks.has(k)) tasks.set(k, []); tasks.get(k)!.push(r); }
   const out = { tasks: tasks.size, first: 0, second: 0, later: 0, never: 0 };
   for (const list of tasks.values()) {
     const hit = list.filter(r => r.outcome === 'read').map(r => r.attempt).sort((a, b) => a - b)[0];
@@ -136,8 +139,84 @@ export function readingKey(kind: 'pump' | 'odometer', values: Partial<ScanFinal>
 
 
 export type ScanLabel = 'match' | 'corrected' | 'manual';
-/** What a saved value says about an attempt: the shown reading was right, was corrected, or had to be typed. */
+/** What a saved value says about an attempt: legacy agreement codes only. */
 export function labelOf(outcome: 'read' | 'unreadable', guess: string | null, final: string): ScanLabel {
   return outcome === 'unreadable' ? 'manual' : guess === final ? 'match' : 'corrected';
 }
 
+
+export type ResponseCode='auto'|'confirmed'|'expired'|'rejected'|'manual'|'cancelled'|'abandoned'|'failed';
+export type Trace={
+  presented?:boolean;
+  capture?:'live'|'gallery'|'native';
+  response?:ResponseCode;
+  decision?:'single'|'hold'|'gap'|'deliver'|'suggest'|'expired'|'duplicate'|'conflict'|'reset';
+  reason?:'first'|'history'|'temporal'|'uncertain'|'rival'|'none'|'arithmetic'|'precision'|'disagreement';
+  stage?:'off'|'eligible'|'preflight'|'generated'|'miss'|'answer';
+  threshold:number;
+};
+export type AttemptEvidence=Required<Omit<Trace,'presented'>> & {
+  v:2; build:string; local:string|null; offered:string|null; raw:number|null;
+  recognition:'read'|'empty'|'weak'|'invalid'|'worker'|'timeout'|'cancelled'|'unknown';
+  delivery:'local'|'cloud'|'none'; protected:number;
+};
+export type Origin='local'|'localConfirmed'|'cloud'|'cloudConfirmed'|'manual'|'derived'|'suggested'|'protected'|'restored'|'import'|'unknown';
+export type Origins=Record<'total'|'liters'|'price'|'odometer',Origin>;
+export type Provenance=Origins & {applied:number; multiple:boolean};
+export const bits={total:1,liters:2,odometer:4};
+
+type Identity=Pick<ScanSampleRow,'uid'|'session'|'id'|'attempt'|'engine'|'kind'> & {vehicle:string};
+// Only the caller's independent, blinded adjudication may supply this proof.
+// Vehicle binding is external. Neither a document field nor agreement grants it.
+export function eligible(r:ScanSampleRow,vehicle?:string,proof?:Identity & {visual:string;independent:true}){
+  const p=r.provenance,e=r.evidence;
+  if(!vehicle||!proof?.independent||!p||!e||e.v!==2||p.multiple!==false||e.protected!==0||
+    e.delivery!=='local'||e.recognition!=='read'||!['auto','confirmed'].includes(e.response)||
+    !['off','eligible'].includes(e.stage)||r.fallback||!r.final||!r.result||!e.local||e.local!==r.guess||e.offered!==e.local||
+    e.raw==null||!Number.isFinite(e.raw)||e.raw<0||e.raw>1||proof.visual!==r.final||
+    vehicle!==proof.vehicle||!r.uid||!r.session||!r.id||r.attempt!==1||
+    !(['uid','session','id','attempt','engine','kind'] as const).every(k=>proof[k]===r[k]))return false;
+  if((e.response==='auto')!==(r.outcome==='read')||!Number.isInteger(r.engine)||r.engine<1)return false;
+  const fields=r.kind==='pump'?['total','liters'] as const:['odometer'] as const;
+  return p.applied===(r.kind==='pump'?3:4)&&fields.every(k=>p[k]==='manual'||p[k]===(e.response==='auto'?'local':'localConfirmed'));
+}
+
+export function terminalCounts(rows:readonly ScanSampleRow[]){
+  const counts={legacy:0,auto:0,confirmed:0,expired:0,rejected:0,manual:0,cancelled:0,abandoned:0,
+    invalid:0,worker:0,timeout:0,empty:0,weak:0,unknown:0};
+  for(const {evidence:e} of rows){
+    if(!e){counts.legacy++;continue;}
+    if(e.response!=='failed'){counts[e.response]++;continue;}
+    const failure=e.recognition;
+    counts[failure==='read'?'unknown':failure]++;
+  }
+  return counts;
+}
+
+/** The presented value belongs to reporting, not to the legacy training guess. */
+export const offeredReading = (row: ScanSampleRow) => row.evidence?.offered ?? row.guess;
+
+export function operational(rows:readonly ScanSampleRow[]){
+  const counts={attempts:rows.length,tasks:triesToRead(rows).tasks,legacy:0,automatic:0,assisted:0,local:0,cloud:0,
+    cancelled:0,failed:0,invalid:0,manual:0,derived:0,unknown:0,missing:0,corrected:0,eligible:null as number|null};
+  for(const r of rows){
+    const e=r.evidence,p=r.provenance;
+    if(!r.final)counts.missing++;
+    const keys=r.kind==='pump'?['total','liters'] as const:['odometer'] as const;
+    if(r.final&&(!p||keys.some(k=>['restored','unknown'].includes(p[k]))))counts.unknown++;
+    if(!e){counts.legacy++;continue;}
+    if(e.delivery!=='none')counts[e.delivery]++;
+    if(e.response==='auto')counts.automatic++;
+    if(e.response==='confirmed')counts.assisted++;
+    if(e.response==='manual')counts.manual++;
+    if(['cancelled','rejected','expired','abandoned'].includes(e.response))counts.cancelled++;
+    if(e.recognition==='invalid')counts.invalid++;
+    if(e.response==='failed')counts.failed++;
+    if(p&&keys.some(k=>p[k]==='derived'))counts.derived++;
+    const offered=offeredReading(r);
+    if(p&&r.final&&offered&&keys.some((k,i)=>p[k]==='manual'&&(p.applied&bits[k])&&
+      r.final!.split('|')[i]!==offered.split('|')[i]))counts.corrected++;
+
+  }
+  return counts;
+}

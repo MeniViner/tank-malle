@@ -200,11 +200,13 @@ function day(time: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function demoCare(odometer: number, now: number, ev: boolean): Record<string, unknown[]> {
+function demoCare(fillups: Fillup[], odometer: number, now: number, ev: boolean): Record<string, unknown[]> {
+  const serviceDay = day(now - 130 * DAY);
+  const serviceOdometer = fillups.filter(fill => day(fill.date) <= serviceDay).at(-1)?.odometer ?? fillups[0].odometer;
   const base = { schemaVersion: 1, version: 1, notes: "" };
   return {
-    serviceEvents: [{ ...base, id: "demo-s-0", day: day(now - 130 * DAY), title: "טיפול תקופתי", jobs: ev ? ["periodic", "tires"] : ["periodic", "oil"],
-      odometer: odometer - 5_200, costAgorot: ev ? 62_000 : 118_000, garage: "מוסך לדוגמה", completedPlanIds: [] }],
+    serviceEvents: [{ ...base, id: "demo-s-0", day: serviceDay, title: "טיפול תקופתי", jobs: ev ? ["periodic", "tires"] : ["periodic", "oil"],
+      odometer: serviceOdometer, costAgorot: ev ? 62_000 : 118_000, garage: "מוסך לדוגמה", completedPlanIds: [] }],
     maintenancePlans: [{ ...base, id: "demo-m-0", title: "טיפול תקופתי", job: "periodic", dueDay: day(now + 50 * DAY), dueOdometer: odometer + 9_800,
       intervalMonths: 12, intervalKm: 15_000, basis: "completion", source: "manufacturer", active: true }],
     vehicleExpenses: [
@@ -232,6 +234,6 @@ export function buildDemo(kind: DemoKind, now = Date.now()): DemoState {
     observations: { [DEMO_FUEL_ID]: [gauge], [DEMO_EV_ID]: [] },
     plans: { [DEMO_FUEL_ID]: [], [DEMO_EV_ID]: [] },
     prefs: { [DEMO_FUEL_ID]: { ...DEFAULT_TANK_PREFERENCES }, [DEMO_EV_ID]: { ...DEFAULT_TANK_PREFERENCES } },
-    care: { [DEMO_FUEL_ID]: demoCare(gauge.odometer ?? last.odometer, now, false), [DEMO_EV_ID]: demoCare(ev[ev.length - 1].odometer, now, true) },
+    care: { [DEMO_FUEL_ID]: demoCare(fuel, gauge.odometer ?? last.odometer, now, false), [DEMO_EV_ID]: demoCare(ev, ev[ev.length - 1].odometer, now, true) },
   };
 }

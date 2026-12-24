@@ -84,6 +84,7 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
         </button> : null}
       </div>
       <div className="tm-group">
+        {entry.creatorName ? <GroupRow title="נרשם על ידי" value={entry.creatorName}/> : null}
         <GroupRow title="מתי" value={<NumericText>{stamp}</NumericText>} subtitle={entry.at === null ? "שעת האירוע לא תועדה" : undefined} testId="journal-entry-date" />
         {fuel && electric ? <>
           {fuel.energyUnit === "kWh" ? <>
@@ -115,8 +116,8 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
       {mileageWarning ? <p className="journal-entry-warning"><WarningIcon size={18} /><span><NumericText>{mileageWarning}</NumericText></span></p> : null}
       <div className={"journal-entry-actions" + (observation ? " journal-entry-actions-single" : "")}>
         {!observation ? <Button variant="line" size="sm" data-testid="journal-entry-edit" onClick={() => onEdit(entry)}><PencilIcon size={18} />עריכה</Button> : null}
-        <Button variant="danger" size="sm" data-testid="journal-entry-delete" disabled={changed}
-          onClick={() => onDelete({ row: entry, observation: opened.observation })}><TrashIcon size={18} />מחיקה</Button>
+        {data.activeVehicle?.sharedAccess?null:<Button variant="danger" size="sm" data-testid="journal-entry-delete" disabled={changed}
+          onClick={() => onDelete({ row: entry, observation: opened.observation })}><TrashIcon size={18} />מחיקה</Button>}
       </div>
     </div>
   </Sheet>;

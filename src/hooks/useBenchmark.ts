@@ -40,7 +40,7 @@ export function useBenchmark(stats: Stats, enabled = true): {
 
   useEffect(() => {
     if (!sharing || accountDeletionPending) { lastPublished.current = null; return; }
-    if (!enabled || !user || !activeVehicle) return;
+    if (!enabled || !user || !activeVehicle || activeVehicle.sharedAccess) return;
 
     if (stats.avgKmPerLiter === null || stats.segments.length < 2) return;
 

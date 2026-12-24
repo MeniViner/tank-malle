@@ -1,8 +1,8 @@
 # פתיחה ישירה של טנק מלא מקישור
 
-עודכן: 20 בדצמבר 2026
+עודכן: 24 בדצמבר 2026
 
-שחזור הווב כולל את דף הפתיחה ואת קובץ השיוך בלבד. מסנני Android המתוארים להלן נמצאים בענף גרסת האנדרואיד; הם לא נוספו על ידי שחזור זה. פתיחת האפליקציה מקישור דורשת גרסה מותקנת שתומכת בהם.
+גרסה זו משלבת את מסנני Android ואת השחזור בווב. תוצאות אימות ההתקנה של הגרסה המאוחדת יתועדו בנפרד.
 
 ## מה נבדק
 
@@ -35,7 +35,7 @@ DD:54:DF:95:B1:4F:9B:4B:A0:05:90:65:76:DD:51:12:6B:0C:01:3F:85:D9:83:A1:D7:29:72
 0C:C8:67:18:F7:A1:1A:FE:26:51:6C:EC:4D:EB:39:3C:13:9F:50:88:45:19:F7:AF:E9:4D:B8:D9:3C:11:73:5A
 ```
 
-הטביעה של Play אומתה מול `generatedApks` של גרסה 31 דרך Android Publisher API. היא שייכת לתעודת החתימה של Google, ולא למפתח ההעלאה. **שתי הטביעות נדרשות**: זו של Play עבור מתקינים דרך החנות, וזו של מפתח ההעלאה עבור APK שמופץ ישירות. אם בעתיד מסובבים את מפתח חתימת ההפצה ב-Play, יש לעדכן את `assetlinks.json` לפני פרסום הגרסה.
+הטביעה של Play אומתה מול `generatedApks` של גרסה 32 דרך Android Publisher API. היא שייכת לתעודת החתימה של Google, ולא למפתח ההעלאה. **שתי הטביעות נדרשות**: זו של Play עבור מתקינים דרך החנות, וזו של מפתח ההעלאה עבור APK שמופץ ישירות. אם בעתיד מסובבים את מפתח חתימת ההפצה ב-Play, יש לעדכן את `assetlinks.json` לפני פרסום הגרסה.
 
 בדיקה אחרי התקנת גרסה חדשה:
 
@@ -62,3 +62,19 @@ npx firebase deploy --only hosting --project tank-malle
 curl -s https://tank-malle.web.app/app | head
 curl -s https://tank-malle.web.app/.well-known/assetlinks.json
 ```
+
+## גרסה 1.11.20 (build 32)
+
+- הבנייה: `2730eac` על הענף `release/1.11.20-app-link`, עם `TANK_MALLE_BUILD_NUMBER=32`.
+- הועלתה ל-Google Play במסלולים `internal` ו-`alpha`, בסטטוס `completed`.
+- הקבצים נשמרו בתיקיית `tank-malle-app-link-1.11.20-artifacts`:
+  - `tank-malle-1.11.20-build32.aab` — `16DF5E7AE4877F34666E58F90C644A91A54183395783D8914DD2844D669675A4`
+  - `tank-malle-1.11.20-build32-upload-key.apk` — `1CCE31AE0AE054DD9871DFA5405B51AE501222CB74B241DADA296BE600FE6C36`
+  - `tank-malle-1.11.20-build32-play-signed.apk` — `9320CCCE4726784200F85FF572307F3F7157927BFFF248B84B6F16B04F55B887` (APK אוניברסאלי שהורד מ-Play לאחר החתימה מחדש)
+- אימות במכשיר Android API 36:
+  - התקנת ה-APK החתום על ידי Play: `pm get-app-links com.meniviner.tankmalle` מחזיר `verified` עבור `tank-malle.web.app`.
+  - `am start -a android.intent.action.VIEW -c android.intent.category.DEFAULT -c android.intent.category.BROWSABLE -d "https://tank-malle.web.app/app"` נפתח ב-`MainActivity`.
+  - `am start -a android.intent.action.VIEW -d "tankmalle://app"` נפתח ב-`MainActivity`.
+- אם האימות לא מסומן מיד после התקנה, ייתכן ש-Google עדיין מגישה גרסה קודמת של `assetlinks.json` מהמטמון (עד כשעה). אפשר לזרז בדיקה חוזרת:
+  `adb shell pm verify-app-links --re-verify com.meniviner.tankmalle`
+- עמוד החנות הציבורי עדיין מחזיר `404` כל עוד הגרסה נמצאת בבדיקות סגורות; קישור `/app` עובד למי שכבר התקין את הגרסה החדשה.

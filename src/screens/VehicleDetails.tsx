@@ -11,6 +11,7 @@ import { NumericText, NumRun } from '../components/Fmt';
 import { CalendarIcon, ChevronStart, PencilIcon, TrashIcon, WarningIcon, CheckIcon } from '../components/icons';
 import { useAccountScope } from '../components/account/useAccountScope';
 import { observeVehicleRecordDeletion } from '../components/vehicleRecordDeletion';
+import { nextDue } from '../lib/maintenance/model';
 import { careCalendar, downloadCareFile } from '../lib/maintenance/export';
 import { vehicleMoney, vehicleDay } from '../lib/vehicle/format';
 import type { VehicleIssue } from '../lib/vehicle/model';
@@ -50,6 +51,19 @@ function ReminderDetailContent() {
     <CoverageNotice/>
     <section className="tm-vehicle-detail-hero"><span className="tm-vehicle-eyebrow">המועד הבא · {{ completion: 'מההשלמה', fixed: 'מחזור קבוע', manual: 'הגדרה ידנית' }[plan.basis]}</span><h2><NumericText>{due.completed ? 'הטיפול תועד' : due.day ? vehicleDay(due.day) : 'לפי קילומטראז׳'}</NumericText></h2>{due.odometer !== null ? <p><NumericText>{`${due.day ? 'או ' : ''}${due.odometer.toLocaleString('he-IL')} ק״מ${due.day ? ' · המוקדם מביניהם' : ''}`}</NumericText></p> : null}<p>{due.needsMileage ? 'נדרשת קריאת ק״מ בטיפול האחרון כדי לחשב את היעד הבא.' : plan.active ? 'התזכורת פעילה' : 'התזכורת מושהית'}</p>{plan.basis !== 'manual' && intervals ? <p className="tm-vehicle-note"><NumericText>{intervals}</NumericText></p> : null}</section>
     {!due.completed ? <Button full onClick={() => v.edit({ collection: 'serviceEvents', completePlan: plan })}>רישום טיפול שבוצע</Button> : null}
+    <details className="tm-vehicle-section">
+      <summary>קישור טיפול קיים</summary>
+      <p className="tm-vehicle-note">בחרו טיפול שבאמת השלים את התזכורת. המועד הבא מחושב מחדש רק לאחר שמירת הקישור.</p>
+      {v.care.data.serviceEvents.filter(event => event.day <= v.today && !event.completedPlanIds.includes(plan.id) && event.completedPlanIds.length < 8 && event.jobs.includes(plan.job))
+        .sort((a,b)=>b.day.localeCompare(a.day)).slice(0,12).map(event=>{
+          const projected=nextDue(plan,[...events,{...event,completedPlanIds:[...event.completedPlanIds,plan.id]}],v.today);
+          return <button key={event.id} type="button" className="tm-vehicle-link" onClick={()=>v.edit({collection:'serviceEvents',record:event,completePlan:plan})}>
+            <span><NumericText>{event.title}</NumericText><small><NumericText>{vehicleDay(event.day)+' · '+(projected.completed?'הושלם':[
+              projected.day?vehicleDay(projected.day):null,projected.odometer!==null?projected.odometer.toLocaleString('he-IL')+' ק״מ':null].filter(Boolean).join(' או ')||'אין יעד חדש')}</NumericText></small></span><ChevronStart size={18}/>
+          </button>;
+        })}
+      {!v.care.data.serviceEvents.some(event=>event.day<=v.today && !event.completedPlanIds.includes(plan.id) && event.completedPlanIds.length<8 && event.jobs.includes(plan.job)) && <p className="tm-vehicle-note">לא נמצאו טיפולים מתאימים שאינם מקושרים. אפשר לסמן תזכורת גם מתוך עריכת טיפול ביומן.</p>}
+    </details>
     <div className="tm-vehicle-links">
       <button className="tm-vehicle-link" type="button" onClick={() => v.edit({ collection: 'maintenancePlans', record: plan })}><PencilIcon size={19}/><span>עריכת התזכורת</span><ChevronStart size={18}/></button>
       <Link className="tm-vehicle-link" to={`/history?kind=service&plan=${encodeURIComponent(plan.id)}`}><span>היסטוריית הטיפולים<small><NumericText>{`${events.length} ${events.length === 1 ? 'טיפול מקושר' : 'טיפולים מקושרים'}`}</NumericText></small></span><ChevronStart size={18}/></Link>

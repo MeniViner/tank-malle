@@ -116,9 +116,15 @@ test('after reading, the rows found are framed in red for a moment before the fo
   await page.getByTestId('fillup-camera').click();
   const dialog = page.getByRole('dialog', { name: 'תדלוק בשני צילומים', exact: true });
   await dialog.locator('input[aria-label="תמונת משאבה"]').setInputFiles({ name: 'pump.jpg', mimeType: 'image/jpeg', buffer: await pumpPhoto(new Date()) });
-  await expect(dialog.getByTestId('scan-found-box')).toHaveCount(2);
-  await page.waitForTimeout(500);
-  await dialog.getByTestId('scan-reading').screenshot({ path: 'test-results/scan-found.png' });
+  // The success overlay lasts 650 ms. Inspect both boxes in a single
+  // browser evaluation rather than waiting 500 ms and asking screenshot
+  // auto-wait to find a transient element after it has disappeared.
+  await expect.poll(async () => dialog.getByTestId('scan-found-box').evaluateAll(boxes =>
+    boxes.map(box => {
+      const rect = box.getBoundingClientRect();
+      const style = getComputedStyle(box);
+      return { red: style.borderColor === 'rgb(255, 59, 48)', hasArea: rect.width > 0 && rect.height > 0 };
+    })), { intervals: [75] }).toEqual([{ red: true, hasArea: true }, { red: true, hasArea: true }]);
   await expect(dialog.getByText('המשאבה נקראה', { exact: true })).toBeVisible();
   await expect(dialog.getByTestId('scan-found-box')).toHaveCount(0);
 });

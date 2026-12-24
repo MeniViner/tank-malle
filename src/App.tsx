@@ -16,6 +16,7 @@ import { useAuth } from "./context/AuthContext";
 import { useData } from "./context/DataContext";
 import { PushNotificationsInvite } from "./components/PushNotificationsSection";
 import { Toaster } from "./components/Toaster";
+import { StationDirectory } from "./screens/StationDirectory";
 import { TabBar } from "./components/TabBar";
 import "./tablet-layout.css";
 import { UpdatePrompt } from "./components/UpdatePrompt";
@@ -33,6 +34,7 @@ import { FillupForm } from "./screens/FillupForm";
 import { History } from "./screens/History";
 const Maintenance = lazy(() => import("./screens/Maintenance").then(m => ({ default: m.Maintenance })));
 const Account = lazy(() => import("./screens/Account").then((m) => ({ default: m.Account })));
+const VehicleSharing = lazy(() => import("./screens/VehicleSharing").then(m => ({ default: m.VehicleSharing })));
 const VehicleManager = lazy(() => import("./screens/VehicleManager").then((m) => ({ default: m.VehicleManager })));
 const VehicleEdit = lazy(() => import("./screens/VehicleEdit").then((m) => ({ default: m.VehicleEdit })));
 const ImportData = lazy(() => import("./screens/ImportData").then((m) => ({ default: m.ImportData })));
@@ -54,7 +56,7 @@ const DriveStop = lazy(() => import("./screens/DriveStop").then(m => ({default:m
 const NativeShell = lazy(() => import("./components/NativeShell"));
 
 const ONBOARDING_KEY = "tm.onboarded";
-const ALWAYS_REACHABLE = ["/vehicles/new", "/admin", "/legal", "/account", "/settings", "/feedback", "/notifications"];
+const ALWAYS_REACHABLE = ["/shared-vehicles", "/vehicles/new", "/admin", "/legal", "/account", "/settings", "/feedback", "/notifications"];
 const needsFirstVehicle = (pathname: string, vehicleCount: number, skipped = false) => vehicleCount === 0 && !skipped
   && !ALWAYS_REACHABLE.some(path => pathname === path || pathname.startsWith(`${path}/`));
 
@@ -90,7 +92,7 @@ export default function App() {
 
 function Shell() {
   const { user, loading, signingOut } = useAuth();
-  const { ready, activeVehicles, vehicles, accountDeletionPending } = useData();
+  const { ready, activeVehicle, activeVehicles, vehicles, accountDeletionPending, sharedSelectionPending } = useData();
   const firstVehicleSkipped = useFirstVehicleSkipped(user?.uid);
   const tablet = useTabletLayout();
   const location = useLocation();
@@ -128,7 +130,7 @@ function Shell() {
   }
 
   if (!user) {
-    if (!onboarded && !isAccountDeletionEntry(location)) {
+    if (!onboarded && !isAccountDeletionEntry(location) && location.pathname !== "/shared-vehicles") {
       return (
         <Onboarding
           onDone={() => {
@@ -151,12 +153,12 @@ function Shell() {
   // A signed-in user with no vehicle at all goes straight to the wizard —
   // except on routes that are meaningful without one (admin, legal, account),
   // which must stay reachable, or after "דלג לעכשיו" (someone without a car).
-  if (needsFirstVehicle(location.pathname, vehicles.length, firstVehicleSkipped)) return <VehicleWizard key={user.uid} firstRun />;
+  if (!sharedSelectionPending && needsFirstVehicle(location.pathname, vehicles.length, firstVehicleSkipped)) return <VehicleWizard key={user.uid} firstRun />;
 
   // Only the four primary destinations keep tabs. Pushed screens have a back control.
   const contextualTankPrefs = location.pathname === "/vehicle" && location.state?.accountReturn === "vehicle"
     && new URLSearchParams(location.search).get("tab") === "prefs";
-  const showTabBar = !contextualTankPrefs && !isActivityDestination(location.pathname, location.state) && ["/", "/history", "/stats", "/vehicle"].includes(location.pathname.replace(/\/+$/, "") || "/");
+  const showTabBar = !contextualTankPrefs && !isActivityDestination(location.pathname, location.state) && ["/", "/history", "/stats", "/vehicle", ...(tablet ? ["/stations"] : [])].includes(location.pathname.replace(/\/+$/, "") || "/");
 
   return (
     <div data-solid-settings={isSettingsSurface(location.pathname, location.search, location.state) || undefined}
@@ -165,6 +167,7 @@ function Shell() {
       <DemoBanner />
       <Routes>
         <Route path="/" element={<Home tablet={tablet} />} />
+        <Route path="/stations" element={<StationDirectory key={activeVehicle?.id} />} />
         <Route path="/vehicle" element={<Maintenance />} />
         <Route path="/vehicle/edit/:vehicleId" element={<VehicleEdit key={user.uid} />} />
         <Route path="/vehicle/years/:year" element={<VehicleYear />} />
@@ -185,6 +188,7 @@ function Shell() {
         <Route path="/settings" element={<Navigate to="/account" replace />} />
         <Route path="/settings/profile" element={<Navigate to="/account/profile" replace />} />
         <Route path="/settings/vehicles" element={<VehicleManager />} />
+        <Route path="/shared-vehicles" element={<VehicleSharing />} />
         <Route path="/settings/import" element={<ImportData />} />
         <Route path="/settings/unsynced" element={<Unsynced />} />
         <Route path="/legal/:doc" element={<Legal />} />
@@ -207,7 +211,7 @@ function Shell() {
       {location.pathname === "/" && import.meta.env.PROD && import.meta.env.VITE_USE_EMULATORS !== '1' &&
         import.meta.env.MODE !== 'unified-preview' && !accountDeletionPending
         ? <PushNotificationsInvite key={user.uid} uid={user.uid} /> : null}
-      {showTabBar ? <TabBar canAddFillup={activeVehicles.length > 0} /> : null}
+      {showTabBar ? <TabBar tablet={tablet} canAddFillup={activeVehicles.length > 0} /> : null}
     </div>
   );
 }

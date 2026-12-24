@@ -100,6 +100,8 @@ export interface StationRef {
 
 export interface Vehicle {
   id: string;
+  /** Local rendering metadata for a server-verified guest grant; never persisted on the vehicle. */
+  sharedAccess?: import("./vehicleSharing").VehicleShareMember;
   /** Optional raw licensing metadata; use the bounded document reader before display. */
   docs?: unknown;
   make: string;

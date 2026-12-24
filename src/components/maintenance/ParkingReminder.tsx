@@ -6,13 +6,16 @@ import { CalendarIcon, CheckIcon } from '../icons';
 import './parking-reminder.css';
 import { useToast } from '../../context/ToastContext';
 import { downloadTextFile } from '../../lib/downloadFile';
+import { nativeBuild } from '../../lib/native/platform';
 import { parkingReminderCalendar, parkingReminderKey, parkingReminderTime, parseParkingReminder, type ParkingReminder, type ParkingReminderChoice } from '../../lib/maintenance/parkingReminder';
 
 const title = 'זמן לסיים את החניה';
+const activeLabel = nativeBuild ? 'כשהאפליקציה פתוחה' : 'כשהאתר פתוח';
+const closedLabel = nativeBuild ? 'כשהאפליקציה סגורה' : 'כשהאתר סגור';
 const dateLabel = (time: number) => new Intl.DateTimeFormat('he-IL', {dateStyle:'short',timeStyle:'short'}).format(time);
 const read = (key:string) => { try { return parseParkingReminder(localStorage.getItem(key)); } catch { return null; } };
 async function showSystemReminder(reminder: ParkingReminder) {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  if (nativeBuild || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   try {
     const registration = await navigator.serviceWorker?.getRegistration();
     const options: NotificationOptions = {tag:`tm-parking-${reminder.id}`, icon:'/icons/icon-192.png', lang:'he', dir:'rtl'};
@@ -71,7 +74,7 @@ function ParkingReminderSheet({active,onClose,onSet}:{active:ParkingReminder|nul
   const [clockNow,setClockNow]=useState(() => new Date());
   const [error,setError]=useState('');
   const [exportedId,setExportedId]=useState('');
-  const [permission,setPermission]=useState(() => typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
+  const [permission,setPermission]=useState(() => nativeBuild || typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
   const edit=editing || !pending;
   const preview=mode === 'clock' ? parkingReminderTime('clock',clock,clockNow) : null;
   const exported=Boolean(pending && exportedId===pending.id);
@@ -80,7 +83,7 @@ function ParkingReminderSheet({active,onClose,onSet}:{active:ParkingReminder|nul
     const dueAt=parkingReminderTime(mode,mode === 'timer' ? minutes : clock,new Date());
     if(dueAt===null){setError('בחרו בין 1 ל־1440 דקות, או שעה תקינה.');return;}
     if(mode==='clock' && dueAt!==preview){setClockNow(new Date());setError('המועד השתנה. בדקו את התאריך ובחרו שוב.');return;}
-    try {onSet({id:crypto.randomUUID(),dueAt,reached:false});setError('');setExportedId('');setEditing(false);} catch {setError('לא ניתן לשמור תזכורת בדפדפן הזה.');}
+    try {onSet({id:crypto.randomUUID(),dueAt,reached:false});setError('');setExportedId('');setEditing(false);} catch {setError('לא ניתן לשמור את התזכורת.');}
   };
   const calendar = async () => {
     if(!pending || pending.dueAt<=Date.now()) {setError('בחרו מועד עתידי לפני הוספה ליומן.');return;}
@@ -88,7 +91,7 @@ function ParkingReminderSheet({active,onClose,onSet}:{active:ParkingReminder|nul
   };
   const cancel=()=>{
     try {onSet(null);setError('');setExportedId('');setEditing(false);}
-    catch {setError('לא ניתן לבטל את התזכורת בדפדפן הזה.');}
+    catch {setError('לא ניתן לבטל את התזכורת.');}
   };
   const askPermission=()=>{
     void Notification.requestPermission().then(value=>{setPermission(value);setError(value==='granted'?'':'התראות הדפדפן לא אושרו.');})
@@ -107,14 +110,14 @@ function ParkingReminderSheet({active,onClose,onSet}:{active:ParkingReminder|nul
         {error ? <p role="alert" className="parking-reminder-hint text-danger">{error}</p> : null}
         <Button full data-testid="parking-reminder-set" onClick={configure}>{pending?'שמירת המועד החדש':'קביעת תזכורת'}</Button>
         <div className="parking-reminder-footer">
-          <span className="parking-reminder-hint">כשהאתר פתוח</span>
+          <span className="parking-reminder-hint">{activeLabel}</span>
           {pending && permission==='default' ? <button type="button" onClick={askPermission}>התראות דפדפן</button> : null}
           {pending ? <button type="button" onClick={()=>{setEditing(false);setError('');}}>חזרה</button> : null}
         </div>
       </> : <>
         <div className="parking-reminder-summary" data-testid="parking-reminder-saved" role="status">
           <span className="parking-reminder-check"><CheckIcon size={19}/></span>
-          <div><strong>תזכורת נשמרה</strong><span className="parking-reminder-hint">כשהאתר פתוח</span></div>
+          <div><strong>תזכורת נשמרה</strong><span className="parking-reminder-hint">{activeLabel}</span></div>
           <div className="parking-reminder-date">
             <b><bdi>{new Intl.DateTimeFormat('he-IL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(pending.dueAt)}</bdi></b>
             <span><bdi>{new Intl.DateTimeFormat('he-IL',{day:'numeric',month:'numeric',year:'numeric'}).format(pending.dueAt)}</bdi></span>
@@ -124,14 +127,14 @@ function ParkingReminderSheet({active,onClose,onSet}:{active:ParkingReminder|nul
           <Button full variant="line" aria-label={exported ? 'הורדה חוזרת' : 'הוספה ליומן הטלפון'} aria-describedby={exported ? undefined : 'parking-calendar-purpose'} onClick={()=>{void calendar();}}>
             <CalendarIcon size={18}/>
             <span>{exported ? 'הורדה חוזרת' : 'הוספה ליומן הטלפון'}</span>
-            {!exported ? <small id="parking-calendar-purpose">כשהאתר סגור</small> : null}
+            {!exported ? <small id="parking-calendar-purpose">{closedLabel}</small> : null}
           </Button>
           {exported ? <p className="parking-reminder-exported" role="status">פתחו את הקובץ ושמרו ביומן עם התראה.</p> : null}
         </div>
         {error ? <p role="alert" className="parking-reminder-hint text-danger">{error}</p> : null}
         <div className="parking-reminder-footer parking-reminder-saved-actions">
           <button type="button" onClick={()=>{setEditing(true);setError('');}} data-testid="parking-reminder-edit">עדכון מועד</button>
-          <button type="button" onClick={cancel}>ביטול באתר</button>
+          <button type="button" onClick={cancel}>{nativeBuild ? 'ביטול תזכורת' : 'ביטול באתר'}</button>
         </div>
       </>}
     </div>

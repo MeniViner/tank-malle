@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FuelPrices, FuelType, Station } from "../../lib/types";
-import { loadStationCatalog, searchStationOptions, stationOptionsByDistance, stationKey, toStation, formatDistance, type GeoResult, type StationSearchResult } from "../../lib/stations";
+import { loadStationCatalog, searchStationOptions, stationOptionsByDistance, stationHistoryOutsideNearby, stationKey, toStation, formatDistance, type GeoResult, type StationSearchResult } from "../../lib/stations";
 import { publicPriceStationId, reusableStationName } from "../../lib/fillupPricing";
 import { adaptLegacyConfig } from "../../lib/prices/regulated";
 import { resolveStationPrice, stationPriceView, type StationPriceView } from "../../lib/prices/resolver";
@@ -105,6 +105,9 @@ export function StationSheet({
       }),
     [nearbyCandidates, sort, blocker, fuelType, kmPerLiter, litersToBuy],
   );
+  const historyKeys = new Set(stations.map(stationKey));
+  const showsNearby = !["denied","unavailable","none"].includes(geoStatus) && nearby.length > 0;
+  const remainingHistory = stationHistoryOutsideNearby(stations,showsNearby ? rankedNearby.map(entry => toStation(entry.station)) : []);
   const [query, setQuery] = useState("");
   const [nearbyPosition, setNearbyPosition] = useState<GeoResult["position"]>(null);
   const [ordering, setOrdering] = useState(false);
@@ -292,13 +295,10 @@ export function StationSheet({
 
                   {rankedNearby.map((entry) => (
                     <StationRow
-                      key={`near-${entry.station.n}-${entry.station.lat}`}
+                      key={stationKey(toStation(entry.station))}
                       label={entry.station.n}
-                      meta={
-                        entry.distanceMeters !== null
-                          ? formatDistance(entry.distanceMeters)
-                          : undefined
-                      }
+                      meta={[entry.station.a, entry.distanceMeters !== null ? formatDistance(entry.distanceMeters) : null,
+                        historyKeys.has(stationKey(toStation(entry.station))) ? "תדלקת כאן" : null].filter(Boolean).join(" · ")}
                       brand={entry.station.c}
                       view={viewFor(entry.station.i ?? null, entry.station.n)}
                       selected={current !== null && stationKey(current) === stationKey(toStation(entry.station))}
@@ -308,10 +308,10 @@ export function StationSheet({
                 </>
               )}
 
-              {stations.length > 0 ? (
+              {remainingHistory.length > 0 ? (
                 <>
                   <SheetGroupLabel>תחנות שתדלקתי בהן</SheetGroupLabel>
-                  {stations.map((entry) => (
+                  {remainingHistory.map((entry) => (
                     <StationRow
                       key={stationKey(entry)}
                       label={entry.name}

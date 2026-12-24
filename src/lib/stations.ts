@@ -224,6 +224,18 @@ export function stationKey(station: Station): string {
   ]);
 }
 
+/** Partition only exact stable identities (legacy names never merge with IDs). */
+export function stationHistoryOutsideNearby(history: readonly Station[], nearby: readonly Station[]): Station[] {
+  const visible = new Set(nearby.map(stationKey));
+  const seen = new Set<string>();
+  return history.filter(entry => {
+    const key=stationKey(entry);
+    if (visible.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Personal stations stay searchable even offline or absent from the registry. */
 export function searchStationOptions(
   catalog: Catalog | null,
@@ -269,6 +281,10 @@ function collectStationOptions(
 }
 
 type Position = { lat: number; lng: number };
+
+export function stationDirections(point: Position) {
+  return "https://waze.com/ul?" + new URLSearchParams({ ll: `${point.lat},${point.lng}`, navigate: "yes" });
+}
 
 export function validPosition(value: { lat?: number | null; lng?: number | null }): value is Position {
   return typeof value.lat === "number" && Number.isFinite(value.lat) && Math.abs(value.lat) <= 90

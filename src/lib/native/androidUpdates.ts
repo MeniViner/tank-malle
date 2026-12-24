@@ -29,7 +29,7 @@ export async function startAndroidUpdates() {
     const channel = import.meta.env.MODE === 'native-personal' ? 'personal' : 'qa';
     const directory = `${base}/${channel}/${runtime}`;
     const response = await fetch(directory + '/latest.json', { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
-    if (response.status === 404) return;
+    if (response.status === 404) { trackUsage('ota_channel_missing'); return; }
     if (!response.ok) throw new Error('OTA channel unavailable');
     const storageKey = 'tm.ota.staged.' + runtime;
     const after = Math.max(Number(import.meta.env.VITE_OTA_BASE_TIME), Number(localStorage.getItem(storageKey) || 0));

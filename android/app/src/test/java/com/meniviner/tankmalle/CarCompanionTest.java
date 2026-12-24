@@ -19,7 +19,7 @@ public class CarCompanionTest {
         var near=new CarStations.Station("1","near",31.0,35,"",false);
         var far=new CarStations.Station("2","far",31.25,35,"",true);
         var missing=new CarStations.Station("3","absent",Double.NaN,35,"",true);
-        var list=CarStations.rank(List.of(near),List.of(far,missing),31.0,35.0);
+        var list=CarStations.rank(List.of(near,new CarStations.Station("2","far",31.25,35,"",false)),List.of(far,missing),31.0,35.0);
         assertEquals(2,list.size());
         assertEquals(near,list.get(0).station());
     }
