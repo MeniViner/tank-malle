@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
+@androidx.annotation.OptIn(markerClass=androidx.car.app.annotations.ExperimentalCarApi.class)
 public class CarProjectionTest {
     private final android.app.Instrumentation runner=InstrumentationRegistry.getInstrumentation();
     private Template roundTrip(Template template) throws Exception {
@@ -55,11 +56,11 @@ public class CarProjectionTest {
                         var context=TestCarContext.createCarContext(app);
                         context.updateHandshakeInfo(new HandshakeInfo("test.host",api));
                         var root=new StationCarScreen(context,StationCarScreen.Page.HOME);
-                        for(String id:List.of("HOME","STATIONS","QUICK")){
+                        for(String id:List.of("HOME","STATIONS","FUEL","QUICK")){
                             var tabs=(TabTemplate)root.onGetTemplate();
                             tabs.getTabCallbackDelegate().sendTabSelected(id,new OnDoneCallback(){});
                             var restored=(TabTemplate)roundTrip(root.onGetTemplate());
-                            assertEquals(3,restored.getTabs().size());
+                            assertEquals(4,restored.getTabs().size());
                             assertEquals(id,restored.getActiveTabContentId());
                             Template content=restored.getTabContents().getTemplate();
                             assertTrue(api>=8 ? content instanceof SectionedItemTemplate : content instanceof ListTemplate);
@@ -68,6 +69,14 @@ public class CarProjectionTest {
                                 if(id.equals("HOME")) {
                                     assertEquals(1,modern.getSections().size());
                                     assertEquals(3,load(modern.getSections().get(0)).size());
+                                }
+                                if(id.equals("STATIONS") && api==9) {
+                                    assertTrue(modern.getSections().get(0) instanceof ChipSection);
+                                    assertEquals(3,load(modern.getSections().get(0)).size());
+                                }
+                                if(id.equals("FUEL")) {
+                                    var first=(Row)load(modern.getSections().get(0)).get(0);
+                                    assertEquals("טווח נסיעה",first.getTitle().toString());
                                 }
                                 if(id.equals("QUICK")) {
                                     assertEquals(1,modern.getSections().size());
