@@ -336,15 +336,21 @@ public class CarHomeScreenTest {
     @SuppressWarnings("unchecked")
     private static <T extends Item> List<T> sectionItems(Section<T> section) {
         var items=new java.util.ArrayList<T>();
+        var failure=new java.util.concurrent.atomic.AtomicReference<String>();
         int size=section.getItemsDelegate().getSize();
         if(size==0) return items;
         section.getItemsDelegate().requestItemRange(0,size-1,new OnDoneCallback() {
             @Override public void onSuccess(Bundleable response) {
                 try { items.addAll((List<T>)response.get()); }
-                catch(Exception failure) { throw new AssertionError(failure); }
+                catch(Exception error) { throw new AssertionError(error); }
+            }
+            @Override public void onFailure(Bundleable response) {
+                try { failure.set(String.valueOf(response.get())); }
+                catch(Exception error) { failure.set(error.toString()); }
             }
         });
         Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertNull("Host refused to load section items",failure.get());
         assertEquals(size,items.size());
         return items;
     }
