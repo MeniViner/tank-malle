@@ -94,8 +94,10 @@ export function ScanWizard({ onDiagnostic,initial,protectedFields,onClose,onAppl
         </button>;
       })}
     </nav>
-    {pump && step === 1 ? <div className="scan-success" role="status"><CheckIcon size={15}/>
+    {step === 1 ? <div className="scan-success" role="status">{pump && <><CheckIcon size={15}/>
       <span>המשאבה נקראה</span><Money value={Number(pump.total)}/> · <span className="tm-number-with-unit"><NumRun>{pump.liters}</NumRun><span className="unit">ליטר</span></span>
+      </>}
+      <span>עכשיו צלמו את מד המרחק ברכב או בחרו תמונה שלו מהגלריה</span>
     </div> : null}
     <PhotoReader onDiagnostic={onDiagnostic} cloudEnabled={cloudEnabled} key={JSON.stringify([step,user?.uid])} kind={step===0?'pump':'odometer'} autoOpen={live} onRead={read} onPhotoMetadata={onPhotoMetadata} context={context} onAttempt={onAttempt ? attempt : undefined} accept={accept} controlsRef={reader}/>
     <div className="scan-footer">

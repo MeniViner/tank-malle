@@ -57,7 +57,7 @@ export function createFrameReader(){
     }
     // Never hide a competing (even weak) result or override a failure.
     // Retry once on the next genuine empty frame, reserving timeout margin.
-    if(full.failure || full.candidates!==0 || !previous || frame.heldOdometer!==previous.signature ||
+    if(full.pumpDetected || full.failure || full.candidates!==0 || !previous || frame.heldOdometer!==previous.signature ||
       last!==previous.last || Math.abs(previous.aspect-width/height)>.01 ||
       performance.now()-previous.started>6000)return full;
     try{

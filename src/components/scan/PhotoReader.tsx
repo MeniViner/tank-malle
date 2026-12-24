@@ -22,6 +22,8 @@ import { readPhotoMetadata, type PhotoMetadata } from '../../lib/scan/photoMetad
  */
 export type PhotoReaderControls = { closeCamera: () => boolean; manual:()=>void };
 
+const pumpInOdometer = "זוהתה משאבה. לצילום קילומטראז׳ כוונו למד המרחק ברכב";
+
 export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRead,onPhotoMetadata,context,onAttempt,accept,controlsRef }: { onDiagnostic?:(event:Diagnostic)=>void;cloudEnabled:boolean;kind:DisplayKind;autoOpen?:boolean;onRead:(values:DisplayReading,live:boolean)=>void;
   /** Where and when a chosen photo was taken (EXIF), read on the device; not called for camera frames. */
   onPhotoMetadata?:(metadata:PhotoMetadata,kind:DisplayKind,live?:boolean)=>void;context?:ScanContext;onAttempt?:(attempt:ScanAttempt)=>void;accept?:Partial<Accept>|null;controlsRef?:Ref<PhotoReaderControls> }) {
@@ -260,6 +262,12 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
     }
     const event=diagnostic(result,decision.action,hadEvidence);
     if(event!=='automatic')onDiagnostic?.(event);
+    if(result.status==='unreadable' && result.pumpDetected){
+      evidence.current=undefined;
+      setHint(pumpInOdometer);
+      return false;
+    }
+    if(hint===pumpInOdometer)setHint('');
     if(event==='conflict'||event==='weak')setHint('מחפשים קריאה ברורה · מרכזו צג אחד');
     if(event==='timeout')setHint('נסו תמונה מהגלריה');
 
@@ -391,6 +399,11 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
       canvas.width=canvas.height=0;
       if(token!==generation.current)return;
       result=scanned;
+      if(result.status==='unreadable' && result.pumpDetected){
+        complete('failed');
+        setMessage('זו תמונת משאבה. בחרו תמונה של מד המרחק ברכב או חזרו ללשונית משאבה.');
+        return;
+      }
       const active = () => token === generation.current && document.visibilityState !== 'hidden';
       let generated = false;
       const suggestion = result.status === 'unreadable' ? await fallback(result, active, () => { generated = true; }) : undefined;

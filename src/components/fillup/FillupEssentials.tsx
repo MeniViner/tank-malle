@@ -47,17 +47,30 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
   warnings, evaluation, units, endChoice, onEndChoice, shaking, totalRef, autoFocus,
   historyComplete, tankFields = true, continuityBreak, onContinuityChange, onReviewCapacity,
 }: FillupEssentialsProps) {
-  const [offerPrefix, setOfferPrefix] = useState(false);
+  const [insertedPrefix, setInsertedPrefix] = useState("");
   const previous = bounds.min;
   const prefix = historyComplete && bounds.max === null && previous !== null &&
     Number.isSafeInteger(previous) && previous >= 1000 && previous % 1000 < 800
     ? String(previous).slice(0, -3) : "";
-  // Keep the suggestion out of the editable value: typing, paste and autofill
-  // must always replace the complete reading, never append to the prefix.
-  function finishSuffix(raw: string) {
-    if (!offerPrefix || !prefix || !/^\d{3}$/.test(raw)) return;
-    const candidate = Number(prefix + raw);
-    if (previous !== null && candidate >= previous) onOdometerChange(String(candidate));
+  // The input owns the initial digits. Focus alone must never dirty the draft,
+  // protect a field from OCR, or create a reading that could be saved.
+  const prefilling = !!prefix && insertedPrefix === prefix;
+  const displayed = odometer || (prefilling ? prefix : "");
+  const completing = prefilling && displayed.startsWith(prefix) && displayed.length < prefix.length + 3;
+  function editOdometer(next: string) {
+    if (prefilling) {
+      const appended = next.startsWith(displayed) && /^\d+$/.test(next);
+      if (appended && next.length > prefix.length + 3) {
+        // More than three typed digits means the driver is entering a full reading.
+        next = next.slice(prefix.length);
+        setInsertedPrefix("");
+      } else if (!next.startsWith(prefix) || (!appended && !displayed.startsWith(next))) {
+        setInsertedPrefix("");
+      } else if (next === prefix) {
+        next = "";
+      }
+    }
+    onOdometerChange(next);
   }
   // A long odometer jump or an implausible consumption is what an unrecorded refuel looks like.
   const suggestsMissed = warnings.some(warning => warning.field === "odometer" || warning.field === "consumption");
@@ -101,18 +114,19 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
             ? `המחיר לליטר חייב להיות עד ${price(FILLUP_LIMITS.pricePerLiterMax)}` : errors.pricePerLiter}</NumericText> : undefined}
           caption={priceDerived ? "חושב מהסכום ומהליטרים" : authored.has("pricePerLiter") ? "המחיר שהקלדתם" : priceCaption} />
         <PumpDisplayRow id="fillup-odometer" data-testid="fillup-odometer" label="קילומטראז׳" unit="ק״מ"
-          inputMode="numeric" value={odometer} placeholder={offerPrefix && prefix ? prefix + "···" : bounds.min !== null ? String(bounds.min) : "0"}
-          onFocus={() => { if (!odometer) setOfferPrefix(true); }}
-          onBlur={event => { finishSuffix(event.currentTarget.value); setOfferPrefix(false); }}
-          onKeyDown={event => {
-            if (event.key === "Enter" && offerPrefix && prefix && /^\d{3}$/.test(event.currentTarget.value)) {
-              event.preventDefault();
-              event.currentTarget.blur();
-            }
+          inputMode="numeric" value={displayed} placeholder={bounds.min !== null ? String(bounds.min) : "0"}
+          onFocus={event => {
+            if (odometer || !prefix) return;
+            setInsertedPrefix(prefix);
+            const input = event.currentTarget;
+            requestAnimationFrame(() => {
+              if (document.activeElement === input && input.value === prefix) input.setSelectionRange(prefix.length, prefix.length);
+            });
           }}
-          onChange={event => onOdometerChange(event.currentTarget.value)}
-          error={rangeCaption ?? (errors.odometer ? <NumericText>{errors.odometer}</NumericText> : undefined)}
-          caption={offerPrefix && prefix && !odometer ? <>הקלידו 3 ספרות אחרונות או את הקריאה המלאה · {previousCaption}</> : previousCaption} />
+          onBlur={() => setInsertedPrefix("")}
+          onChange={event => editOdometer(event.currentTarget.value)}
+          error={completing ? undefined : rangeCaption ?? (errors.odometer ? <NumericText>{errors.odometer}</NumericText> : undefined)}
+          caption={completing ? <>השלימו את 3 הספרות האחרונות · {previousCaption}</> : previousCaption} />
       </PumpDisplay>
     </div>
 

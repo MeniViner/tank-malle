@@ -4,7 +4,7 @@ import { luma } from './image';
 import { rectify } from './proposals';
 import { bands, magnify, strongInk, tintRetry } from './bands';
 import { readStrip } from './decode';
-import { oneApart, skipsVolumeRow, wordsOf } from './read';
+import { choosePump, oneApart, skipsVolumeRow, wordsOf } from './read';
 import { black } from '../capture';
 import { odometerSuggestions } from './odometerSuggestions';
 /**
@@ -35,7 +35,7 @@ export type DisplaySample = {
 };
 /** Where a row that was read sits in the picture, as fractions of its width and height (for showing it). */
 export type FoundRegion = { cx: number; cy: number; angle: number; width: number; height: number };
-export type DisplayResult = ({ status: 'read'; values: DisplayReading; confidence: number; review?: 'rival'|'uncertain'|'arithmetic'; regions?: FoundRegion[] } | { status: 'unreadable'; candidates?: number; failure?: 'timeout'|'invalid'|'worker'|'cancelled' }) & { sample?: DisplaySample; localCandidate?:DisplayReading; odometerChoices?:string[]; cloudCrop?: Gray };
+export type DisplayResult = ({ status: 'read'; values: DisplayReading; confidence: number; review?: 'rival'|'uncertain'|'arithmetic'; regions?: FoundRegion[] } | { status: 'unreadable'; pumpDetected?: true; candidates?: number; failure?: 'timeout'|'invalid'|'worker'|'cancelled' }) & { sample?: DisplaySample; localCandidate?:DisplayReading; odometerChoices?:string[]; cloudCrop?: Gray };
 export type DisplayOptions = { sample?: boolean; cloudCrop?: boolean; accept?: Partial<Accept> | null };
 
 /** Largest picture the engine is given, in pixels. */
@@ -67,6 +67,16 @@ export function recognizeDisplay(image: RGBA, kind: DisplayKind, context: ScanCo
   if (kind === 'odometer') {
     answer.candidates = result.odometer.length;
     const best = result.odometer[0];
+    // A second photo of the sale often contains unrelated digits (including
+    // screenshot chrome). Reuse the decoded rows, never submit these as mileage.
+    if (!best || !acceptOdometer(best.confidence, context, accept)) {
+      const decimals = result.words.filter(w => w.dot != null && w.fit >= .8);
+      const sale = decimals.length >= 2 ? choosePump(decimals, context)[0] : undefined;
+      if (sale && sale.confidence >= accept.pump && sale.words.total.text === sale.total &&
+          sale.words.liters.text === sale.liters && !skipsVolumeRow(sale, result.words)) {
+        return { status: 'unreadable', candidates: result.odometer.length, pumpDetected: true };
+      }
+    }
     if (best) { guess = { odometer: best.text }; confidence = best.confidence; }
     if (best && acceptOdometer(best.confidence, context, accept)) answer = { status: 'read', values: { odometer: best.text }, confidence: best.confidence, regions: [regionOf(best.word, width, height)] };
     if(answer.status==='read' && result.odometer.some(other=>other!==best &&

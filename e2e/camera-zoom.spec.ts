@@ -104,14 +104,12 @@ test('manual odometer starts with a safe prefix without recording it or overridi
   const field=page.getByTestId('fillup-odometer');
   await expect(field).toHaveValue('');
   await field.click();
-  await expect(field).toHaveValue('');
-  await expect(field).toHaveAttribute('placeholder','128···');
+  await expect(field).toHaveValue('128');
   await page.getByTestId('fillup-total').click();
   await expect(field).toHaveValue('');
   await field.click();
-  await page.keyboard.press('End');
   await page.keyboard.type('450');
-  await expect(field).toHaveValue('450');
+  await expect(field).toHaveValue('128450');
   await page.getByTestId('fillup-total').click();
   await expect(field).toHaveValue('128450');
 });
@@ -181,4 +179,28 @@ for (const choose of [true,false]) test('weak odometer alternatives require a de
     await expect(dialog).toBeVisible();
     await expect(page.getByTestId('fillup-odometer')).toHaveValue('');
   }
+});
+
+test('manual odometer follows a misdirected pump photo without losing the sale', async ({page}) => {
+  const sharp = (await import('sharp')).default;
+  const {blank, drawDigits} = await import('../src/lib/scan/fixtures');
+  const image = blank(820,640);
+  drawDigits(image,'157.46',150,70);
+  drawDigits(image,'20.939',150,255);
+  const buffer = await sharp(Buffer.from(image.data),{raw:{width:image.width,height:image.height,channels:4}}).png().toBuffer();
+  const file = {name:'pump.png',mimeType:'image/png',buffer};
+  await signedInWithData(page,{fillups:[{id:'prior',date:new Date(Date.now()-86400000),odometer:173695,liters:40}]});
+  await page.goto('/fillup/new');
+  await page.getByTestId('fillup-camera').click();
+  await page.getByLabel('תמונת משאבה',{exact:true}).setInputFiles(file);
+  await expect(page.getByText('המשאבה נקראה',{exact:true})).toBeVisible();
+  await page.getByLabel('תמונת קילומטראז׳',{exact:true}).setInputFiles(file);
+  await expect(page.getByText(/זו תמונת משאבה/)).toBeVisible();
+  await page.getByRole('button',{name:'מילוי ידני'}).click();
+  await expect(page.getByTestId('fillup-total')).toHaveValue('157.46');
+  await expect(page.getByTestId('fillup-liters')).toHaveValue('20.939');
+  const field = page.getByTestId('fillup-odometer');
+  await expect(field).toHaveValue('173');
+  await page.keyboard.type('812');
+  await expect(field).toHaveValue('173812');
 });

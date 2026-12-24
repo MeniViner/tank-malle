@@ -10,6 +10,13 @@ describe('scan engine on synthetic displays', () => {
     expect(scanPhoto(demoPhoto('pump'), 'pump').pump[0].price).toBe('7.19');
   });
   const pumpPhoto = (total: string, liters: string) => { const image = blank(820, 640); drawDigits(image, total, 150, 70); drawDigits(image, liters, 150, 255); return image; };
+  it('recognizes a pump in the mileage step without offering mileage or a cloud crop', () => {
+    const r = recognizeDisplay(pumpPhoto('157.46', '20.939'), 'odometer',
+      {lastOdometer:173695}, {sample:true,cloudCrop:true});
+    expect(r).toMatchObject({status:'unreadable',pumpDetected:true});
+    expect(r.cloudCrop).toBeUndefined();
+    expect(r.odometerChoices).toBeUndefined();
+  });
   it('finishes an amount whose last digit was not seen from the litres and the one price that fits', () => {
     expect(recognizeDisplay(pumpPhoto('226.1', '28.806'), 'pump')).toMatchObject({ status:'read', values:{ total:'226.13', liters:'28.806' } });
     expect(scanPhoto(pumpPhoto('226.1', '28.806'), 'pump').pump[0].price).toBeNull();
