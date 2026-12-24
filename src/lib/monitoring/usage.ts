@@ -8,7 +8,7 @@ export type UsageEvent = 'usage_open' | 'fillup_started' | 'fillup_submitted' | 
   | 'car_draft_saved' | 'car_quick_seen' | 'car_insights_seen' | 'car_receipt_seen' | 'tablet_brief_open' | 'tablet_station_open'
   | 'tablet_home_seen' | 'tablet_station_directions'
   | 'parking_entry_opened' | 'parking_expense_saved' | 'parking_receipt_started' | 'parking_receipt_applied' | 'parking_receipt_failed'
-  | 'ota_staged' | 'ota_bundle_open' | 'ota_rolled_back' | 'ota_failed'
+  | 'ota_staged' | 'ota_bundle_open' | 'ota_rolled_back' | 'ota_failed' | 'ota_channel_missing'
   | 'signin_viewed' | 'signin_started' | 'signin_completed' | 'vehicle_wizard_open'
   | 'vehicle_created' | 'first_action_saved' | 'write_local' | 'write_synced' | 'write_synced_after_minute';
 const key = 'tm.measurement.enabled.v1';

@@ -24,6 +24,7 @@
     "native:prepare": "node scripts/prepare-native.mjs",
     "native:android": "node scripts/build-android.mjs",
     "native:ota:pack": "node scripts/android-ota.mjs",
+    "native:ota:check": "node scripts/android-ota.mjs --check",
     "native:icons": "node scripts/generate-app-icons.mjs"
   },
   "dependencies": {

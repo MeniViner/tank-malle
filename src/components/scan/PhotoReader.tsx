@@ -40,19 +40,24 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
   const trace=useRef<Trace>({threshold});
   const still=useRef<((response:ResponseCode)=>void)|null>(null);
   const blocked=useRef({value:'',until:0});
-  const scope=JSON.stringify([kind,cloudEnabled,context?.lastOdometer,context?.tankCapacity,context?.pricePerLiter,
-    threshold]);
-  const previousScope=useRef(scope);
+  const scope=JSON.stringify([kind,cloudEnabled,context?.lastOdometer,context?.tankCapacity]);
+  const hints=JSON.stringify([context?.pricePerLiter,threshold]);
+  const previousScope=useRef(scope),previousHints=useRef(hints);
   const sharingRevision = useRef(0);
   function resetSource(){
     invalidateFrames();setBusy(false);setPreview(null);setFound(null);
   }
   useLayoutEffect(() => {
     if (Boolean(report.current) !== Boolean(onAttempt)) sharingRevision.current++;
-    if(previousScope.current!==scope){
+    // A selected photo already owns a snapshot of the recognition hints.
+    // Loading a price or tuning threshold in the background must not discard
+    // its in-flight result or an explicit review. Live evidence still resets
+    // when hints change; hard context/permission changes always cancel.
+    if(previousScope.current!==scope || (previousHints.current!==hints && !still.current)){
       resetSource();
     }
     previousScope.current=scope;
+    previousHints.current=hints;
     report.current = onAttempt;
     finish.current = () => {generation.current++;endCamera();cancel();};
   });
