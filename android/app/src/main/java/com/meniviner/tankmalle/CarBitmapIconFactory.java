@@ -2,7 +2,6 @@ package com.meniviner.tankmalle;
 
 import android.content.Context;
 import android.graphics.*;
-import android.text.*;
 import androidx.car.app.model.*;
 import androidx.core.graphics.drawable.IconCompat;
 import java.util.Locale;
@@ -44,10 +43,8 @@ final class CarBitmapIconFactory {
         return original(BitmapFactory.decodeResource(context.getResources(),id,options));
     }
     static CharSequence highlight(String text) {
-        SpannableString result=new SpannableString(text);
-        var numbers=java.util.regex.Pattern.compile("[0-9]+(?:[.,][0-9]+)?(?:\\s*₪)?").matcher(text);
-        if(numbers.find()) result.setSpan(ForegroundCarColorSpan.create(CarColor.PRIMARY),
-                numbers.start(),numbers.end(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return result;
+        // Plain numeric labels keep CarText serializable across old and new hosts.
+        // Branding remains in CarColor styles and the original gauge/logo bitmaps.
+        return text;
     }
 }

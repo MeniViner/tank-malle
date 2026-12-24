@@ -1,7 +1,8 @@
 import {test,expect} from '@playwright/test';
 import {signedInWithData} from './helpers/app';
 import {seedVehicle,setActiveVehicle,listDocuments} from './helpers/emulator';
-import pumpCloudFixtures from '../src/lib/scan/engine/__fixtures__/cloud-pump-pairs.json';
+import {readFileSync} from 'node:fs';
+const pumpCloudFixtures=JSON.parse(readFileSync(new URL('../src/lib/scan/engine/__fixtures__/cloud-pump-pairs.json',import.meta.url),'utf8')) as {eligible:string;blocked:string};
 
 for(const mode of ['worker','offer','cloud','black','warm','missing','reset','quality','terminated','jump','expire','threshold','orientation','rapid','zero','stalledCallback']){
   for(const boundary of ['worker','offer','cloud'].includes(mode)?['account','vehicle']:['local']){
