@@ -42,7 +42,9 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
   const trace=useRef<Trace>({threshold});
   const still=useRef<((response:ResponseCode)=>void)|null>(null);
   const blocked=useRef({value:'',until:0});
-  const scope=JSON.stringify([kind,cloudEnabled,context?.lastOdometer,context?.tankCapacity]);
+  // Vehicle/account changes remount the form. Journal hydration (or a photo
+  // timestamp moving the date) must not cancel a pump worker or its live pair.
+  const scope=JSON.stringify([kind,cloudEnabled,kind==='odometer'?context?.lastOdometer:null,context?.tankCapacity]);
   const hints=JSON.stringify([context?.pricePerLiter,threshold]);
   const previousScope=useRef(scope),previousHints=useRef(hints);
   const sharingRevision = useRef(0);

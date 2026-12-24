@@ -204,3 +204,32 @@ test('manual odometer follows a misdirected pump photo without losing the sale',
   await page.keyboard.type('812');
   await expect(field).toHaveValue('173812');
 });
+
+test('manual odometer history arriving during a pump scan preserves the in-flight sale', async ({page}) => {
+  const {seedFillups} = await import('./helpers/emulator');
+  const scope = await signedInWithData(page,{fillups:[{id:'prior',date:new Date(Date.now()-86400000),odometer:173695,liters:40}]});
+  await page.goto('/fillup/new');
+  const field = page.getByTestId('fillup-odometer');
+  await expect(field).toHaveAttribute('placeholder','173695');
+  await page.getByTestId('fillup-camera').click();
+  await page.evaluate(() => {
+    window.Worker = class {
+      onmessage?: (event:MessageEvent)=>void;
+      postMessage(){
+        Object.assign(window,{finishPump:()=>this.onmessage?.(new MessageEvent('message',
+          {data:{status:'read',values:{total:'157.46',liters:'20.939'},confidence:.9}}))});
+      }
+      terminate(){this.onmessage=undefined;}
+    } as unknown as typeof Worker;
+  });
+  const sharp=(await import('sharp')).default;
+  const buffer=await sharp({create:{width:320,height:240,channels:3,background:'#777'}}).png().toBuffer();
+  await page.getByLabel('תמונת משאבה',{exact:true}).setInputFiles({name:'pump.png',mimeType:'image/png',buffer});
+  await page.waitForFunction(()=>'finishPump' in window);
+  await seedFillups(scope.uid,scope.vehicleId,[{id:'prior',date:new Date(Date.now()-86400000),odometer:174100,liters:40}]);
+  await expect(field).toHaveAttribute('placeholder','174100');
+  await page.evaluate(()=>(window as typeof window & {finishPump:()=>void}).finishPump());
+  await expect(page.getByText('המשאבה נקראה',{exact:true})).toBeVisible({timeout:3500});
+  await page.getByRole('button',{name:'מילוי ידני'}).click();
+  await expect(field).toHaveValue('174');
+});
