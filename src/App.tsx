@@ -34,6 +34,7 @@ import { FillupForm } from "./screens/FillupForm";
 import { History } from "./screens/History";
 const Maintenance = lazy(() => import("./screens/Maintenance").then(m => ({ default: m.Maintenance })));
 const Account = lazy(() => import("./screens/Account").then((m) => ({ default: m.Account })));
+const VehicleSharing = lazy(() => import("./screens/VehicleSharing").then(m => ({ default: m.VehicleSharing })));
 const VehicleManager = lazy(() => import("./screens/VehicleManager").then((m) => ({ default: m.VehicleManager })));
 const VehicleEdit = lazy(() => import("./screens/VehicleEdit").then((m) => ({ default: m.VehicleEdit })));
 const ImportData = lazy(() => import("./screens/ImportData").then((m) => ({ default: m.ImportData })));
@@ -55,7 +56,7 @@ const DriveStop = lazy(() => import("./screens/DriveStop").then(m => ({default:m
 const NativeShell = lazy(() => import("./components/NativeShell"));
 
 const ONBOARDING_KEY = "tm.onboarded";
-const ALWAYS_REACHABLE = ["/vehicles/new", "/admin", "/legal", "/account", "/settings", "/feedback", "/notifications"];
+const ALWAYS_REACHABLE = ["/shared-vehicles", "/vehicles/new", "/admin", "/legal", "/account", "/settings", "/feedback", "/notifications"];
 const needsFirstVehicle = (pathname: string, vehicleCount: number, skipped = false) => vehicleCount === 0 && !skipped
   && !ALWAYS_REACHABLE.some(path => pathname === path || pathname.startsWith(`${path}/`));
 
@@ -129,7 +130,7 @@ function Shell() {
   }
 
   if (!user) {
-    if (!onboarded && !isAccountDeletionEntry(location)) {
+    if (!onboarded && !isAccountDeletionEntry(location) && location.pathname !== "/shared-vehicles") {
       return (
         <Onboarding
           onDone={() => {
@@ -187,6 +188,7 @@ function Shell() {
         <Route path="/settings" element={<Navigate to="/account" replace />} />
         <Route path="/settings/profile" element={<Navigate to="/account/profile" replace />} />
         <Route path="/settings/vehicles" element={<VehicleManager />} />
+        <Route path="/shared-vehicles" element={<VehicleSharing />} />
         <Route path="/settings/import" element={<ImportData />} />
         <Route path="/settings/unsynced" element={<Unsynced />} />
         <Route path="/legal/:doc" element={<Legal />} />

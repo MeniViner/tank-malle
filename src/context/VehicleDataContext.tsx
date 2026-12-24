@@ -2,6 +2,7 @@ import { maintenanceAlerts } from "../lib/vehicle/maintenanceAlerts";
 /* oxlint-disable react/only-export-components -- A context provider and its consumer hook share the same private context. */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { collection, onSnapshot, type QuerySnapshot, type DocumentData } from 'firebase/firestore';
+import { decodeRecordAuthor, type RecordAuthor } from "../lib/vehicleSharing";
 import { db } from '../lib/firebase';
 import { subscribeResilient } from '../lib/subscribeResilient';
 import { useAuth } from './AuthContext';
@@ -49,7 +50,22 @@ function useVehicleSources() {
   },[uid,vehicleId,scope,notificationLifetime,data.demo]);
   const scoped=useMemo(()=>demoCare?{...emptyExtraSources(scope),data:{...emptyExtraSources(scope).data,...Object.fromEntries(EXTRA_COLLECTIONS.map(name=>[name,(demoCare[name]??[]) as VehicleRecord[]]))},loaded:[...EXTRA_COLLECTIONS] as string[]}:extra.scope===scope?extra:emptyExtraSources(scope),[demoCare,extra,scope]);
   const mileage=useMemo(()=>mileageEvidence(data.fillups,data.observations,care.data),[data.fillups,data.observations,care.data]);
-  const ledger=useMemo(()=>buildLedger(data.fillups,data.observations,care.data,scoped.data),[data.fillups,data.observations,care.data,scoped.data]);
+  const [authorState,setAuthorState]=useState<{scope:string;authors:ReadonlyMap<string,RecordAuthor>}|null>(null);
+  useEffect(()=>{
+    if(!uid||!vehicleId||data.demo)return;
+    let current=true;
+    const off=onSnapshot(collection(db,'users',uid,'vehicles',vehicleId,'recordAuthors'),{includeMetadataChanges:true},snapshot=>{
+      if(!current||snapshot.metadata.fromCache)return;
+      const authors=new Map<string,RecordAuthor>();
+      for(const row of snapshot.docs){const author=decodeRecordAuthor(row.id,row.data());if(author)authors.set(author.collection+'/'+author.recordId,author);}
+      setAuthorState({scope,authors});
+    },()=>{if(current)setAuthorState(null);});
+    return()=>{current=false;off();};
+  },[uid,vehicleId,scope,data.demo]);
+  const ledger=useMemo(()=>buildLedger(data.fillups,data.observations,care.data,scoped.data).map(row=>{
+    const author=authorState?.scope===scope?authorState.authors.get(row.key):undefined;
+    return author?{...row,creatorName:author.displayName}:row;
+  }),[data.fillups,data.observations,care.data,scoped.data,authorState,scope]);
   const incomplete=care.loading||care.cached.length>0||care.errors.length>0||care.malformed>0||scoped.loaded.length<2||scoped.cached.length>0||scoped.errors.length>0||scoped.malformed>0||data.loadingFillups||data.fillupsFromCache||!!data.fillupsError||data.malformedFillups.length>0||data.observationsStatus!=='ready'||data.outbox.some(op=>op.vehicleId===vehicleId);
   const notifications=useMemo(()=>notificationPreferences(data.settings),[data.settings]);
   const reminders=useMemo(()=>reminderRows(care.data,mileage,today,{days:notifications.leadDays,km:notifications.leadKm}),[care.data,mileage,today,notifications.leadDays,notifications.leadKm]);

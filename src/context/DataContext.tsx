@@ -1,3 +1,4 @@
+import { eraseVehicleSharing, decodeShareMember, recordAuthorRef, recordAuthorPayload, watchSharingRows, SHARING_COLLECTIONS, SHARED_RECORD_COLLECTIONS, type SharedRecordCollection, type VehicleShareMember } from "../lib/vehicleSharing";
 import { isLastReminderThreshold, isThresholdField, reminderThresholdSelected, type NotificationPreferenceField } from "../lib/vehicle/notificationPreferences";
 import { documentCounter } from "../lib/monitoring/webCounters";
 import { countWeb, publicWebMeasurement, outboxMeasurement } from "../lib/monitoring/usage";
@@ -195,6 +196,7 @@ export interface DataContextValue {
   retryBenchmarkWithdrawal: () => void;
   settings: UserSettings;
   vehicles: Vehicle[];
+  sharedOwnerVehicleIds?: ReadonlySet<string>;
   activeVehicles: Vehicle[];
   activeVehicle: Vehicle | null;
   /** The active vehicle came from the live vehicle listener, not only the display cache. */
@@ -790,6 +792,23 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const uid = user?.uid ?? null;
 
   const accountScope = useMemo(() => ({ uid }), [uid]);
+  const [shareState, setShareState] = useState<{uid:string; members:VehicleShareMember[]} | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    return watchSharingRows(query(collection(db,SHARING_COLLECTIONS.members),where("ownerUid","==",uid)),decodeShareMember,
+      rows=>setShareState(rows===null?null:{uid,members:rows}),()=>setShareState(null));
+  },[uid]);
+  const sharedOwnerVehicleIds=useMemo(()=>new Set(shareState?.uid===uid?shareState.members.map(r=>r.vehicleId):[]),[uid,shareState]);
+  const createAttributedRecord = useCallback((ref: ReturnType<typeof doc>, payload: Record<string,unknown>, vehicleId: string, name: string) => {
+    if (!uid || !sharedOwnerVehicleIds.has(vehicleId) || !SHARED_RECORD_COLLECTIONS.includes(name as SharedRecordCollection))
+      return setDoc(ref,payload);
+    const collectionName=name as SharedRecordCollection;
+    const batch=writeBatch(db);
+    batch.set(ref,payload);
+    batch.set(recordAuthorRef(ref,collectionName),recordAuthorPayload(uid,user?.displayName?.trim().slice(0,60)||"בעל הרכב",collectionName,ref.id));
+    return batch.commit();
+  },[uid,sharedOwnerVehicleIds,user?.displayName]);
+
   const currentAccountScope = useRef<typeof accountScope | null>(null);
   useLayoutEffect(() => {
     currentAccountScope.current = accountScope;
@@ -1959,9 +1978,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       // Lock new care writes before enumerating children. The marker is kept on failure for a safe retry.
       const vehicle = await getDocFromServer(vehicleRef);
       if (vehicle.exists()) await updateDoc(vehicleRef, { deletionPending: true, archived: true });
+      await eraseVehicleSharing(db, uid, vehicleId);
       // Every subcollection, not just fill-ups: leaving observations or plans
       // behind would keep a deleted vehicle's private tank history alive.
-      for (const name of ["fillups", "observations", "tankPlans", ...CARE_COLLECTIONS]) {
+      for (const name of ["fillups", "observations", "tankPlans", "recordAuthors", ...CARE_COLLECTIONS]) {
         const snapshot = await getDocsFromServer(collection(vehicleRef, name));
         for (let i = 0; i < snapshot.docs.length; i += 400) {
           const batch = writeBatch(db);
@@ -2087,7 +2107,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           options.onWritten?.(immutableFillup(parsed.fillup));
           return replaced || parkedDoc
             ? conditionalFillupWrite(db, refFor(path), op.opType, toFirestoreData(outgoing), op.beforeImage, op.kind === 'fillup.restore', stillCurrent)
-            : setDoc(refFor(path), toFirestoreData(outgoing));
+            : createAttributedRecord(refFor(path), toFirestoreData(outgoing), vehicleId, "fillups");
         },
         // A guarded parked creation uses a Firestore transaction, which has no local
         // snapshot while offline. Its versioned outbox row is already durable.
@@ -2100,7 +2120,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       return docId;
     },
-    [uid, activeVehicle, scopedFillups, captureMutationScope, submit, requireOutbox, fillupPath, refFor, deleteSubmittedFillup],
+    [uid, activeVehicle, scopedFillups, captureMutationScope, submit, requireOutbox, fillupPath, refFor, deleteSubmittedFillup, createAttributedRecord],
   );
 
   const updateFillup = useCallback(
@@ -2685,9 +2705,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return submit({ kind: "maintenance.save", path, vehicleId, payload, opType: previous ? "update" : "set",
       beforeImage }, () => {
       assertMutationScope(stillCurrent);
-      return previous ? updateDoc(refFor(path), careReplacementPatch(payload, beforeImage)) : setDoc(refFor(path), payload);
+      return previous ? updateDoc(refFor(path), careReplacementPatch(payload, beforeImage)) : createAttributedRecord(refFor(path), payload, vehicleId, name);
     }, (_op, data) => carePayloadMatches(payload, data), stillCurrent);
-  }, [uid, activeVehicle?.id, captureMutationScope, submit, userPath, refFor]);
+  }, [uid, activeVehicle?.id, captureMutationScope, submit, userPath, refFor, createAttributedRecord]);
 
   const submitRecordDeletion = useCallback(async (
     path: string, vehicleId: string, name: RecordCollection, beforeImage: OutboxPayload,
@@ -2737,11 +2757,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }) as OutboxPayload;
       await submit(
         { kind: "tank.observation", path: ref.path, vehicleId: activeVehicle.id, payload },
-        () => setDoc(ref, toFirestoreData(payload)),
+        () => createAttributedRecord(ref, toFirestoreData(payload), activeVehicle.id, "observations"),
       );
       return ref.id;
     },
-    [uid, activeVehicle, submit],
+    [uid, activeVehicle, submit, createAttributedRecord],
   );
 
   const deleteObservation = useCallback(
@@ -2769,11 +2789,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }) as OutboxPayload;
       await submit(
         { kind: "tank.plan", path: ref.path, vehicleId: activeVehicle.id, payload },
-        () => setDoc(ref, toFirestoreData({ ...payload, date: payload.date })),
+        () => createAttributedRecord(ref, toFirestoreData({ ...payload, date: payload.date }), activeVehicle.id, "tankPlans"),
       );
       return ref.id;
     },
-    [uid, activeVehicle, submit],
+    [uid, activeVehicle, submit, createAttributedRecord],
   );
 
   const deletePlan = useCallback(
@@ -3086,6 +3106,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       retryBenchmarkWithdrawal,
       settings,
       vehicles,
+      sharedOwnerVehicleIds,
       activeVehicles,
       activeVehicle,
       activeVehicleVerified,
@@ -3163,6 +3184,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       retryBenchmarkWithdrawal,
       settings,
       vehicles,
+      sharedOwnerVehicleIds,
       activeVehicles,
       activeVehicle,
       activeVehicleVerified,

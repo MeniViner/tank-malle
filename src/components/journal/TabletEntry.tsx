@@ -15,6 +15,7 @@ export function TabletEntry({ row, onOpen }: { row: LedgerRow; onOpen: () => voi
     <header><DocumentIcon size={20}/><span>{fill ? (fill.energyUnit === 'kWh' ? 'קבלת טעינה' : 'קבלת תדלוק') : 'פרטי הרשומה'}</span>
       <time dateTime={row.day}>{vehicleDay(row.day)}</time></header>
     <h2><NumericText>{row.title}</NumericText></h2>
+    {row.creatorName?<p>נרשם על ידי {row.creatorName}</p>:null}
     <dl>
       {fill && fill.liters > 0 && <div><dt>כמות</dt><dd><NumericText>{num(fill.liters, 1) + (fill.energyUnit === 'kWh' ? ' קוט״ש' : ' ליטר')}</NumericText></dd></div>}
       {paid && <div><dt>מחיר ליחידה</dt><dd><NumericText>{paid}</NumericText></dd></div>}

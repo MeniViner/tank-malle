@@ -51,6 +51,7 @@ export function JournalEntryRow({ row, units, kmPerLiter, ev = false, pending = 
       {fuel?.continuityBreakBefore ? <span className="tm-journal-state">{ev || fuel.energyUnit === "kWh" ? "אחרי טעינות שלא נרשמו" : "אחרי תדלוקים שלא נרשמו"}</span> : null}
       {state ? <span className="tm-journal-state">{state}</span> : null}
       {flagged ? <span className="tm-journal-state tm-journal-flag"><WarningIcon size={13} />כדאי לבדוק</span> : null}
+      {row.creatorName ? <span className="tm-journal-state" data-testid="journal-creator">נרשם על ידי {row.creatorName}</span> : null}
       {row.excluded ? <span className="tm-journal-state tm-journal-excluded" data-testid="journal-excluded-tag">{EXCLUDED_LABEL}</span> : null}
     </span>
     <span className={`tm-journal-money${refund ? " tm-journal-refund" : ""}`}>

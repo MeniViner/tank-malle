@@ -1,3 +1,4 @@
+import { eraseVehicleSharing, leaveAllSharedVehicles } from "./vehicleSharing";
 import { VEHICLE_COLLECTIONS as CARE_COLLECTIONS } from "./vehicle/model";
 import {
   collection, deleteDoc, doc, getDocFromServer, getDocsFromServer, query,
@@ -94,11 +95,12 @@ export function accountDataDeletionSteps(db: Firestore, uid: string) {
     // A server-side guard prevents other open tabs from adding new personal
     // records while the bounded deletion walks the account's collections.
     { label: "deletion-lock", run: () => setDoc(doc(db, "users", uid), { deletionPending: true, costDeletionAttemptAt: serverTimestamp(), settings: { shareTcoBenchmarks: false } }, { merge: true }) },
+    { label: "sharing", run: async () => { await eraseVehicleSharing(db, uid); await leaveAllSharedVehicles(db, uid); } },
     { label: "cost-benchmark", run: async () => { if (!await withdrawCostBenchmarks(uid, db)) throw new Error("cost-withdrawal-unconfirmed"); } },
     { label: "vehicles", run: async () => {
       const vehicles = await getDocsFromServer(collection(db, "users", uid, "vehicles"));
       for (const vehicle of vehicles.docs) {
-        for (const name of ["fillups", "observations", "tankPlans", ...CARE_COLLECTIONS]) await eraseQuery(db, collection(vehicle.ref, name));
+        for (const name of ["fillups", "observations", "tankPlans", "recordAuthors", ...CARE_COLLECTIONS]) await eraseQuery(db, collection(vehicle.ref, name));
         await deleteDoc(vehicle.ref);
       }
       if (!(await getDocsFromServer(collection(db, "users", uid, "vehicles"))).empty) throw new Error("vehicles-remain");

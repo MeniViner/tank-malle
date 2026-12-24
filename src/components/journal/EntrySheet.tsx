@@ -84,6 +84,7 @@ export function JournalEntrySheet({ row, stats, pending, attention, onClose, onE
         </button> : null}
       </div>
       <div className="tm-group">
+        {entry.creatorName ? <GroupRow title="נרשם על ידי" value={entry.creatorName}/> : null}
         <GroupRow title="מתי" value={<NumericText>{stamp}</NumericText>} subtitle={entry.at === null ? "שעת האירוע לא תועדה" : undefined} testId="journal-entry-date" />
         {fuel && electric ? <>
           {fuel.energyUnit === "kWh" ? <>

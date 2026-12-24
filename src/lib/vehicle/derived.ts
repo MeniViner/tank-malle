@@ -7,7 +7,7 @@ import type { ExtraData, VehicleCollection, VehicleRecord } from './model';
 export interface MileageEvidence { id:string; source:'fillups'|'observations'|'serviceEvents'|'odometerReadings'; day:string; at:number|null; odometer:number }
 export interface LedgerRow { key:string; id:string; collection:VehicleCollection|'fillups'|'observations'; kind:'fuel'|'service'|'expense'|'odometer'|'tank'|'issue'; day:string; at:number|null; title:string; notes:string; amountAgorot:number|null; financial:boolean; odometer:number|null; record:VehicleRecord|Fillup|TankObservation;
   /** Expense left out of ownership ("לא בעלות הרכב"). Absent = included. See ./ownership. */
-  excluded?:boolean }
+  excluded?:boolean; creatorName?:string }
 export function mileageEvidence(fillups: Fillup[], observations: TankObservation[], care: CareData): MileageEvidence[] {
   return [...fillups.map(r=>({id:r.id,source:'fillups' as const,day:localDay(new Date(r.date)),at:r.date,odometer:r.odometer})),
     ...observations.filter(r=>r.odometer!=null).map(r=>({id:r.id,source:'observations' as const,day:localDay(new Date(r.observedAt)),at:r.observedAt,odometer:r.odometer!})),
