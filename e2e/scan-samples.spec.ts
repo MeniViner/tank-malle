@@ -7,7 +7,7 @@ import { ENGINE_VERSION } from '../src/lib/scan/engine/version';
 
 /**
  * Scan attempts are recorded (scanning always shares; the explanation is behind the info icon) with the rows the engine cut out; saving attaches
- * the saved numbers; the Admin "סריקה" tab measures accuracy from those records.
+ * the saved numbers; the Admin "סריקה" tab reconciles delivery and recorded form values from those records.
  */
 const sharingInfo = (dialog: Locator) => dialog.getByRole('button', { name: 'על שיתוף דוגמאות לשיפור הזיהוי' });
 
@@ -67,23 +67,53 @@ test('scan attempts are recorded, labelled by the saved fill-up, and measured in
   await getAuth(adminApp).setCustomUserClaims(scope.uid, { admin: true }); await deleteApp(adminApp);
   await signOut(page); await signIn(page, ALICE);
   await page.goto('/admin'); await page.getByRole('button', { name: 'סריקה', exact: true }).click();
-  await expect(page.getByText('משאבה · זיהוי מקומי בלבד', { exact: true })).toBeVisible();
-  await expect(page.getByText('קילומטראז׳ · זיהוי מקומי בלבד', { exact: true })).toBeVisible();
-  const summary = page.getByRole('region', { name: 'דיוק הסריקה', exact: true });
-  await expect(summary.locator('.admin-tile').nth(0)).toContainText('3');
-  await expect(summary.locator('.admin-tile').nth(1)).toContainText('67%');   // 2 of 3 attempts showed a reading
-  await expect(summary.locator('.admin-tile').nth(2)).toContainText('33%');   // 1 of 3 saved attempts was shown and right
-  await expect(summary.locator('.admin-tile').nth(3)).toContainText('50');    // 1 of the 2 shown readings was corrected
-  const tries = page.getByRole('region', { name: 'כמה ניסיונות נדרשו', exact: true });
-  await expect(tries.getByText('בניסיון הראשון', { exact: true }).locator('..')).toContainText('50%');
-  await expect(tries.getByText('בניסיון השני', { exact: true }).locator('..')).toContainText('50%');
-  const problems = page.getByRole('region', { name: 'ניסיונות לבדיקה', exact: true });
-  await expect(problems.locator('.admin-scan-problem')).toHaveCount(2);
-  const corrected = problems.locator('.admin-scan-problem', { hasText: 'נקרא ותוקן' });
+  // The v2 report separates attempts from sessions/display tasks, without treating
+  // saved form agreement as independent OCR accuracy. The retry makes the pump
+  // attribution ambiguous, while the single odometer attempt can be compared.
+  const summary = page.getByRole('region', { name: 'מבט על סריקות', exact: true });
+  const metric = (name: string) => summary.locator('.oc-scan-metrics > div').filter({ has: page.getByText(name, { exact: true }) }).locator('bdi');
+  await expect(metric('ניסיונות')).toHaveText('3');
+  await expect(metric('מפגשי סריקה')).toHaveText('1');
+  await expect(metric('משימות צג')).toHaveText('2');
+  await expect(metric('מסירות מקומיות')).toHaveText('2');
+  await expect(metric('מסירות מהענן')).toHaveText('0');
+  await expect(metric('מסירה אוטומטית בניסיון 1')).toHaveText('1');
+  await expect(metric('כיסוי תיעוד v2')).toHaveText('100%');
+  await expect(metric('שמירה זהה למסירה שניתן לשייך')).toHaveText('0%');
+  await expect(metric('ערך השתנה בשמירה')).toHaveText('1');
+  await expect(metric('מסירות שלא ניתן לשייך לשמירה')).toHaveText('1');
+  await expect(summary.locator('.oc-scan-count').filter({ hasText: 'מסירה אוטומטית' }).locator('bdi')).toHaveText('2');
+  await expect(summary.locator('.oc-scan-count').filter({ hasText: 'ללא זיהוי' }).locator('bdi')).toHaveText('1');
+  const tasks = summary.locator('.oc-scan-distribution-row').filter({ has: page.getByText('אוטומטית', { exact: true }) });
+  await expect(tasks.locator('bdi')).toHaveText('2 / 2');
+  const byKind = page.getByRole('region', { name: 'לפי סוג צג' });
+  await expect(byKind.getByRole('row', { name: /^משאבה/ }).locator('td')).toHaveText(['2','1','0','1','0']);
+  await expect(byKind.getByRole('row', { name: /^קילומטראז׳/ }).locator('td')).toHaveText(['1','1','0','0','0']);
+  const byAttempt = page.getByRole('region', { name: 'לפי מספר הניסיון' });
+  await expect(byAttempt.getByRole('row', { name: /^ניסיון 1\b/ }).locator('td')).toHaveText(['2','1','0','1','0']);
+  await expect(byAttempt.getByRole('row', { name: /^ניסיון 2\b/ }).locator('td')).toHaveText(['1','1','0','0','0']);
+  // Inspect each exception in the same filtered details view, still reading image
+  // evidence only when the admin explicitly requests it.
+  await summary.getByRole('link', {name:/^ללא זיהוי:/}).click();
+  await expect(page.getByLabel('סוג סיום ניסיון', { exact:true })).toHaveValue('failed');
+  await expect(page.getByText('ניסיון אחד', { exact:true })).toBeVisible();
+  await page.getByRole('button', {name:'פרטים',exact:true}).click();
+  await expect(page.getByRole('heading', {name:'פרטי ניסיון · ללא מסירה'})).toBeVisible();
+  const unreadable = page.locator('.admin-scan-problem');
+  await expect(unreadable).toContainText('287.60|40.000');
+  await expect(unreadable.locator('img')).toHaveCount(0);
+  await page.getByRole('button', {name:'איפוס מסננים'}).click();
+  await expect(page.getByLabel('סוג סיום ניסיון', { exact:true })).toHaveValue('');
+  await page.getByLabel('תוצאת הסריקה').selectOption('corrected');
+  await expect(page.getByText('ניסיון אחד', { exact:true })).toBeVisible();
+  await page.getByRole('button', { name: 'פרטים', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'פרטי ניסיון · שונה בשמירה' })).toBeVisible();
+  const corrected = page.locator('.admin-scan-problem');
   await expect(corrected).toContainText('128451'); await expect(corrected).toContainText('128450');
+  await expect(corrected.locator('img')).toHaveCount(0);
   await corrected.getByRole('button', { name: 'הצגת מה שהמנוע ראה', exact: true }).click();
   await expect(corrected.locator('img')).toHaveCount(1);
-  expect(await corrected.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalHeight === 64)).toBe(true);
+  await expect.poll(() => corrected.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalHeight === 64)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
