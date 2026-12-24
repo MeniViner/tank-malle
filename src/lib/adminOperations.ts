@@ -170,15 +170,20 @@ export async function loadOperations(parent: AbortSignal): Promise<Source<Operat
 }
 
 const disabledGithub = () => Promise.resolve({ status: 'disabled' } as const);
-export function loadGithub(parent: AbortSignal) {
+function githubSource<T>(parent: AbortSignal, path: string, normalize: (data: unknown) => T) {
   const localOnly = import.meta.env.VITE_LOCAL_CARE === '1' || import.meta.env.MODE === 'unified-preview';
-  const github = <T>(path: string, normalize: (data: unknown) => T) => localOnly ? disabledGithub()
-    : source(async () => normalize(await readJson(`${GITHUB_API}/${path}`, withDeadline(parent))));
-  const runs = (data: unknown) => {
-    const entries = (data as { workflow_runs?: GithubRun[] }).workflow_runs;
-    if (!Array.isArray(entries)) throw new Error('Invalid Actions response');
-    return entries.filter(row => Number.isSafeInteger(row.id) && typeof row.name === 'string' && typeof row.path === 'string');
-  };
+  return localOnly ? disabledGithub() : source(async () => normalize(await readJson(`${GITHUB_API}/${path}`, withDeadline(parent))));
+}
+function runs(data: unknown) {
+  const entries = (data as { workflow_runs?: GithubRun[] }).workflow_runs;
+  if (!Array.isArray(entries)) throw new Error('Invalid Actions response');
+  return entries.filter(row => Number.isSafeInteger(row.id) && typeof row.name === 'string' && typeof row.path === 'string');
+}
+export function loadScheduledJobs(parent: AbortSignal) {
+  return githubSource(parent, 'actions/runs?branch=main&event=schedule&per_page=30', runs);
+}
+export function loadGithub(parent: AbortSignal) {
+  const github = <T>(path: string, normalize: (data: unknown) => T) => githubSource(parent, path, normalize);
   return {
     main: github('commits/main', data => {
       const row = data as { sha?: string; commit?: { message?: string; committer?: { date?: string } } };
@@ -186,7 +191,7 @@ export function loadGithub(parent: AbortSignal) {
       return { sha: row.sha, message: row.commit?.message?.split('\n')[0] ?? '', date: row.commit?.committer?.date };
     }),
     runs: github('actions/runs?per_page=16', runs),
-    scheduled: github('actions/runs?branch=main&event=schedule&per_page=30', runs),
+    scheduled: loadScheduledJobs(parent),
     issues: github('issues?state=open&sort=updated&direction=desc&per_page=20', data => {
       if (!Array.isArray(data)) throw new Error('Invalid issues response');
       return (data as GithubIssue[]).filter(row => Number.isSafeInteger(row.number) && typeof row.title === 'string');

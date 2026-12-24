@@ -191,3 +191,26 @@
 .oc-filter-grid select, .oc-filter-actions button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: .5rem; padding: .4rem .6rem; min-height: 40px; }
 .oc-filter-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 .oc-filter-actions button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+
+/* Operational scan report: same canvas and tokens as the existing admin. */
+.oc-scan-summary { display: grid; gap: .65rem; }
+.oc-scan-summary h3 { margin: .5rem 0 0; font-size: 14px; font-weight: 720; }
+.oc-scan-summary .oc-note { padding: 0; }
+.oc-scan-metrics, .oc-scan-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px; }
+.oc-scan-metrics > div, .oc-scan-count { min-width: 0; display: grid; align-content: start; gap: 4px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.oc-scan-metrics bdi, .oc-scan-count bdi { font-size: 23px; line-height: 1.2; font-weight: 730; }
+.oc-scan-metrics span, .oc-scan-count span { font-size: 12px; color: var(--ink-2); }
+.oc-scan-metrics small { font-size: 11px; color: var(--ink-2); }
+.oc-scan-distribution { display: grid; gap: 8px; }
+.oc-scan-distribution-row { display: grid; grid-template-columns: minmax(95px, 1fr) minmax(42px, 1.4fr) minmax(52px, auto); align-items: center; gap: 10px; font-size: 12px; }
+.oc-scan-distribution-row bdi { text-align: left; }
+.oc-scan-distribution-row [data-class=confirmed] { background: var(--better); }
+.oc-scan-distribution-row [data-class=manual], .oc-scan-distribution-row [data-class=legacy] { background: var(--ink-3); }
+.oc-scan-distribution-row [data-class=failed] { background: var(--danger); }
+.oc-scan-exceptions { display: flex; flex-wrap: wrap; gap: 8px; }
+.oc-scan-exceptions > a { border: 1px solid var(--line); padding: 8px 10px; border-radius: 7px; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.oc-scan-count:hover { background: var(--surface-2); }
+.oc-scan-breakdown .oc-table { min-width: 460px; }
+.oc-filter-grid > label { min-width: 0; overflow-wrap: anywhere; }
+.oc-filter-grid select { width: 100%; min-width: 0; max-width: 100%; }
+.oc-scan-summary, .oc-investigation, .oc-scan-breakdown { min-width: 0; max-width: 100%; }
