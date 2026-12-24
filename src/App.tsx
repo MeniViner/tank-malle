@@ -1,3 +1,4 @@
+import { TireAirReminderProvider } from "./components/fillup/TireAirReminder";
 import { isActivityDestination, isSettingsSurface } from "./lib/accountRoutes";
 import { Atmosphere } from "./components/Atmosphere";
 import { VehicleYear, ReminderDetail, IssueDetail } from "./screens/VehicleDetails";
@@ -80,7 +81,7 @@ export default function App() {
       {import.meta.env.VITE_LOCAL_CARE === "1" ? <div className="mx-auto max-w-[430px] bg-warning-soft px-3 py-1.5 text-center text-xs text-warning-ink">תצוגה מקומית · נתוני הדגמה</div> : null}
       {import.meta.env.MODE === 'native-qa' ? <div className="pt-safe bg-warning-soft text-center text-xs text-warning-ink">סביבת בדיקה</div> : null}
       <RouteScroll />
-      <Suspense fallback={<Splash />}><Shell /></Suspense>
+      <TireAirReminderProvider><Suspense fallback={<Splash />}><Shell /></Suspense></TireAirReminderProvider>
       {/* Mounted unconditionally: this is what registers the service worker,
           so the app is installable and offline-capable before sign-in too. */}
       {nativeBuild ? <Suspense fallback={null}><NativeShell /></Suspense> : <UpdatePrompt />}

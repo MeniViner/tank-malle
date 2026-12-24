@@ -1,3 +1,4 @@
+import { tireAirPrefix, tireAirKey } from "./tireAirReminder";
 import { anonymizeSharedAuthors, eraseVehicleSharing, leaveAllSharedVehicles } from "./vehicleSharing";
 import { VEHICLE_COLLECTIONS as CARE_COLLECTIONS } from "./vehicle/model";
 import {
@@ -33,7 +34,7 @@ export function clearAccountLocalStorage(uid: string): void {
   for (const key of keys) {
     if (key && ((key.startsWith("tm.cache.v") && key.includes(`.${uid}.`)) ||
       key.startsWith(`tm.fillup-draft.v1.${uid}.`) ||
-      key.startsWith(`tm.care-draft.v1.${encodeURIComponent(uid)}.`))) localStorage.removeItem(key);
+      key.startsWith(`tm.care-draft.v1.${encodeURIComponent(uid)}.`) || key.startsWith(tireAirPrefix(uid)))) localStorage.removeItem(key);
   }
 }
 /**
@@ -50,7 +51,7 @@ export async function clearAccountLocalData(uid: string, clearScanCorrections: (
 export function clearVehicleLocalDrafts(uid:string,vehicleId:string): void {
   const prefixes=[`tm.care-draft.v1.${encodeURIComponent(uid)}.${encodeURIComponent(vehicleId)}.`,`tm.fillup-draft.v1.${uid}.${vehicleId}.`];
   const keys=Array.from({length:localStorage.length},(_,i)=>localStorage.key(i));
-  for(const key of keys)if(key&&prefixes.some(prefix=>key.startsWith(prefix)))localStorage.removeItem(key);
+  for(const key of keys)if(key&&(key === tireAirKey(uid,vehicleId) || prefixes.some(prefix=>key.startsWith(prefix))))localStorage.removeItem(key);
 }
 export function finishAccountDeletion(uid: string): void {
   localStorage.removeItem(deletionKey(uid));

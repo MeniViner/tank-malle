@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("./firebase", () => ({ db: {} }));
 import { clearAccountLocalData, clearAccountLocalStorage, runAccountDeletion } from "./accountDeletion";
 import { LEGACY_SCAN_DB, LEGACY_SCAN_FLAG } from "./scan/legacyCorrections";
+import { tireAirKey } from "./tireAirReminder";
 import { careDraftKey } from "./maintenance/draft";
 
 afterEach(() => vi.unstubAllGlobals());
 it("erases every care draft for the deleted account, preserving other accounts and preferences", () => {
   const uid = "account/one";
-  const owned = [careDraftKey(uid, "v1", "serviceEvents"), careDraftKey(uid, "v2", "maintenancePlans", "edit-1"), careDraftKey(uid, "v1", "vehicleExpenses"), careDraftKey(uid, "v1", "odometerReadings")];
-  const retained = [careDraftKey(`${uid}2`, "v1", "serviceEvents"), careDraftKey("other", uid, "serviceEvents"), "tm.theme"];
+  const owned = [tireAirKey(uid, "v1"), tireAirKey(uid, "v2"), careDraftKey(uid, "v1", "serviceEvents"), careDraftKey(uid, "v2", "maintenancePlans", "edit-1"), careDraftKey(uid, "v1", "vehicleExpenses"), careDraftKey(uid, "v1", "odometerReadings")];
+  const retained = [tireAirKey(`${uid}2`, "v1"), careDraftKey(`${uid}2`, "v1", "serviceEvents"), careDraftKey("other", uid, "serviceEvents"), "tm.theme"];
   const values = new Map([...owned, ...retained].map(key => [key, "draft"]));
   vi.stubGlobal("localStorage", { get length() { return values.size; }, key: (i:number) => [...values.keys()][i], removeItem: (key:string) => values.delete(key) });
   clearAccountLocalStorage(uid);

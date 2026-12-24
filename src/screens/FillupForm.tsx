@@ -1,3 +1,4 @@
+import { useTireAir } from "../components/fillup/tireAirContext";
 import { bits, type Origins } from '../lib/scan/sampleStats';
 import { savedOrigins } from '../lib/scan/provenance';
 import "../fillup-design.css";
@@ -494,6 +495,7 @@ function FillupEditor({
     const next = { ...book, [attempt.kind]: count, samples: keep ? [...book.samples, {...entry,partial:!!partial}].slice(-50) : book.samples };
     scanBookRef.current = next; setScanBook(next);
   }, [user,activeVehicle?.sharedAccess]);
+  const tireAir = useTireAir();
   const [saved, setSaved] = useState<SavedSession | null>(null);
   const committedSaved = useRef<SavedSession | null>(null);
   useLayoutEffect(() => { committedSaved.current = saved; }, [saved]);
@@ -1039,8 +1041,13 @@ function FillupEditor({
 
   function finishSaved() {
     if (!saved || !saved.submission.isCurrent()) return;
-    transferRemainingUndo(saved);
-    navigate("/", { replace: true });
+    const leave = () => {
+      if (!saved.submission.isCurrent()) return;
+      transferRemainingUndo(saved);
+      navigate("/", { replace: true });
+    };
+    if (saved.result.written.energyUnit !== "kWh" && tireAir?.presentAtFinish(saved.result.written.id, leave)) return;
+    leave();
   }
 
   async function save() {
@@ -1267,6 +1274,9 @@ function FillupEditor({
     onBack={() => navigate("/vehicle", { replace: true })} action={{ label: "לבחירת רכב", onClick: () => navigate("/vehicle") }} />;
   if (saved) return <FillupSaved result={saved.result} units={settings.units} deadline={saved.deadline}
     secondsLeft={Math.max(0, Math.ceil((saved.deadline - clock) / 1000))} writeState={writeState}
+    tireAirSetup={tireAir?.enabled && saved.result.written.energyUnit !== "kWh" ? {
+      configured: tireAir.configured, onOpen: () => tireAir.openSetup(saved.result.written.id),
+    } : undefined}
     undoBusy={undoBusy} onUndo={() => void undoSaved(saved, true)} onDone={finishSaved}
     onReviewWrite={() => navigate("/settings/unsynced")} canConfirm={writeState === "accepted" && clock >= saved.deadline && saved.lock.action === "idle"}
     pumpDifferent={pumpDifferent} pumpPrice={confirmedPumpPrice} onPumpPrice={value => { setConfirmedPumpPrice(value); setPumpError(null); }}

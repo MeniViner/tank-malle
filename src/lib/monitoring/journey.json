@@ -20,6 +20,11 @@
     "ota_channel_missing": "פתיחות ללא ערוץ עדכון תואם למעטפת"
   },
   "driving": {
+    "tire_air_enabled": "הפעלות תזכורת ללחץ אוויר",
+    "tire_air_shown": "הצגות תזכורת ללחץ אוויר",
+    "tire_air_done": "סימוני מילוי אוויר",
+    "tire_air_snoozed": "דחיות תזכורת בחמש דקות",
+    "tire_air_next_refuel": "דחיות תזכורת לתדלוק הבא",
     "car_quick_seen": "פתיחות רישום תדלוק ברכב",
     "car_draft_saved": "טיוטות תדלוק שנשמרו ברכב",
     "car_insights_seen": "סנכרונים עם צפייה בתובנות ב־Android Auto",
