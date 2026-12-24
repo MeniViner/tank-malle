@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { black, playbackFrame } from '../../lib/scan/capture';
 import type { Diagnostic } from '../../lib/scan/confirmation';
 import { CameraView, type CameraStatus } from './CameraView';
-import { cameraFrameCrop, createCameraZoom } from './cameraZoom';
+import { cameraFrameCrop, createCameraZoom, digitalCrop } from './cameraZoom';
 import type { CameraZoomState } from './cameraZoom';
 
 /** The camera samples until two consecutive frames agree. Every effect owns
@@ -107,7 +107,7 @@ export function LiveCamera({ onFailure,onFrame,onClose,onReset,onDiagnostic,wait
         lastId=id;
         lastFrame=performance.now();
         const maximum=sampledFrames%4<2?960:1920;
-        const crop=cameraFrameCrop(input.videoWidth,input.videoHeight,current?.mode==='digital'?current.value:1,maximum);
+        const crop=cameraFrameCrop(input.videoWidth,input.videoHeight,digitalCrop(current),maximum);
         canvas.width=crop.width;canvas.height=crop.height;
         context.drawImage(input,crop.sx,crop.sy,crop.sw,crop.sh,0,0,crop.width,crop.height);
         const image=context.getImageData(0,0,canvas.width,canvas.height);

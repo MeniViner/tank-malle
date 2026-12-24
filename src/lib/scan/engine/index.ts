@@ -6,6 +6,7 @@ import { bands, magnify, strongInk, tintRetry } from './bands';
 import { readStrip } from './decode';
 import { oneApart, skipsVolumeRow, wordsOf } from './read';
 import { black } from '../capture';
+import { odometerSuggestions } from './odometerSuggestions';
 /**
  * The app's one display reader. Code only: no trained model, no network.
  * It answers only when it is confident; otherwise the person types the number.
@@ -34,7 +35,7 @@ export type DisplaySample = {
 };
 /** Where a row that was read sits in the picture, as fractions of its width and height (for showing it). */
 export type FoundRegion = { cx: number; cy: number; angle: number; width: number; height: number };
-export type DisplayResult = ({ status: 'read'; values: DisplayReading; confidence: number; review?: 'rival'|'uncertain'|'arithmetic'; regions?: FoundRegion[] } | { status: 'unreadable'; candidates?: number; failure?: 'timeout'|'invalid'|'worker'|'cancelled' }) & { sample?: DisplaySample; localCandidate?:DisplayReading; cloudCrop?: Gray };
+export type DisplayResult = ({ status: 'read'; values: DisplayReading; confidence: number; review?: 'rival'|'uncertain'|'arithmetic'; regions?: FoundRegion[] } | { status: 'unreadable'; candidates?: number; failure?: 'timeout'|'invalid'|'worker'|'cancelled' }) & { sample?: DisplaySample; localCandidate?:DisplayReading; odometerChoices?:string[]; cloudCrop?: Gray };
 export type DisplayOptions = { sample?: boolean; cloudCrop?: boolean; accept?: Partial<Accept> | null };
 
 /** Largest picture the engine is given, in pixels. */
@@ -135,6 +136,11 @@ export function recognizeDisplay(image: RGBA, kind: DisplayKind, context: ScanCo
           answer={status:'read',values:guess,confidence,review:'uncertain'};
         }
       }
+    }
+    if (answer.status==='unreadable'||answer.review|| (context.lastOdometer && guess && 'odometer' in guess &&
+      (Number(guess.odometer)<context.lastOdometer || Number(guess.odometer)>context.lastOdometer+5000))) {
+      const choices=odometerSuggestions(result.odometer,context.lastOdometer);
+      if(choices.length)answer.odometerChoices=choices;
     }
     for (const o of result.odometer) if (rows.length < 3 && !rows.some(r => sameRowOf(r.word, o.word))) rows.push({ role: 'odometer', word: o.word, text: o.text, confidence: o.confidence });
   } else {

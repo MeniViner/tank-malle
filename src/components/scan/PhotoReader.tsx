@@ -29,7 +29,7 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
   const generation=useRef(0),worker=useRef<Worker|null>(null),pending=useRef<((result:DisplayResult)=>void)|null>(null);
   const [hint,setHint]=useState('');
   const evidence=useRef<Evidence|undefined>(undefined);
-  const [offer,setOffer]=useState<{value:string;alternative?:string;reject:()=>void;confirm:()=>void}|null>(null);
+  const [offer,setOffer]=useState<{value:string;alternative?:string;choices?:string[];reject:()=>void;confirm:(value?:string)=>void}|null>(null);
   useLayoutEffect(()=>{if(offer)trace.current.presented=true;},[offer]);
   const offerTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const journal=(context?.lastOdometer??0)>0,report=useRef(onAttempt),finish=useRef(()=>{});
@@ -99,7 +99,7 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
     }
     if(camera.current?.cloudReading===null)setCloudMiss(true);
   }
-  function requestReview(reading:DisplayReading,deliver:()=>void,alternative?:DisplayReading){
+  function requestReview(reading:DisplayReading,deliver:(selected:DisplayReading)=>void,alternative?:DisplayReading,choices?:readonly string[]){
     const start=performance.now(),token=generation.current;
     const key=reviewKey(reading);
     const value='odometer' in reading?reading.odometer:display(reading);
@@ -121,11 +121,12 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
       setMessage('אפשר לבחור תמונה אחרת או להקליד ידנית');
     }
     offerTimer.current=timer;
-    setOffer({value,alternative:alternative?display(alternative):undefined,reject:()=>dismiss('rejected'),confirm:()=>{
+    const options='odometer' in reading && choices?.length ? [...new Set([value,...choices])].slice(0,3) : undefined;
+    setOffer({value,choices:options,alternative:alternative?display(alternative):undefined,reject:()=>dismiss('rejected'),confirm:(selected)=>{
       if(!current()||document.hidden)return;
       if(performance.now()-start>=10000){dismiss('expired');return;}
       measure('confirmMs',performance.now()-start);
-      clearTimeout(timer);offerTimer.current=undefined;setOffer(null);deliver();
+      clearTimeout(timer);offerTimer.current=undefined;setOffer(null);deliver(selected && options?.includes(selected) ? {odometer:selected} : reading);
     }});
   }
   useLayoutEffect(()=>{
@@ -254,9 +255,19 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
     }
     const event=diagnostic(result,decision.action,hadEvidence);
     if(event!=='automatic')onDiagnostic?.(event);
-    if(event==='conflict'||event==='weak')setHint('מרכזו צג אחד במסגרת');
+    if(event==='conflict'||event==='weak')setHint('מחפשים קריאה ברורה · מרכזו צג אחד');
     if(event==='timeout')setHint('נסו תמונה מהגלריה');
 
+    // A selected history-ranked alternative is a human-entered reading, not
+    // a verified raw engine match; keep the original optical evidence intact.
+    const deliverReviewedChoice=(selected:DisplayReading)=>{
+      if(token!==generation.current||!isActive())return;
+      generation.current++;
+      measure('manual');onDiagnostic?.('manual');
+      endCamera(result,false,'manual');
+      onPhotoMetadata?.({takenAt:null,position:null},kind,true);
+      onRead(selected,true);
+    };
     if(result.status==='read'){
       const deliver=(explicit=false)=>{
         if(token!==generation.current||!isActive())return;
@@ -271,7 +282,10 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
       };
       if(decision.action==='deliver'){deliver();return true;}
       if(decision.action==='suggest'){
-        requestReview(result.values,()=>deliver(true));
+        requestReview(result.values,selected=>{
+          if(reviewKey(selected)===reviewKey(result.values)){deliver(true);return;}
+          deliverReviewedChoice(selected);
+        },undefined,result.odometerChoices);
       }
     }
     if(decision.action==='expired'||decision.action==='duplicate')return false;
@@ -314,14 +328,21 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
           measure('delivered');onRead(reading,true);
         };
         if(trace.current.reason!=='none'){
-          requestReview(reading,()=>deliverCloud(true),
-            trace.current.reason==='disagreement'?result.sample?.guess??result.localCandidate:undefined);
+          requestReview(reading,selected=>{
+            if(reviewKey(selected)===reviewKey(reading))deliverCloud(true);else deliverReviewedChoice(selected);
+          },trace.current.reason==='disagreement'?result.sample?.guess??result.localCandidate:undefined,result.odometerChoices);
           return false;
         }
         deliverCloud();
         return true;
       }
       if (session.cloudReading === null) setCloudMiss(true);
+    }
+    if(kind==='odometer' && result.status==='unreadable' && result.odometerChoices?.length &&
+      session && session.frames>=2 && Date.now()-session.start>=5000 &&
+      decision.action!=='gap' && token===generation.current && isActive()){
+      trace.current.reason='uncertain';trace.current.decision='suggest';
+      requestReview({odometer:result.odometerChoices[0]},deliverReviewedChoice,undefined,result.odometerChoices);
     }
     return false;
   }
@@ -371,6 +392,10 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
       cloudReading = generated ? (suggestion ?? null) : undefined;
       if (token !== generation.current) return;
 
+      const deliverChoice=(selected:DisplayReading)=>{
+        if(!active()||still.current!==complete)return;
+        measure('manual');complete('manual');onDiagnostic?.('manual');onRead(selected,false);
+      };
       const values=result.status==='read'?result.values:cloudReading;
       if(values){
         if(blocked.current.value===reviewKey(values) && performance.now()<blocked.current.until){
@@ -386,13 +411,20 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
         };
         if(result.status==='read')trace.current.reason=reviewReason(values,context?.lastOdometer??0,result.review);
         if(trace.current.reason!=='none'){
-          requestReview(values,()=>deliver(true),
-            trace.current.reason==='disagreement'?result.sample?.guess??result.localCandidate:undefined);
+          requestReview(values,selected=>{
+            if(reviewKey(selected)===reviewKey(values))deliver(true);else deliverChoice(selected);
+          },trace.current.reason==='disagreement'?result.sample?.guess??result.localCandidate:undefined,result.odometerChoices);
           if(!offerTimer.current)complete('rejected');
           return;
         }
         if(result.status==='read'&&result.regions?.length){setFound(result.regions);await new Promise(resolve=>setTimeout(resolve,window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:650));}
         deliver();return;
+      }
+      if(kind==='odometer' && result.odometerChoices?.length){
+        trace.current.reason='uncertain';trace.current.decision='suggest';
+        requestReview({odometer:result.odometerChoices[0]},deliverChoice,undefined,result.odometerChoices);
+        if(!offerTimer.current)complete('rejected');
+        return;
       }
       complete('failed');
       setMessage('הספרות עדיין לא ברורות מספיק. נסו לצלם מקרוב.');
@@ -426,15 +458,17 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
         {found?found.map((region,i)=><span key={i} className="scan-found-box" data-testid="scan-found-box" style={{left:`${region.cx*100}%`,top:`${region.cy*100}%`,width:`${region.width*100}%`,height:`${region.height*100}%`,transform:`translate(-50%,-50%) rotate(${region.angle}deg)`,animationDelay:`${i*.12}s`}}/>):null}
       </div>
       {found?null:<><span className="scan-reading-grid"/><span className="scan-reading-beam"/></>}<span className="scan-reading-corners"/>
-      <span className="scan-reading-label">{found?<>נמצא!</>:<><span className="scan-reading-dots"><i/><i/><i/></span>קוראים את הספרות</>}</span></div>:
-     cameraOpen ? <LiveCamera onFailure={captureFailure} waiting={!!offer} hint={hint} onDiagnostic={onDiagnostic} onReset={invalidateFrames} onFrame={frame} onClose={closeCamera}/> : null}
+      <span className="scan-reading-label">{found?<>נמצא!</>:<><span className="scan-reading-dots"><i/><i/><i/></span>{readingCloud?'בודקים זיהוי נוסף…':'קוראים את הספרות…'}</>}</span></div>:
+     cameraOpen ? <LiveCamera onFailure={captureFailure} waiting={!!offer} hint={readingCloud?'בודקים זיהוי נוסף…':hint} onDiagnostic={onDiagnostic} onReset={invalidateFrames} onFrame={frame} onClose={closeCamera}/> : null}
     {offer && <div className="scan-message" role="group" aria-label={kind==='pump'?'הצעת משאבה':'הצעת קילומטראז׳'}>
-      <p role="status">{kind==='pump'?'בדקו את הסכום והליטרים מול המשאבה':'הצעה בלבד · בדקו מול מד המרחק'}</p>
+      <p role="status">{kind==='pump'?'בדקו את הסכום והליטרים מול המשאבה':offer.choices?'איזו קריאה מופיעה במד המרחק?':'הצעה בלבד · בדקו מול מד המרחק'}</p>
       {offer.alternative && (offer.alternative===offer.value
         ? <p>יש הבדל באגורות בין הזיהויים. בדקו את הסכום המדויק בטופס לפני השמירה.</p>
         : <p>הזיהוי המקומי שונה · <bdi>{offer.alternative}</bdi></p>)}
-      <Button size="sm" onClick={offer.confirm}>אישור <bdi>{offer.value}</bdi>{kind==='odometer'?' ק״מ':''}</Button>
-      <Button size="sm" variant="ghost" onClick={offer.reject}>דחייה</Button>
+      {offer.choices ? <div className="scan-odometer-choices">{offer.choices.map(value=>
+        <Button key={value} variant="secondary" size="sm" onClick={()=>offer.confirm(value)}><bdi>{value}</bdi> ק״מ</Button>)}</div> :
+        <Button size="sm" onClick={()=>offer.confirm()}>אישור <bdi>{offer.value}</bdi>{kind==='odometer'?' ק״מ':''}</Button>}
+      <Button size="sm" variant="ghost" onClick={offer.reject}>{offer.choices?'אף אחת מהן':'דחייה'}</Button>
       <Button size="sm" variant="ghost" onClick={()=>{offer.reject();blocked.current.until=0;setMessage("");}}>סריקה מחדש</Button>
     </div>}
     <div className="scan-sources">

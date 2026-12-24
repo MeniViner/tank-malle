@@ -8,3 +8,27 @@
 - Cumulative field exports imported read-only from the phone: latest contains 80 labelled images and 423 attempt records, including 7 newly labelled images versus the previous export. All 80 source-image hashes match. Joined against the original reference: 77 verified, 3 requiring adjudication. These are a deliberately hard odometer-review dataset, not a random sample of production trips. Raw evidence, identifiers, source photos and credentials remain local and are not committed. No unvalidated learned models are enabled.
 - Initial local integration checks: 1,691 unit tests passed (7 documented skips), 313 Firestore Rules tests passed, 18 focused Chromium tests passed, production build and lint passed (20 warnings, existing budget). Final checks must be repeated for the exact release commit.
 - Release gates: exact commit CI green, signed APK/AAB verification and native test, live rules compatibility for added scan evidence/provenance, no destructive install on an existing Play-signed device. Physical Android Auto host and camera behavior still require field validation. Preserve rollback and do not discard the preexisting worktrees.
+
+## Follow-up: physical phone OCR feedback (24 Dec, 12:58 local)
+
+Pulled the cumulative reviewer export privately: 105 answers, 516 attempts;
+25 new answers (24 match the independent reference, one requires adjudication),
+93 new attempts, of which 46 completed and 47 interrupted. All 105 original
+reviewer assets match their SHA-256 keys. Four documented view/zoom recoveries
+across the cumulative study (one in the new answers). No private data or images
+are committed. Offline whole-frame replay on the 24 new reference-matched hard
+cases, without simulated journal history or cloud, abstained on all 24 (21
+eligible cloud crops, median 1008 ms). This is a failure-selected dataset,
+not an accuracy estimate for normal scans.
+
+Product changes use the existing Engine 11 and two-step scan. Camera zoom now
+supports up to 12× centered digital crop and up to 20× combined zoom where the
+physical track supports it. Preview and worker use the same crop, and pending
+frames are invalidated on zoom changes. A weak full odometer row with actual
+optical alternatives can offer up to three journal-ranked readings after
+local recovery (and eligible cloud fallback); never auto-accept an inferred
+digit, never turn a typed guess into verified optical evidence. No fabricated
+confidence percentages. Manual input pre-fills only the stable prefix on focus,
+with history loaded and no following record; near a thousand boundary (last
+200 km) leave the entire field available. Prefix alone is neither persisted nor
+saved. Existing single-choice review remains when no alternatives are present.

@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { PumpDisplay, PumpDisplayRow } from "../DesignPrimitives";
 import { Segmented, Toggle } from "../Segmented";
 import { ConsumptionValue, NumRun, NumericText, Quantity } from "../Fmt";
@@ -47,6 +47,11 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
   warnings, evaluation, units, endChoice, onEndChoice, shaking, totalRef, autoFocus,
   historyComplete, tankFields = true, continuityBreak, onContinuityChange, onReviewCapacity,
 }: FillupEssentialsProps) {
+  const [offerPrefix, setOfferPrefix] = useState(false);
+  const previous = bounds.min;
+  const prefix = historyComplete && bounds.max === null && previous !== null &&
+    Number.isSafeInteger(previous) && previous >= 1000 && previous % 1000 < 800
+    ? String(previous).slice(0, -3) : "";
   // A long odometer jump or an implausible consumption is what an unrecorded refuel looks like.
   const suggestsMissed = warnings.some(warning => warning.field === "odometer" || warning.field === "consumption");
   const authored = new Set(receipt.authored);
@@ -89,8 +94,10 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
             ? `המחיר לליטר חייב להיות עד ${price(FILLUP_LIMITS.pricePerLiterMax)}` : errors.pricePerLiter}</NumericText> : undefined}
           caption={priceDerived ? "חושב מהסכום ומהליטרים" : authored.has("pricePerLiter") ? "המחיר שהקלדתם" : priceCaption} />
         <PumpDisplayRow id="fillup-odometer" data-testid="fillup-odometer" label="קילומטראז׳" unit="ק״מ"
-          inputMode="numeric" value={odometer} placeholder={bounds.min !== null ? String(bounds.min) : "0"}
-          onChange={event => onOdometerChange(event.currentTarget.value)}
+          inputMode="numeric" value={odometer || (offerPrefix ? prefix : "")} placeholder={bounds.min !== null ? String(bounds.min) : "0"}
+          onFocus={() => { if (!odometer) setOfferPrefix(true); }}
+          onBlur={() => setOfferPrefix(false)}
+          onChange={event => { setOfferPrefix(false); onOdometerChange(event.currentTarget.value); }}
           error={rangeCaption ?? (errors.odometer ? <NumericText>{errors.odometer}</NumericText> : undefined)}
           caption={previousCaption} />
       </PumpDisplay>

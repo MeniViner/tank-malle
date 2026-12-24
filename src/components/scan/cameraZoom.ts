@@ -6,9 +6,15 @@ export interface CameraZoomState {
   step: number;
   value: number;
   busy: boolean;
+  /** Additional centered crop beyond the actual camera zoom. */
+  crop?: number;
+  cameraMax?: number;
 }
 type ZoomTrack = Pick<MediaStreamTrack, 'getCapabilities' | 'getSettings' | 'getConstraints' | 'applyConstraints'>;
-const digitalZoom = (): CameraZoomState => ({ mode: 'digital', min: 1, max: 4, step: .1, value: 1, busy: false });
+export const MAX_DIGITAL_ZOOM = 12;
+const MAX_COMBINED_ZOOM = 20;
+const digitalZoom = (): CameraZoomState => ({ mode: 'digital', min: 1, max: MAX_DIGITAL_ZOOM, step: .1, value: 1, busy: false });
+export const digitalCrop = (state?: CameraZoomState | null) => state?.mode === 'digital' ? state.value : state?.crop ?? 1;
 
 function initialZoom(track: ZoomTrack): CameraZoomState {
   try {
@@ -16,9 +22,10 @@ function initialZoom(track: ZoomTrack): CameraZoomState {
     const value = track.getSettings().zoom;
     if (range && Number.isFinite(range.min) && Number.isFinite(range.max) && range.min > 0 && range.max > range.min
       && typeof value === 'number' && Number.isFinite(value) && value >= range.min && value <= range.max) {
-      const max = Math.max(value, Math.min(range.max, 8));
+      const cameraMax = Math.max(value, Math.min(range.max, MAX_COMBINED_ZOOM));
+      const max = Math.max(cameraMax, Math.min(MAX_COMBINED_ZOOM, cameraMax * MAX_DIGITAL_ZOOM));
       const step = range.step && Number.isFinite(range.step) && range.step > 0 ? range.step : .1;
-      if (max > range.min) return { mode: 'camera', min: range.min, max, step, value, busy: false };
+      if (max > range.min) return { mode: 'camera', min: range.min, max, cameraMax, step, value, busy: false };
     }
   } catch { /* Older browsers can expose methods that still throw. */ }
   return digitalZoom();
@@ -41,7 +48,8 @@ export function createCameraZoom(track: ZoomTrack, changed: (state: CameraZoomSt
     applying = true;
     try {
       while (!disposed && state.mode === 'camera' && (state.busy || state.value !== applied)) {
-        const target = state.value;
+        const desired = state.value;
+        const target = Math.min(desired, state.cameraMax ?? state.max);
         // Preserve capture dimensions/facing mode and any other active constraints.
         const zoomConstraint: MediaTrackConstraintSet & { zoom: number } = { zoom: target };
         const constraints = { ...track.getConstraints() } as MediaTrackConstraints & { zoom?: ConstrainDouble };
@@ -51,7 +59,7 @@ export function createCameraZoom(track: ZoomTrack, changed: (state: CameraZoomSt
           delete next.zoom;
           return next;
         }).filter(previous => Object.keys(previous).length > 0);
-        await track.applyConstraints({ ...constraints, advanced: [...advanced, zoomConstraint] });
+        if (target !== applied) await track.applyConstraints({ ...constraints, advanced: [...advanced, zoomConstraint] });
         if (disposed) return;
         const actual = track.getSettings().zoom;
         // Some browsers silently ignore advanced constraints. Never report that as zoom.
@@ -59,7 +67,10 @@ export function createCameraZoom(track: ZoomTrack, changed: (state: CameraZoomSt
           throw new Error('zoom-not-applied');
         }
         applied = target;
-        if (state.value === target) publish({ ...state, busy: false });
+        if (state.value === desired) {
+          publish({ ...state, crop: Math.max(1, desired / actual), busy: false });
+          break;
+        }
       }
     } catch {
       if (!disposed) publish(digitalZoom());
@@ -81,7 +92,7 @@ export function createCameraZoom(track: ZoomTrack, changed: (state: CameraZoomSt
 /** Matches a centered CSS scale exactly, keeping the full video aspect ratio.
  * Output is downsampled only after cropping, never from an unzoomed frame. */
 export function cameraFrameCrop(width: number, height: number, zoom: number, maximum: number) {
-  const factor = Number.isFinite(zoom) ? Math.min(4, Math.max(1, zoom)) : 1;
+  const factor = Number.isFinite(zoom) ? Math.min(MAX_DIGITAL_ZOOM, Math.max(1, zoom)) : 1;
   const sw = width / factor, sh = height / factor;
   const ratio = Math.min(1, maximum / Math.max(sw, sh));
   return { sx: (width - sw) / 2, sy: (height - sh) / 2, sw, sh, width: Math.max(1, Math.round(sw * ratio)), height: Math.max(1, Math.round(sh * ratio)) };
