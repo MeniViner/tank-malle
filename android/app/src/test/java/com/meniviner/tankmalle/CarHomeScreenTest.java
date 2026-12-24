@@ -242,7 +242,7 @@ public class CarHomeScreenTest {
         assertEquals(androidx.car.app.CarContext.ACTION_NAVIGATE,navigation.getAction());
         assertEquals("geo:32.09,34.78?q="+android.net.Uri.encode("תחנת הבית"),navigation.getDataString());
         var action = details.getPane().getActions().get(1).getOnClickDelegate();
-        assertTrue(action.isParkedOnly());
+        assertFalse(action.isParkedOnly());
         click(action);
         var comparison = (ListTemplate)Bundleable.create(latest().onGetTemplate()).get();
         var rows = comparison.getSingleList().getItems();
@@ -262,7 +262,7 @@ public class CarHomeScreenTest {
         configuration.screenHeightDp = 550;
         home.setWindow(configuration);
         var tabs = (TabTemplate)Bundleable.create(home.onGetTemplate()).get();
-        assertEquals(3, tabs.getTabs().size());
+        assertEquals(4, tabs.getTabs().size());
         var large = (GridSection)((SectionedItemTemplate)tabs.getTabContents().getTemplate()).getSections().get(0);
         assertEquals(GridSection.ITEM_SIZE_MEDIUM, large.getItemSize());
         assertEquals(3,large.getItemsDelegate().getSize());
@@ -307,15 +307,19 @@ public class CarHomeScreenTest {
         CarDashboardPlugin.state(app).edit().putString("dashboard",data.toString()).commit();
         var home=screen(StationCarScreen.Page.HOME);
         locate(home,32.09);
-        for(String id:List.of("STATIONS","QUICK","HOME")) {
+        for(String id:List.of("STATIONS","FUEL","QUICK","HOME")) {
             var tabs=(TabTemplate)home.onGetTemplate();
-            assertEquals(3,tabs.getTabs().size());
+            assertEquals(4,tabs.getTabs().size());
             tabs.getTabCallbackDelegate().sendTabSelected(id,new OnDoneCallback(){});
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             var selected=(TabTemplate)home.onGetTemplate();
             assertEquals(id,selected.getActiveTabContentId());
             var rows=((ListTemplate)selected.getTabContents().getTemplate()).getSingleList().getItems();
             if(id.equals("STATIONS")) assertTrue(rows.size()>=3);
+            if(id.equals("FUEL")) {
+                assertEquals("טווח נסיעה",((Row)rows.get(0)).getTitle().toString());
+                assertFalse(rows.toString().contains("450"));
+            }
             if(id.equals("QUICK")) {
                 assertEquals(1,rows.size());
                 assertTrue(((Row)rows.get(0)).getOnClickDelegate().isParkedOnly());
@@ -327,6 +331,101 @@ public class CarHomeScreenTest {
                     assertEquals(title,((Row)rows.get(index++)).getTitle().toString());
             }
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Item> List<T> sectionItems(Section<T> section) {
+        var items=new java.util.ArrayList<T>();
+        int size=section.getItemsDelegate().getSize();
+        if(size==0) return items;
+        section.getItemsDelegate().requestItemRange(0,size-1,new OnDoneCallback() {
+            @Override public void onSuccess(Bundleable response) {
+                try { items.addAll((List<T>)response.get()); }
+                catch(Exception failure) { throw new AssertionError(failure); }
+            }
+        });
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(size,items.size());
+        return items;
+    }
+
+    @androidx.annotation.OptIn(markerClass=androidx.car.app.annotations.ExperimentalCarApi.class)
+    @Test public void fuelTabRestoresRealFuelSummaryOnOldAndNewTabHosts() throws Exception {
+        data.put("fuelSummary",new JSONObject().put("consumption","12.0 ק״מ לליטר")
+                .put("lastConsumption","11.0 ק״מ לליטר")
+                .put("history",new JSONArray().put(new JSONObject().put("title","תחנת בדיקה")
+                        .put("body","24/12 · 35 ליטר").put("paid","7.20\u202f₪ לליטר"))));
+        data.put("briefs",new JSONObject().put("ownership",new JSONObject().put("value","450 ₪")));
+        CarDashboardPlugin.state(app).edit().putString("dashboard",data.toString()).commit();
+        for(int api:new int[]{6,8,9}) {
+            context.updateHandshakeInfo(new HandshakeInfo("test.host",api));
+            var home=screen(StationCarScreen.Page.HOME);
+            var tabs=(TabTemplate)Bundleable.create(home.onGetTemplate()).get();
+            assertEquals(4,tabs.getTabs().size());
+            tabs.getTabCallbackDelegate().sendTabSelected("FUEL",new OnDoneCallback(){});
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            var selected=(TabTemplate)Bundleable.create(home.onGetTemplate()).get();
+            assertEquals("FUEL",selected.getActiveTabContentId());
+            Template content=selected.getTabContents().getTemplate();
+            List<Row> rows=new java.util.ArrayList<>();
+            if(content instanceof SectionedItemTemplate sections)
+                rows.addAll(sectionItems((RowSection)sections.getSections().get(0)));
+            else for(Item item:((ListTemplate)content).getSingleList().getItems()) rows.add((Row)item);
+            assertTrue(rows.stream().anyMatch(row -> row.getTitle().toString().equals("צריכת דלק לפי תדלוקים")));
+            assertTrue(rows.stream().anyMatch(row -> row.getTitle().toString().startsWith("תדלוק אחרון")));
+            assertFalse(rows.stream().anyMatch(row -> row.getTitle().toString().contains("עלות הרכב")));
+        }
+    }
+
+    @androidx.annotation.OptIn(markerClass=androidx.car.app.annotations.ExperimentalCarApi.class)
+    @Test public void priceComparisonUsesPresetsAndStructuredDatedPricesOnly() throws Exception {
+        context.updateHandshakeInfo(new HandshakeInfo("test.host",9));
+        ReflectionHelpers.setStaticField(StationCarScreen.class,"catalog",List.of(
+                new CarStations.Station("1","תחנת הבית",32.09,34.78,"",false),
+                new CarStations.Station("2","תחנה נוספת",32.1,34.8,"",false)));
+        data.getJSONArray("stations").getJSONObject(0).put("lastPricePerLiter",7.25).put("lastPriceDate","24.12");
+        data.getJSONArray("stations").put(new JSONObject().put("id","2").put("name","תחנה נוספת")
+                .put("paid","7.15").put("lastPricePerLiter",7.15).put("lastPriceDate","23.12"));
+        CarDashboardPlugin.state(app).edit().putString("dashboard",data.toString()).commit();
+        var comparison=new StationCarScreen(context,StationCarScreen.Page.ALTERNATIVES,"1",new StationCarService.AlertGate());
+        var first=(SectionedItemTemplate)Bundleable.create(comparison.onGetTemplate()).get();
+        var choices=sectionItems((ChipSection)first.getSections().get(0));
+        assertEquals(4,choices.size());
+        assertEquals("20 ל׳",choices.get(0).getTitle().toString());
+        assertFalse(choices.get(0).getOnClickDelegate().isParkedOnly());
+        assertTrue(sectionItems((RowSection)first.getSections().get(1)).get(0).getTexts().get(1).toString().contains("290.00"));
+        click(choices.get(0).getOnClickDelegate());
+        var updated=(SectionedItemTemplate)Bundleable.create(comparison.onGetTemplate()).get();
+        String estimate=sectionItems((RowSection)updated.getSections().get(1)).get(0).getTexts().get(1).toString();
+        assertTrue(estimate.contains("145.00"));
+        assertTrue(estimate.contains("24.12"));
+        var noDate=new CarStations.Station("x","test",32,34,"7.25",true,"","",7.25,"");
+        assertEquals("",StationCarScreen.recordedEstimate(noDate,20));
+        var invalid=new CarStations.Station("x","test",32,34,"7.25",true,"","",Double.NaN,"24.12");
+        assertEquals("",StationCarScreen.recordedEstimate(invalid,20));
+    }
+
+    @androidx.annotation.OptIn(markerClass=androidx.car.app.annotations.ExperimentalCarApi.class)
+    @Test public void stationFilterKeepsNavigationAndDoesNotInventPrices() throws Exception {
+        context.updateHandshakeInfo(new HandshakeInfo("test.host",9));
+        ReflectionHelpers.setStaticField(StationCarScreen.class,"catalog",List.of(
+                new CarStations.Station("1","תחנת הבית",32.09,34.78,"",false),
+                new CarStations.Station("2","תחנה ללא מחיר",32.10,34.78,"",false)));
+        var home=screen(StationCarScreen.Page.HOME);
+        locate(home,32.09);
+        var tabs=(TabTemplate)home.onGetTemplate();
+        tabs.getTabCallbackDelegate().sendTabSelected("STATIONS",new OnDoneCallback(){});
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        var template=(SectionedItemTemplate)((TabTemplate)home.onGetTemplate()).getTabContents().getTemplate();
+        assertTrue(sectionItems((RowSection)template.getSections().get(1)).stream()
+                .anyMatch(row -> row.getTitle().toString().equals("תחנה ללא מחיר")));
+        click(sectionItems((ChipSection)template.getSections().get(0)).get(2).getOnClickDelegate());
+        var filtered=(SectionedItemTemplate)((TabTemplate)home.onGetTemplate()).getTabContents().getTemplate();
+        var rows=sectionItems((RowSection)filtered.getSections().get(1));
+        assertTrue(rows.stream().anyMatch(row -> row.getTitle().toString().equals("תחנת הבית")));
+        assertFalse(rows.stream().anyMatch(row -> row.getTitle().toString().equals("תחנה ללא מחיר")));
+        click(rows.stream().filter(row -> row.getTitle().toString().equals("תחנת הבית")).findFirst().orElseThrow().getOnClickDelegate());
+        assertEquals("ניווט לתחנה",((PaneTemplate)latest().onGetTemplate()).getPane().getActions().get(0).getTitle().toString());
     }
 
     @Test public void movingDoesNotReorderTheMapUntilTheHostRequestsRefresh() {
