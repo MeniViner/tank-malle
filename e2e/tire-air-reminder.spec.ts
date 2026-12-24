@@ -53,9 +53,17 @@ test('custom interval, unchanged price step, repeat snooze, next-refuel deferral
   await page.clock.install();
   await snooze.click();
   await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
-  await page.clock.fastForward(299_000);
+  // Anchor to the persisted browser deadline, not the time at which the
+  // test runner finishes waiting for navigation. Real milliseconds keep
+  // ticking under Playwright's installed clock.
+  const dueIn = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(key => key.startsWith('tm.tire-air.v1.'))!;
+    return Number(JSON.parse(localStorage[key]).snoozedUntil) - Date.now();
+  });
+  expect(dueIn).toBeGreaterThan(290_000);
+  await page.clock.fastForward(dueIn - 8_000);
   await expect(reminder).toHaveCount(0);
-  await page.clock.fastForward(1500);
+  await page.clock.fastForward(8_001);
   await expect(reminder).toBeVisible();
   await snooze.click();
   await expect(reminder).toHaveCount(0);
