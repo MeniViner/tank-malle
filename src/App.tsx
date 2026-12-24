@@ -92,7 +92,7 @@ export default function App() {
 
 function Shell() {
   const { user, loading, signingOut } = useAuth();
-  const { ready, activeVehicle, activeVehicles, vehicles, accountDeletionPending } = useData();
+  const { ready, activeVehicle, activeVehicles, vehicles, accountDeletionPending, sharedSelectionPending } = useData();
   const firstVehicleSkipped = useFirstVehicleSkipped(user?.uid);
   const tablet = useTabletLayout();
   const location = useLocation();
@@ -153,7 +153,7 @@ function Shell() {
   // A signed-in user with no vehicle at all goes straight to the wizard —
   // except on routes that are meaningful without one (admin, legal, account),
   // which must stay reachable, or after "דלג לעכשיו" (someone without a car).
-  if (needsFirstVehicle(location.pathname, vehicles.length, firstVehicleSkipped)) return <VehicleWizard key={user.uid} firstRun />;
+  if (!sharedSelectionPending && needsFirstVehicle(location.pathname, vehicles.length, firstVehicleSkipped)) return <VehicleWizard key={user.uid} firstRun />;
 
   // Only the four primary destinations keep tabs. Pushed screens have a back control.
   const contextualTankPrefs = location.pathname === "/vehicle" && location.state?.accountReturn === "vehicle"

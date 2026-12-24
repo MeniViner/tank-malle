@@ -108,6 +108,7 @@ function HomeBody({ stats, tank, enriching, tablet }: { stats: Stats; tank: Tank
   const energy100 = ev ? energyPer100Km(tco, kmPerDay) : null;
 
   return <div ref={body} className="home-body">
+    {active?.sharedAccess?<p className="tm-vehicle-note" data-testid="home-shared-vehicle">רכב משותף · העדכונים נשמרים בחיבור לאינטרנט</p>:null}
     {active && !loading && status ? <HomeStatusLine status={status} passage={tank.estimate.expectedRefuel} /> : null}
     <HomeSpotlight items={spotlight.items} onOpen={openItem} onDismiss={spotlight.dismiss} onEmpty={focusContent} />
     {!active ? data.vehicles.length === 0 ? <section className="home-empty" data-testid="home-no-vehicle">

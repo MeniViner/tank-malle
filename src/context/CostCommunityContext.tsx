@@ -33,7 +33,7 @@ export function CostCommunityProvider({ children }: { children: ReactNode }) {
   }, [retry]);
 
   const active = !!uid && data.ready && !data.accountDeletionPending && !signingOut;
-  const sourceReady = active && sharing && !!data.activeVehicle && !source.incomplete && !data.fromCache && !data.writes.pending.length;
+  const sourceReady = active && sharing && !!data.activeVehicle && !data.activeVehicle.sharedAccess && !source.incomplete && !data.fromCache && !data.writes.pending.length;
   const payload = useMemo(() => data.activeVehicle ? costBenchmark(data.activeVehicle, tco) : null, [data.activeVehicle, tco]);
   const signature = JSON.stringify([uid, payload, data.activeVehicle?.docs, tco.windowStart]);
   const alreadyPublished = !!payload && published?.lifetime === lifetime && published.signature === signature;

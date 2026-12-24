@@ -17,7 +17,7 @@ import { CarDashboard } from '../lib/native/carDashboardPlugin';
 export function NativeCarSync() {
   const {user,signingOut} = useAuth();
   const data = useData(), vehicle = useVehicleData();
-  const scope = user && data.activeVehicle ? user.uid+'/'+data.activeVehicle.id : '';
+  const scope = user && data.activeVehicle && !data.activeVehicle.sharedAccess ? user.uid+'/'+data.activeVehicle.id : '';
   const {estimate} = useTankEstimate();
   const trips = useTripSnapshot(scope);
   const car = data.activeVehicle;

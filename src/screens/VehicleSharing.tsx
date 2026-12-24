@@ -37,13 +37,13 @@ export function VehicleSharing() {
 }
 function VehicleSharingContent() {
   const {user} = useAuth();
-  const {vehicles, demo} = useData();
+  const {vehicles, demo,setActiveVehicle} = useData();
   const uid = user?.uid ?? "";
   const location = useLocation(), navigate = useNavigate();
   const captureScope = useAccountScope(uid);
   const token = new URLSearchParams(location.search).get("invite");
   const selected = new URLSearchParams(location.search).get("vehicle");
-  const owned = vehicles.filter(v=>!v.archived&&!v.deletionPending);
+  const owned = vehicles.filter(v=>!v.sharedAccess&&!v.archived&&!v.deletionPending);
   const [vehicleId,setVehicleId]=useState(selected&&owned.some(v=>v.id===selected)?selected:owned[0]?.id??"");
   const target=owned.find(v=>v.id===vehicleId)??owned[0];
   const [email,setEmail]=useState("");
@@ -116,7 +116,7 @@ function VehicleSharingContent() {
         {visibleInvites.length>0?<><label>השם שיוצג לשותפים ולצד רשומות חדשות<input maxLength={60} value={name} onChange={e=>setName(e.target.value)} placeholder="למשל אבי"/></label>
         {visibleInvites.filter(r=>!(myRequests.rows??[]).some(q=>q.ownerUid===r.ownerUid&&q.vehicleId===r.vehicleId)&&!(myMemberships.rows??[]).some(q=>q.ownerUid===r.ownerUid&&q.vehicleId===r.vehicleId)).map(r=><div className="tm-sharing-row" key={r.id}><span>הזמנה לרכב משותף</span><button type="button" disabled={pending||!name.trim()} onClick={()=>request(r)}>בקשת גישה</button></div>)}</>:null}
         {(myRequests.rows??[]).map(r=><div className="tm-sharing-row" key={r.id}><span>בקשה ממתינה לאישור · {r.displayName}</span><button type="button" disabled={pending} onClick={()=>void perform(()=>removeShareRequest(db,r.id),"הבקשה בוטלה.")}>ביטול</button></div>)}
-        {(myMemberships.rows??[]).map(r=><div className="tm-sharing-row" key={r.id}><span>גישה מאושרת · {r.displayName}</span><button type="button" disabled={pending} onClick={()=>{if(window.confirm("לעזוב את הרכב המשותף? הרשומות נשארות ברכב."))void perform(()=>removeShareMember(db,r.id),"עזבת את השיתוף.");}}>עזיבה</button></div>)}
+        {(myMemberships.rows??[]).map(r=><div className="tm-sharing-row" key={r.id}><span>{vehicleLabel(vehicles.find(v=>v.sharedAccess?.id===r.id)??{make:"רכב",model:"משותף"})} · גישה מאושרת</span><div>{vehicles.some(v=>v.sharedAccess?.id===r.id)?<button type="button" disabled={pending} onClick={()=>void perform(async()=>{const car=vehicles.find(v=>v.sharedAccess?.id===r.id);if(!car)throw Error("הרכב אינו זמין");await setActiveVehicle(car.id);navigate("/");},"הרכב נבחר")}>פתיחת רכב</button>:null}<button type="button" disabled={pending} onClick={()=>{if(window.confirm("לעזוב את הרכב המשותף? הרשומות נשארות ברכב."))void perform(()=>removeShareMember(db,r.id),"עזבת את השיתוף.");}}>עזיבה</button></div></div>)}
         {myMemberships.rows?.length===0&&myRequests.rows?.length===0&&!visibleInvites.length?<p className="tm-vehicle-note">אין הזמנות או רכבים משותפים.</p>:null}
         <Link className="tm-vehicle-chip" to="/settings/vehicles">לרשימת הרכבים</Link>
       </section></>}

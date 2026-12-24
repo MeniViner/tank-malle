@@ -140,3 +140,10 @@ export function recordAuthorRef(record: DocumentReference, collectionName: Share
 export function recordAuthorPayload(authorUid: string, displayName: string, collectionName: SharedRecordCollection, recordId: string) {
   return { collection: collectionName, recordId, authorUid, displayName: shareDisplayName(displayName), recordedAt: serverTimestamp() };
 }
+
+export const sharedLocalVehicleId = (access: VehicleShareMember): string => "shared:" + access.id;
+export const isSharedLocalVehicleId = (id: string): boolean => id.startsWith("shared:");
+export function sharedRecordRef(db: Firestore, access: VehicleShareMember, name: SharedRecordCollection, id: string) {
+  if (!validPart(id) || !SHARED_RECORD_COLLECTIONS.includes(name)) throw Error("מזהה הרשומה אינו תקין");
+  return doc(sharedVehicleRef(db, access), name, id);
+}

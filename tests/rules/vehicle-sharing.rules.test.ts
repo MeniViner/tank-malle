@@ -11,7 +11,7 @@ beforeAll(async () => {
 },60000);
 afterAll(async () => { await env?.cleanup(); });
 const owner=()=>env.authenticatedContext('owner',{email:'owner@example.com',email_verified:true}).firestore();
-const member=()=>env.authenticatedContext('member',{email:'family@example.com',email_verified:true}).firestore();
+const member=()=>env.authenticatedContext('member',{email:'Family@EXAMPLE.com',email_verified:true}).firestore();
 const outsider=()=>env.authenticatedContext('outsider',{email:'other@example.com',email_verified:true}).firestore();
 const unverified=()=>env.authenticatedContext('unverified',{email:'family@example.com',email_verified:false}).firestore();
 const car=(db:Firestore,id='car')=>doc(db,'users','owner','vehicles',id);
@@ -101,6 +101,29 @@ describe('family vehicle sharing',()=>{
     await assertSucceeds(getDoc(fill(owner())));
     await assertSucceeds(getDoc(auth(owner())));
     await assertFails(setDoc(grant(owner()),membership())); // consumed request cannot resurrect access
+  });
+  it('allows multiple approved guests to edit canonical records without changing creator and denies access when account deletion starts',async()=>{
+    await approve();
+    // The same link may create another request, but only the owner approves it.
+    await assertSucceeds(setDoc(req(outsider(),'outsider'),request('outsider')));
+    const o=owner(),approveSecond=writeBatch(o);
+    approveSecond.set(grant(o,'outsider'),membership('outsider'));approveSecond.delete(req(o,'outsider'));
+    await assertSucceeds(approveSecond.commit());
+    const m=member(),expense=doc(car(m),'vehicleExpenses','parking');
+    const creator=doc(car(m),'recordAuthors','vehicleExpenses:parking');
+    const batch=writeBatch(m);
+    batch.set(expense,{schemaVersion:1,version:1,day:'2026-12-24',category:'parking',title:'Parking',costAgorot:1000,notes:''});
+    batch.set(creator,{collection:'vehicleExpenses',recordId:'parking',authorUid:'member',displayName:'Avi',recordedAt:serverTimestamp()});
+    await assertSucceeds(batch.commit());
+    const second=outsider();
+    await assertSucceeds(updateDoc(doc(car(second),'vehicleExpenses','parking'),{costAgorot:1500,version:2}));
+    await assertFails(updateDoc(doc(car(second),'recordAuthors','vehicleExpenses:parking'),{authorUid:'outsider'}));
+    await env.withSecurityRulesDisabled(async ctx=>{await updateDoc(doc(ctx.firestore(),'users','member'),{deletionPending:true});});
+    await assertFails(getDoc(expense));
+    await assertFails(updateDoc(expense,{costAgorot:1600,version:3}));
+    await assertSucceeds(getDoc(doc(car(second),'vehicleExpenses','parking')));
+    await assertSucceeds(deleteDoc(grant(member()))); // account can revoke its own membership
+    await assertSucceeds(getDoc(doc(car(o),'recordAuthors','vehicleExpenses:parking')));
   });
   it('rejects expired/revoked links and prevents reads while deleting a vehicle or account',async()=>{
     await assertFails(setDoc(inv(owner(),'expired'),{...invitation(),expiresAt:Timestamp.fromMillis(Date.now()-1000)}));

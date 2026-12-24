@@ -68,13 +68,19 @@ export function FillupForm() {
   const handoff = useLocation().state as {scope?:string;stop?:ParkedStop}|null;
   const [search] = useSearchParams();
   const opId = search.get("op");
-  const { activeVehicle, fillups, loadingFillups, fillupsError, malformedFillups, outbox, outboxReady } = useData();
+  const { activeVehicle, fillups, loadingFillups, fillupsError, malformedFillups, outbox, outboxReady, sharedSelectionPending, selectedSharedId } = useData();
   const draft = !fillupId && !opId && search.get('parked') === '1' && user && activeVehicle
     && handoff?.scope === user.uid + '/' + activeVehicle.id ? decodeParkedStop(handoff.stop, openedAt) : undefined;
   const stop = draft?.kind === 'fillup' ? draft : undefined;
+  // Never rebind an open guest editor to a different vehicle after revocation
+  // (the owner's fallback may coincidentally have the same record ID).
+  const openedGuest=useRef(selectedSharedId??(activeVehicle?.sharedAccess?activeVehicle.id:null));
   // Bumped when the user chooses to reload a record another device changed.
   const [reloads, setReloads] = useState(0);
 
+  if(sharedSelectionPending)return <EditState kind="loading" />;
+  if(!openedGuest.current&&activeVehicle?.sharedAccess)openedGuest.current=activeVehicle.id;
+  if(openedGuest.current&&activeVehicle?.id!==openedGuest.current)return <EditState kind="not-found" title="הגישה לרכב המשותף אינה זמינה" body="חזרו לרשימת הרכבים. לא בוצעה שמירה ברכב אחר." onBack={()=>navigate("/settings/vehicles",{replace:true})}/>;
   if (opId && !outboxReady) return <EditState kind="loading" />;
 
   if (!fillupId) {
@@ -328,11 +334,11 @@ function FillupEditor({
   const [{ key: draftKey, draft: restoredDraft, metered }] = useState(() => {
     const id = operation?.opId ?? initial?.id ?? (stop ? "stop-" + stop.id : "new");
     const originalKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", id);
-    const originalDraft = readFillupDraft(originalKey);
+    const originalDraft = activeVehicle?.sharedAccess ? null : readFillupDraft(originalKey);
     if (!electric || initial || operation) return { key: originalKey, draft: originalDraft, metered: initial?.energyUnit === "kWh" };
     // A draft from a previous version may contain litres. Let its owner finish it in the original unit.
     const chargeKey = fillupDraftKey(user?.uid ?? "none", activeVehicle?.id ?? "none", id + "-charge");
-    const chargeDraft = readFillupDraft(chargeKey);
+    const chargeDraft = activeVehicle?.sharedAccess ? null : readFillupDraft(chargeKey);
     return originalDraft && !chargeDraft ? { key: originalKey, draft: originalDraft, metered: false }
       : { key: chargeKey, draft: chargeDraft, metered: true };
   });
@@ -480,14 +486,14 @@ function FillupEditor({
   const origins=useRef<Partial<Origins>>({});
   const scanBookRef = useRef(scanBook);
   const recordScanAttempt = useCallback((attempt: Parameters<typeof recordScanSample>[1], labelable: boolean) => {
-    if (!user) return;
+    if (!user||activeVehicle?.sharedAccess) return;
     const book = scanBookRef.current, count = Math.min(99, book[attempt.kind] + 1);
     const entry = recordScanSample({ uid: user.uid, session: book.session, attempt: count }, attempt);
     const partial=entry?.origin && attempt.kind==='pump' && !labelable && attempt.protected!==3;
     const keep=entry && (partial || (labelable && (!attempt.confirmed || entry.origin)));
     const next = { ...book, [attempt.kind]: count, samples: keep ? [...book.samples, {...entry,partial:!!partial}].slice(-50) : book.samples };
     scanBookRef.current = next; setScanBook(next);
-  }, [user]);
+  }, [user,activeVehicle?.sharedAccess]);
   const [saved, setSaved] = useState<SavedSession | null>(null);
   const committedSaved = useRef<SavedSession | null>(null);
   useLayoutEffect(() => { committedSaved.current = saved; }, [saved]);
@@ -513,9 +519,10 @@ function FillupEditor({
   useAppUpdateBlocker((draftStorageFailed && draftDirty && !saved) || saving || pumpWriteState === "journaling");
   useEffect(() => {
     if (draftCleared.current) return;
+    if(activeVehicle?.sharedAccess){setDraftStorageFailed(Boolean(draftDirty));return;}
     if (!draftDirty) { removeFillupDraft(draftKey); return; }
     setDraftStorageFailed(!writeFillupDraft(draftKey, draft));
-  }, [draft, draftDirty, draftKey]);
+  }, [draft, draftDirty, draftKey,activeVehicle?.sharedAccess]);
   useEffect(() => {
     if (!draftStorageFailed || !draftDirty) return;
     const preventLoss = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -1277,6 +1284,7 @@ function FillupEditor({
       </div>
     </header>
     <div className="fillup-content" data-testid="fillup-scroll">
+      {activeVehicle?.sharedAccess?<p className="fillup-warning" data-testid="shared-fillup-online">רכב משותף · השמירה מתבצעת בחיבור לשרת בלבד</p>:null}
       <div className="fillup-chips fillup-context-chips">
         <button type="button" className="tm-chip" data-testid="fillup-date" onClick={openDate}
           aria-invalid={submitAttempted && !dateConfirmed ? true : undefined}
@@ -1341,7 +1349,7 @@ function FillupEditor({
         notesError={visibleErrors.notes}
         storedPostedPrice={openedRecord?.postedPricePerLiter ?? null} clearStoredPosted={clearStoredPosted}
         onClearStoredPosted={setClearStoredPosted} postedPriceError={visibleErrors.postedPricePerLiter} />
-      {isEdit && !dateWasInvalid ? <Button full variant="danger" size="sm" onClick={() => setConfirmDelete(true)} disabled={saving} data-testid="fillup-delete">
+      {isEdit && !dateWasInvalid && !activeVehicle?.sharedAccess ? <Button full variant="danger" size="sm" onClick={() => setConfirmDelete(true)} disabled={saving} data-testid="fillup-delete">
         <TrashIcon size={18} />מחיקת התדלוק
       </Button> : null}
       {operation ? <button type="button" className="fillup-text-action fillup-danger-action" onClick={async () => {

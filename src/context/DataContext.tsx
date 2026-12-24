@@ -1,4 +1,6 @@
-import { eraseVehicleSharing, decodeShareMember, recordAuthorRef, recordAuthorPayload, watchSharingRows, SHARING_COLLECTIONS, SHARED_RECORD_COLLECTIONS, type SharedRecordCollection, type VehicleShareMember } from "../lib/vehicleSharing";
+import { useSharedVehicleCatalog } from "../hooks/useSharedVehicleCatalog";
+import { sharedCreateRecord, sharedUpdateRecord, sharedUpdateVehicle } from "../lib/sharedVehicleWrites";
+import { isSharedLocalVehicleId, sharedLocalVehicleId, eraseVehicleSharing, decodeShareMember, recordAuthorRef, recordAuthorPayload, watchSharingRows, SHARING_COLLECTIONS, SHARED_RECORD_COLLECTIONS, type SharedRecordCollection, type VehicleShareMember } from "../lib/vehicleSharing";
 import { isLastReminderThreshold, isThresholdField, reminderThresholdSelected, type NotificationPreferenceField } from "../lib/vehicle/notificationPreferences";
 import { documentCounter } from "../lib/monitoring/webCounters";
 import { countWeb, publicWebMeasurement, outboxMeasurement } from "../lib/monitoring/usage";
@@ -199,6 +201,8 @@ export interface DataContextValue {
   sharedOwnerVehicleIds?: ReadonlySet<string>;
   activeVehicles: Vehicle[];
   activeVehicle: Vehicle | null;
+  sharedSelectionPending?: boolean;
+  selectedSharedId?: string|null;
   /** The active vehicle came from the live vehicle listener, not only the display cache. */
   activeVehicleVerified: boolean;
   fillups: Fillup[];
@@ -782,6 +786,41 @@ function reconcilePrivateRules(outbox: Outbox, operations: OutboxOperation[], st
   }
 }
 
+function decodeVehicleSnapshot(id:string,data:DocumentData):Vehicle {
+          return {
+            id,
+            ...(Object.hasOwn(data, 'docs') ? { docs: data.docs } : {}),
+            make: String(data.make ?? ""),
+            model: String(data.model ?? ""),
+            year: toNumberOrNull(data.year),
+            plateNumber: data.plateNumber ?? null,
+            fuelType: (data.fuelType ?? "95") as Vehicle["fuelType"],
+            tankLiters: toNumberOrNull(data.tankLiters),
+            // Absent on every pre-provenance document, and absence is treated
+            // as "unknown", not "confirmed".
+            tankLitersSource: (data.tankLitersSource ?? null) as Vehicle["tankLitersSource"],
+            tankSourceUrl: data.tankSourceUrl ?? null,
+            specSourceUrl: data.specSourceUrl ?? null,
+            declaredKmPerLiter: toNumberOrNull(data.declaredKmPerLiter),
+            declaredSource: storedDeclaredSource(data.declaredSource, data.specSourceUrl),
+            priceAdjustment: typeof data.priceAdjustment === "number" ? data.priceAdjustment : 0,
+            manualPricePerLiter: toNumberOrNull(data.manualPricePerLiter),
+            priceDiscount: data.priceDiscount === undefined ? undefined : validFuelDiscount(data.priceDiscount) ? data.priceDiscount : null,
+            nickname: data.nickname ?? null,
+            archived: Boolean(data.archived),
+            deletionPending: data.deletionPending === true,
+            createdAt: toMillis(data.createdAt),
+            tozeretCd: toNumberOrNull(data.tozeretCd),
+            degemCd: toNumberOrNull(data.degemCd),
+            tankPrefs: readTankPreferences(data.tankPrefs),
+            // Design v3 fields: present only when stored, so older vehicles keep their exact shape.
+            ...(Object.hasOwn(data, 'biz') ? { biz: readBiz(data.biz) } : {}),
+            ...(Object.hasOwn(data, 'powertrain') ? { powertrain: readPowertrain(data.powertrain) } : {}),
+            ...(Object.hasOwn(data, 'battery') ? { battery: readBattery(data.battery) } : {}),
+            ...(Object.hasOwn(data, 'motorKw') ? { motorKw: readMotorKw(data.motorKw) } : {}),
+          } satisfies Vehicle;
+}
+
 export function DataProvider({ children }: { children: ReactNode }) {
   const { user, isAdmin } = useAuth();
   const { setTheme, setAccent } = useTheme();
@@ -790,6 +829,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // for the SAME person, and keying effects on the object tears down and
   // rebuilds every listener for no reason.
   const uid = user?.uid ?? null;
+  const guestCatalog=useSharedVehicleCatalog(db,uid);
+  const [sharedSelection,setSharedSelection]=useState<{uid:string;vehicleId:string|null}|null>(null);
+  // Persist only the synthetic selector key, never the shared vehicle's data.
+  const savedSharedSelection=useMemo(()=>{
+    try{const id=uid?sessionStorage.getItem("tm.shared.active."+uid):null;return id?.startsWith("shared:")?id:null;}catch{return null;}
+  },[uid]);
+  const selectedSharedId=sharedSelection?.uid===uid?sharedSelection.vehicleId:savedSharedSelection;
+  const chooseShared=useCallback((id:string|null)=>{
+    if(!uid)return;
+    setSharedSelection({uid,vehicleId:id});
+    try{if(id)sessionStorage.setItem("tm.shared.active."+uid,id);else sessionStorage.removeItem("tm.shared.active."+uid);}catch{/* session storage unavailable */}
+  },[uid]);
 
   const accountScope = useMemo(() => ({ uid }), [uid]);
   const [shareState, setShareState] = useState<{uid:string; members:VehicleShareMember[]} | null>(null);
@@ -873,9 +924,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [observationSnapshot, setObservationSnapshot] = useState<ObservationSnapshot | null>(null);
   const [planSnapshot, setPlanSnapshot] = useState<ScopedTankInput<TankPlan> | null>(null);
   const [outboxOps, setOutboxOps] = useState<OutboxOperation[]>([]);
-  const vehicles = useMemo(() => vehicleSnapshot?.scope === accountScope ? vehicleSnapshot.records.map(vehicle =>
+  const ownedVehicles = useMemo(() => vehicleSnapshot?.scope === accountScope ? vehicleSnapshot.records.map(vehicle =>
     projectVehicleDocuments(uid ?? '', vehicle, vehicleSnapshot.documentImages.get(vehicle.id) ?? {}, outboxOps)) : [],
   [accountScope, vehicleSnapshot, uid, outboxOps]);
+  const vehicles=useMemo(()=>[
+    ...ownedVehicles,
+    ...guestCatalog.rows.flatMap(({access,raw})=>{
+      const id=sharedLocalVehicleId(access);
+      return ownedVehicles.some(v=>v.id===id)?[]:[{...decodeVehicleSnapshot(id,raw),sharedAccess:access}];
+    }),
+  ],[ownedVehicles,guestCatalog.rows]);
 
   const [outboxHealth, setOutboxHealth] = useState<OutboxHealth>(UNOPENED_HEALTH);
   const [outboxReady, setOutboxReady] = useState(false);
@@ -1218,41 +1276,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           if (entry.metadata.hasPendingWrites) pendingIds.add(entry.id);
           return [entry.id, { ...data, ...("createdAt" in data ? { createdAt: toMillis(data.createdAt) } : {}) }];
         }));
-        const list = snapshot.docs.map((entry) => {
-          const data = entry.data();
-          return {
-            id: entry.id,
-            ...(Object.hasOwn(data, 'docs') ? { docs: data.docs } : {}),
-            make: String(data.make ?? ""),
-            model: String(data.model ?? ""),
-            year: toNumberOrNull(data.year),
-            plateNumber: data.plateNumber ?? null,
-            fuelType: (data.fuelType ?? "95") as Vehicle["fuelType"],
-            tankLiters: toNumberOrNull(data.tankLiters),
-            // Absent on every pre-provenance document, and absence is treated
-            // as "unknown", not "confirmed".
-            tankLitersSource: (data.tankLitersSource ?? null) as Vehicle["tankLitersSource"],
-            tankSourceUrl: data.tankSourceUrl ?? null,
-            specSourceUrl: data.specSourceUrl ?? null,
-            declaredKmPerLiter: toNumberOrNull(data.declaredKmPerLiter),
-            declaredSource: storedDeclaredSource(data.declaredSource, data.specSourceUrl),
-            priceAdjustment: typeof data.priceAdjustment === "number" ? data.priceAdjustment : 0,
-            manualPricePerLiter: toNumberOrNull(data.manualPricePerLiter),
-            priceDiscount: data.priceDiscount === undefined ? undefined : validFuelDiscount(data.priceDiscount) ? data.priceDiscount : null,
-            nickname: data.nickname ?? null,
-            archived: Boolean(data.archived),
-            deletionPending: data.deletionPending === true,
-            createdAt: toMillis(data.createdAt),
-            tozeretCd: toNumberOrNull(data.tozeretCd),
-            degemCd: toNumberOrNull(data.degemCd),
-            tankPrefs: readTankPreferences(data.tankPrefs),
-            // Design v3 fields: present only when stored, so older vehicles keep their exact shape.
-            ...(Object.hasOwn(data, 'biz') ? { biz: readBiz(data.biz) } : {}),
-            ...(Object.hasOwn(data, 'powertrain') ? { powertrain: readPowertrain(data.powertrain) } : {}),
-            ...(Object.hasOwn(data, 'battery') ? { battery: readBattery(data.battery) } : {}),
-            ...(Object.hasOwn(data, 'motorKw') ? { motorKw: readMotorKw(data.motorKw) } : {}),
-          } satisfies Vehicle;
-        });
+        const list = snapshot.docs.map(entry => decodeVehicleSnapshot(entry.id, entry.data()));
         list.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
         setVehicleSnapshot({ scope: accountScope, records: list, documentImages, identities, pendingIds });
         writeCache(uid, "vehicles", list);
@@ -1272,12 +1296,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return () => { committedSelectionRef.current = null; };
   }, [accountScope, preferenceSnapshot, vehicleSnapshot]);
 
+  const sharedSelectionPending=Boolean(selectedSharedId&&(!guestCatalog.ready||guestCatalog.pendingIds.includes(selectedSharedId))&&navigator.onLine);
   const activeVehicle = useMemo(() => {
-    if (activeVehicles.length === 0) return null;
+    if (sharedSelectionPending||activeVehicles.length === 0) return null;
     return (
-      activeVehicles.find((v) => v.id === settings.activeVehicleId) ?? activeVehicles[0]
+      (selectedSharedId ? activeVehicles.find(v=>v.sharedAccess&&v.id===selectedSharedId):null)
+      ?? activeVehicles.find((v) => !v.sharedAccess&&v.id === settings.activeVehicleId) ?? activeVehicles[0]
     );
-  }, [activeVehicles, settings.activeVehicleId]);
+  }, [activeVehicles, settings.activeVehicleId,selectedSharedId,sharedSelectionPending]);
+  useEffect(()=>{
+    if(selectedSharedId&&guestCatalog.ready&&!guestCatalog.pendingIds.includes(selectedSharedId)&&(!guestCatalog.grantIds.includes(selectedSharedId)||!vehicles.some(v=>v.id===selectedSharedId)))chooseShared(null);
+  },[selectedSharedId,guestCatalog.ready,guestCatalog.grantIds,guestCatalog.pendingIds,vehicles,chooseShared]);
   // The cached catalog carries no raw identities; only a listener snapshot does.
   // Spec enrichment needs that raw before-image, so it waits for this.
   const activeVehicleVerified = !!activeVehicle && vehicleSnapshot?.scope === accountScope && vehicleSnapshot.identities.has(activeVehicle.id);
@@ -1285,6 +1314,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
   /* ---------- fill-ups for the active vehicle ---------- */
 
   const activeVehicleId = activeVehicle?.id ?? null;
+  const guestAccess=activeVehicle?.sharedAccess;
+  const sharedAttempts=useRef(new Map<string,{fingerprint:string;id:string}>());
+  const guestReceipt=useCallback((id:string):MutationReceipt=>({id:"shared-"+id,settled:Promise.resolve(true)}),[]);
+
+  const vehicleOwnerUid=guestAccess?.ownerUid??uid;
+  const canonicalVehicleId=guestAccess?.vehicleId??activeVehicleId;
   const tankInputScope = useMemo<TankInputScope>(() => ({ uid, vehicleId: activeVehicleId }), [uid, activeVehicleId]);
   const fillupPriceKnown = useMemo<ReadonlyMap<string, boolean>>(() => fillupPriceSnapshot?.scope === tankInputScope
     ? fillupPriceSnapshot.values : new Map(), [fillupPriceSnapshot, tankInputScope]);
@@ -1336,14 +1371,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     // The previous vehicle's list must not show under the new vehicle's name
     // while its own snapshot is on the way. Hydrate from THIS vehicle's cache
     // or show the loading state — never the old list.
-    const cached = readCache<Fillup[]>(uid, `fillups.${vehicleId}`);
+    const cached = guestAccess ? null : readCache<Fillup[]>(uid, `fillups.${vehicleId}`);
     setFillups(cached ?? []);
     setPendingFillupIds(new Set());
     setMalformedFillups([]);
     setFillupsError(null);
     setLoadingFillups(!cached);
 
-    const path = collection(db, "users", uid, "vehicles", vehicleId, "fillups");
+    const path = collection(db, "users", vehicleOwnerUid!, "vehicles", canonicalVehicleId!, "fillups");
 
     const countDocuments = documentCounter(countWeb);
     return subscribeResilient<QuerySnapshot<DocumentData>>(
@@ -1352,6 +1387,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       (snapshot) => {
         // A late snapshot for a vehicle the user already left.
         if (fillupVehicleRef.current !== vehicleId) return;
+        if(guestAccess && (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)){setFillups([]);setLoadingFillups(true);setFillupsFromCache(true);return;}
 
         if (publicWebMeasurement()) countDocuments(snapshot);
         const list: Fillup[] = [];
@@ -1373,7 +1409,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setMalformedFillups(malformed);
         setPendingFillupIds(pending);
         setFillupsError(null);
-        writeCache(uid, `fillups.${vehicleId}`, list);
+        if(!guestAccess)writeCache(uid, `fillups.${vehicleId}`, list);
         setLoadingFillups(false);
 
         // Only a SERVER-sourced snapshot can settle the fate of an operation
@@ -1381,7 +1417,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         // own queue, so a pending op is either still queued (its document has
         // pending writes), acknowledged (the content is on the server), or
         // gone — rejected, which a plain listener reads as "deleted".
-        reconcileLater(snapshot, path.path, fillupPayloadMatches, () => fillupVehicleRef.current === vehicleId);
+        if(!guestAccess)reconcileLater(snapshot, path.path, fillupPayloadMatches, () => fillupVehicleRef.current === vehicleId);
       },
       {
         isCurrent: isCurrent(generation),
@@ -1391,11 +1427,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
           setLoadingFillups(false);
           // A read failure is not an empty history. The last cached list, if
           // any, stays on screen and the error is stated beside it.
+          if(guestAccess){setFillups([]);setPendingFillupIds(new Set());}
           setFillupsError(describeError(error));
         },
       },
     );
-  }, [uid, activeVehicleId, tankInputScope, isCurrent, reconcileLater]);
+  }, [uid, activeVehicleId, tankInputScope, isCurrent, reconcileLater,guestAccess,vehicleOwnerUid,canonicalVehicleId]);
 
   const scopedFillups = useMemo(() => uid && activeVehicleId && fillupDataScope === `${uid}/${activeVehicleId}` ? fillups : [], [uid, activeVehicleId, fillupDataScope, fillups]);
   const scopedLoadingFillups = loadingFillups || (!!activeVehicleId && fillupDataScope !== `${uid}/${activeVehicleId}`);
@@ -1415,19 +1452,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
       return;
     }
     const generation = generationRef.current;
-    const cached = readCache<TankObservation[]>(uid, `observations.${activeVehicleId}`);
+    const cached = guestAccess ? null : readCache<TankObservation[]>(uid, `observations.${activeVehicleId}`);
     setObservationSnapshot({ scope: tankInputScope, records: cached ?? [], status: cached ? "cached" : "loading",
       rawImages: new Map(), pendingIds: new Set() });
 
     return subscribeResilient<QuerySnapshot<DocumentData>>(
       (onNext, onError) =>
         onSnapshot(
-          collection(db, "users", uid, "vehicles", activeVehicleId, "observations"),
+          collection(db, "users", vehicleOwnerUid!, "vehicles", canonicalVehicleId!, "observations"),
           { includeMetadataChanges: true },
           onNext,
           onError,
         ),
       (snapshot) => {
+        if(guestAccess&&(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)){setObservationSnapshot({scope:tankInputScope,records:[],status:"loading",rawImages:new Map(),pendingIds:new Set()});return;}
         const rawImages = new Map<string, OutboxPayload>();
         const pendingIds = new Set<string>();
         const list = snapshot.docs.map((entry) => {
@@ -1456,16 +1494,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
         list.sort((a, b) => a.observedAt - b.observedAt);
         setObservationSnapshot({ scope: tankInputScope, records: list, status: snapshot.metadata.fromCache ? "cached" : "ready",
           rawImages, pendingIds });
-        writeCache(uid, `observations.${activeVehicleId}`, list);
+        if(!guestAccess)writeCache(uid, `observations.${activeVehicleId}`, list);
 
-        reconcileLater(snapshot, `users/${uid}/vehicles/${activeVehicleId}/observations`, genericPayloadMatches);
+        if(!guestAccess)reconcileLater(snapshot, `users/${uid}/vehicles/${activeVehicleId}/observations`, genericPayloadMatches);
       },
       { isCurrent: isCurrent(generation), label: "tank observations", onError: () =>
-        setObservationSnapshot((previous) => previous?.scope === tankInputScope
+        setObservationSnapshot((previous) => !guestAccess&&previous?.scope === tankInputScope
           ? { ...previous, status: 'unavailable' }
           : { scope: tankInputScope, records: [], status: 'unavailable', rawImages: new Map(), pendingIds: new Set() }) },
     );
-  }, [uid, activeVehicleId, tankInputScope, isCurrent, reconcileLater]);
+  }, [uid, activeVehicleId, tankInputScope, isCurrent, reconcileLater,guestAccess,vehicleOwnerUid,canonicalVehicleId]);
 
   useEffect(() => {
     if (!uid || !activeVehicleId) {
@@ -1473,18 +1511,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
       return;
     }
     const generation = generationRef.current;
-    const cached = readCache<TankPlan[]>(uid, `tankPlans.${activeVehicleId}`);
+    const cached = guestAccess ? null : readCache<TankPlan[]>(uid, `tankPlans.${activeVehicleId}`);
     setPlanSnapshot({ scope: tankInputScope, records: cached ?? [], status: cached ? "cached" : "loading" });
 
     return subscribeResilient<QuerySnapshot<DocumentData>>(
       (onNext, onError) =>
         onSnapshot(
-          collection(db, "users", uid, "vehicles", activeVehicleId, "tankPlans"),
+          collection(db, "users", vehicleOwnerUid!, "vehicles", canonicalVehicleId!, "tankPlans"),
           { includeMetadataChanges: true },
           onNext,
           onError,
         ),
       (snapshot) => {
+        if(guestAccess&&(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)){setPlanSnapshot({scope:tankInputScope,records:[],status:"loading"});return;}
         const list = snapshot.docs.map((entry) => {
           const data = entry.data();
           return {
@@ -1500,12 +1539,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
         });
         list.sort((a, b) => a.date - b.date);
         setPlanSnapshot({ scope: tankInputScope, records: list, status: snapshot.metadata.fromCache ? "cached" : "ready" });
-        writeCache(uid, `tankPlans.${activeVehicleId}`, list);
+        if(!guestAccess)writeCache(uid, `tankPlans.${activeVehicleId}`, list);
       },
       { isCurrent: isCurrent(generation), label: "tank plans", onError: () =>
-        setPlanSnapshot((previous) => ({ scope: tankInputScope, records: readScopedTankInput(previous, tankInputScope).records, status: "unavailable" })) },
+        setPlanSnapshot((previous) => ({ scope: tankInputScope, records: guestAccess?[]:readScopedTankInput(previous, tankInputScope).records, status: "unavailable" })) },
     );
-  }, [uid, activeVehicleId, tankInputScope, isCurrent]);
+  }, [uid, activeVehicleId, tankInputScope, isCurrent,guestAccess,vehicleOwnerUid,canonicalVehicleId]);
 
   /* ---------- personal pricing rules ---------- */
 
@@ -1743,9 +1782,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const setActiveVehicle = useCallback(
     async (vehicleId: string) => {
+      const target=vehicles.find(v=>v.id===vehicleId);
+      if(target?.sharedAccess&&uid){chooseShared(vehicleId);return;}
+      if(isSharedLocalVehicleId(vehicleId))throw Error("הגישה לרכב המשותף אינה זמינה");
+      chooseShared(null);
       await updateSettings({ activeVehicleId: vehicleId });
     },
-    [updateSettings],
+    [updateSettings,vehicles,uid,chooseShared],
   );
 
   const submitVehicleSelection = useCallback(async (
@@ -1867,8 +1910,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (Object.keys(patch).some(key => key === 'docs' || key.startsWith('docs.'))) {
         throw new Error('מסמכי רכב נשמרים מתוך מסך הרישוי והביטוח');
       }
-      const { id: _ignored, ...rest } = patch as Partial<Vehicle> & { id?: string };
+      const { id: _ignored, sharedAccess: _access, ...rest } = patch as Partial<Vehicle> & { id?: string };
       const payload = stripUndefined(rest as Record<string, unknown>) as OutboxPayload;
+      if(isSharedLocalVehicleId(vehicleId)){
+        if(!guestAccess||activeVehicleId!==vehicleId)throw Error("הגישה לרכב המשותף אינה זמינה");
+        if("archived" in payload||"deletionPending" in payload)throw Error("רק בעל הרכב מנהל את הרכב");
+        await sharedUpdateVehicle(db,guestAccess,payload,captureMutationScope());
+        return guestReceipt(vehicleId);
+      }
       return submit(
         {
           kind: "vehicle.update",
@@ -1881,13 +1930,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
         () => { assertMutationScope(stillCurrent); return updateDoc(doc(db, "users", uid, "vehicles", vehicleId), payload); }, undefined, stillCurrent,
       );
     },
-    [uid, submit, userPath, captureAccountScope],
+    [uid, submit, userPath, captureAccountScope,guestAccess,activeVehicleId,captureMutationScope,guestReceipt],
   );
 
   const updateVehicleDocument = useCallback(async <K extends VehicleDocKey,>(
     vehicleId: string, key: K, changes: VehicleDocChanges<K>, options: { expected: VehicleDocumentSnapshot<K> },
   ): Promise<MutationReceipt> => {
     if (!uid || activeVehicleId !== vehicleId) throw new Error('הרכב או החשבון התחלפו');
+    if(isSharedLocalVehicleId(vehicleId))throw Error("הפעולה זמינה לבעל הרכב בלבד");
     const captured = readVehicleDocumentCapture(options.expected, vehicleId, key);
     const current = captureMutationScope();
     const stillCurrent = () => current() && captured.isCurrent();
@@ -1999,6 +2049,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const deleteVehicle = useCallback(
     async (vehicleId: string, options: VehicleSelectionOptions = {}) => {
       if (!uid) return;
+    if(isSharedLocalVehicleId(vehicleId))throw Error("הפעולה זמינה לבעל הרכב בלבד");
       const accountCurrent = captureAccountScope(), intentVersion = selectionIntentRef.current.version;
       assertMutationScope(accountCurrent);
       const previous = vehicles.find((v) => v.id === vehicleId) ?? null;
@@ -2028,6 +2079,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const restoreSubmittedFillup = useCallback(async (fillup: Readonly<Fillup>, vehicleId: string, stillCurrent: () => boolean) => {
+    if(isSharedLocalVehicleId(vehicleId))throw Error("הפעולה זמינה לבעל הרכב בלבד");
     assertMutationScope(stillCurrent);
     const payload = fillupLifecycleImage({ ...fillup, version: (fillup.version ?? 0) + 1 });
     const path = fillupPath(vehicleId, fillup.id);
@@ -2039,6 +2091,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [submit, fillupPath, refFor]);
 
   const deleteSubmittedFillup = useCallback(async (fillup: Readonly<Fillup>, vehicleId: string, stillCurrent: () => boolean) => {
+    if(isSharedLocalVehicleId(vehicleId))throw Error("הפעולה זמינה לבעל הרכב בלבד");
     assertMutationScope(stillCurrent);
     const outbox = await requireOutbox();
     assertMutationScope(stillCurrent);
@@ -2055,6 +2108,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (!uid || !vehicleId) throw new Error('no active vehicle');
       const stillCurrent = captureMutationScope();
       assertMutationScope(stillCurrent);
+      if(isSharedLocalVehicleId(vehicleId)){
+        if(!guestAccess||vehicleId!==activeVehicleId||options.replaceOpId)throw Error("הגישה לרכב המשותף אינה זמינה");
+        const base=serializeFillup({...fillup,version:1});
+        const fingerprint=JSON.stringify(base), key=uid+"/"+vehicleId;
+        const previous=sharedAttempts.current.get(key);
+        const preferredId=receiptDocumentId(fillup.importSource,fillup.importRowHash)??(options.parkedStopId?"stop-"+options.parkedStopId:null);
+        const id=preferredId??(previous?.fingerprint===fingerprint?previous.id:crypto.randomUUID());
+        sharedAttempts.current.set(key,{fingerprint,id});
+        const payload={...base,writeId:id.slice(0,60)+".1"};
+        const written=parseFillupDocument(id,payload);
+        if(!written.ok)throw Error("פרטי התדלוק אינם תקינים");
+        await sharedCreateRecord(db,guestAccess,"fillups",id,toFirestoreData(payload),stillCurrent);
+        sharedAttempts.current.delete(key);
+        assertMutationScope(stillCurrent);
+        options.onWritten?.(immutableFillup(written.fillup));
+        options.onSubmitted?.({written:immutableFillup(written.fillup),receipt:guestReceipt(id),isCurrent:stillCurrent});
+        return id;
+      }
       const outbox = await requireOutbox();
       assertMutationScope(stillCurrent);
       const replaced = options.replaceOpId ? await outbox.get(options.replaceOpId) : null;
@@ -2120,7 +2191,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       return docId;
     },
-    [uid, activeVehicle, scopedFillups, captureMutationScope, submit, requireOutbox, fillupPath, refFor, deleteSubmittedFillup, createAttributedRecord],
+    [uid, activeVehicle, scopedFillups, captureMutationScope, submit, requireOutbox, fillupPath, refFor, deleteSubmittedFillup, createAttributedRecord,guestAccess,activeVehicleId,guestReceipt],
   );
 
   const updateFillup = useCallback(
@@ -2132,6 +2203,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const capturedPrevious = previous ? immutableFillup(previous) : null;
       const base = capturedPrevious?.version ?? 0;
       const patch = serializeFillupPatch({ ...next, version: base + 1 });
+      if(isSharedLocalVehicleId(vehicleId)){
+        if(!guestAccess||vehicleId!==activeVehicleId||!capturedPrevious||options.replaceOpId)throw Error("יש לפתוח מחדש את הרשומה ברכב המשותף");
+        const payload={...patch,writeId:crypto.randomUUID()};
+        const written=fillupAfterPatch(fillupId,capturedPrevious,payload);
+        await sharedUpdateRecord(db,guestAccess,"fillups",fillupId,toFirestoreData(payload),fillupLifecyclePatch(capturedPrevious),stillCurrent);
+        assertMutationScope(stillCurrent);
+        if(written)options.onSubmitted?.({written:immutableFillup(written),receipt:guestReceipt(fillupId),isCurrent:stillCurrent});
+        return written;
+      }
       const outbox = await requireOutbox();
       assertMutationScope(stillCurrent);
       const path = fillupPath(vehicleId, fillupId);
@@ -2174,7 +2254,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       return written;
     },
-    [uid, activeVehicle, captureMutationScope, submit, requireOutbox, fillupPath, refFor],
+    [uid, activeVehicle, captureMutationScope, submit, requireOutbox, fillupPath, refFor,guestAccess,activeVehicleId,guestReceipt],
   );
 
   const deleteFillup = useCallback(async (fillup: Fillup, options: FillupSubmissionOptions = {}) => {
@@ -2526,6 +2606,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       list: Omit<Fillup, "id" | "createdAt">[],
       meta: ImportBatchMeta,
     ) => {
+      if(isSharedLocalVehicleId(vehicleId))throw Error("ייבוא וייצוא זמינים לבעל הרכב בלבד");
       if (!uid) throw new Error("not signed in");
       const stillCurrent = captureAccountScope(), attemptTracker = trackerRef.current;
       assertMutationScope(stillCurrent);
@@ -2619,7 +2700,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [uid, captureAccountScope]);
 
   const loadVehicleFillups = useCallback(async (vehicleId: string): Promise<Fillup[]> => {
-    if (!uid || !vehicleId || vehicleId.includes("/")) throw new Error("unknown vehicle");
+    if(isSharedLocalVehicleId(vehicleId))throw Error("ייבוא וייצוא זמינים לבעל הרכב בלבד");
+      if (!uid || !vehicleId || vehicleId.includes("/")) throw new Error("unknown vehicle");
     const stillCurrent = captureAccountScope();
     assertMutationScope(stillCurrent);
     if (!(await getDocFromServer(doc(db, "users", uid, "vehicles", vehicleId))).exists()) throw new Error("unknown vehicle");
@@ -2634,7 +2716,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [uid, captureAccountScope]);
 
   const importTankUpdates = useCallback(async (vehicleId: string, records: TankImportRecord[]) => {
-    if (!uid || !vehicleId || vehicleId.includes("/")) throw new Error("unknown vehicle");
+    if(isSharedLocalVehicleId(vehicleId))throw Error("ייבוא וייצוא זמינים לבעל הרכב בלבד");
+      if (!uid || !vehicleId || vehicleId.includes("/")) throw new Error("unknown vehicle");
     const stillCurrent = captureAccountScope(), attemptTracker = trackerRef.current;
     assertMutationScope(stillCurrent);
     const outbox = await requireOutbox();
@@ -2701,13 +2784,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
     assertMutationScope(stillCurrent);
     const payload = carePayload(name, record);
     const beforeImage = previous ? carePayload(name, previous) : null;
+    if(isSharedLocalVehicleId(vehicleId)){
+      if(!guestAccess||!SHARED_RECORD_COLLECTIONS.includes(name as SharedRecordCollection))throw Error("הפעולה אינה זמינה לרכב המשותף");
+      const sharedName=name as SharedRecordCollection;
+      if(beforeImage)await sharedUpdateRecord(db,guestAccess,sharedName,record.id,payload,beforeImage,stillCurrent);
+      else await sharedCreateRecord(db,guestAccess,sharedName,record.id,payload,stillCurrent);
+      assertMutationScope(stillCurrent);
+      return guestReceipt(record.id);
+    }
     const path = userPath("vehicles", vehicleId, name, record.id);
     return submit({ kind: "maintenance.save", path, vehicleId, payload, opType: previous ? "update" : "set",
       beforeImage }, () => {
       assertMutationScope(stillCurrent);
       return previous ? updateDoc(refFor(path), careReplacementPatch(payload, beforeImage)) : createAttributedRecord(refFor(path), payload, vehicleId, name);
     }, (_op, data) => carePayloadMatches(payload, data), stillCurrent);
-  }, [uid, activeVehicle?.id, captureMutationScope, submit, userPath, refFor, createAttributedRecord]);
+  }, [uid, activeVehicle?.id, captureMutationScope, submit, userPath, refFor, createAttributedRecord,guestAccess,guestReceipt]);
 
   const submitRecordDeletion = useCallback(async (
     path: string, vehicleId: string, name: RecordCollection, beforeImage: OutboxPayload,
@@ -2740,6 +2831,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     vehicleId: string, name: CareCollection, record: CareRecord, options: RecordDeletionOptions = {},
   ) => {
     if (!uid || activeVehicle?.id !== vehicleId || !CARE_COLLECTIONS.includes(name)) throw new Error("הרכב או החשבון התחלפו");
+    if(isSharedLocalVehicleId(vehicleId))throw Error("הפעולה זמינה לבעל הרכב בלבד");
     const stillCurrent = captureMutationScope();
     const path = userPath("vehicles", vehicleId, name, record.id);
     const beforeImage = await captureCareImage(refFor(path), name, record, stillCurrent);
@@ -2755,18 +2847,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
         recordedAt: SERVER_TIMESTAMP,
         schemaVersion: 1,
       }) as OutboxPayload;
+      if(activeVehicle.sharedAccess){
+        const current=captureMutationScope();
+        await sharedCreateRecord(db,activeVehicle.sharedAccess,"observations",ref.id,toFirestoreData(payload),current);
+        assertMutationScope(current);return ref.id;
+      }
       await submit(
         { kind: "tank.observation", path: ref.path, vehicleId: activeVehicle.id, payload },
         () => createAttributedRecord(ref, toFirestoreData(payload), activeVehicle.id, "observations"),
       );
       return ref.id;
     },
-    [uid, activeVehicle, submit, createAttributedRecord],
+    [uid, activeVehicle, submit, createAttributedRecord,captureMutationScope],
   );
 
   const deleteObservation = useCallback(
     async (observationId: string, options: RecordDeletionOptions & { snapshot?: ObservationDeletionSnapshot } = {}) => {
       if (!uid || !activeVehicle) return;
+      if(activeVehicle.sharedAccess)throw Error("המחיקה זמינה לבעל הרכב בלבד");
       const record = observations.find(row => row.id === observationId);
       const token = options.snapshot ?? (record ? captureObservation(record) : null);
       if (!token) throw new Error('יש לפתוח מחדש את הרשומה לפני המחיקה');
@@ -2787,18 +2885,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
         ...(plan as unknown as Record<string, unknown>),
         createdAt: SERVER_TIMESTAMP,
       }) as OutboxPayload;
+      if(activeVehicle.sharedAccess){
+        const current=captureMutationScope();
+        await sharedCreateRecord(db,activeVehicle.sharedAccess,"tankPlans",ref.id,toFirestoreData(payload),current);
+        assertMutationScope(current);return ref.id;
+      }
       await submit(
         { kind: "tank.plan", path: ref.path, vehicleId: activeVehicle.id, payload },
         () => createAttributedRecord(ref, toFirestoreData({ ...payload, date: payload.date }), activeVehicle.id, "tankPlans"),
       );
       return ref.id;
     },
-    [uid, activeVehicle, submit, createAttributedRecord],
+    [uid, activeVehicle, submit, createAttributedRecord,captureMutationScope],
   );
 
   const deletePlan = useCallback(
     async (planId: string) => {
       if (!uid || !activeVehicle) return;
+      if(activeVehicle.sharedAccess)throw Error("המחיקה זמינה לבעל הרכב בלבד");
       const path = userPath("vehicles", activeVehicle.id, "tankPlans", planId);
       await submit(
         { kind: "tank.plan.delete", path, vehicleId: activeVehicle.id, payload: null },
@@ -2825,6 +2929,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const savePriceRule = useCallback(async (rule: StoredPriceRule, options: { expected?: OutboxPayload | null } = {}) => {
+    if(rule.vehicleId&&isSharedLocalVehicleId(rule.vehicleId))throw Error("כלל מחיר אישי לא נשמר לרכב משותף");
     if (!uid) throw new Error('no account');
     const stillCurrent = captureMutationScope();
     assertMutationScope(stillCurrent);
@@ -3109,6 +3214,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       sharedOwnerVehicleIds,
       activeVehicles,
       activeVehicle,
+      sharedSelectionPending,
+      selectedSharedId,
       activeVehicleVerified,
       fillups: scopedFillups,
       prices,
@@ -3187,6 +3294,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       sharedOwnerVehicleIds,
       activeVehicles,
       activeVehicle,
+      sharedSelectionPending,
+      selectedSharedId,
       activeVehicleVerified,
       scopedFillups,
       prices,

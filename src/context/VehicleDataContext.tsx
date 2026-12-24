@@ -27,10 +27,10 @@ export interface EditingRecord {
   offerPlan?: PlanDefaults;
 }
 function useVehicleSources() {
-  const {user}=useAuth();const data=useData();const uid=user?.uid??'',vehicleId=data.activeVehicle?.id??'';const scope=`${uid}/${vehicleId}`;
+  const {user}=useAuth();const data=useData();const uid=user?.uid??'',vehicleId=data.activeVehicle?.id??'';const scope=`${uid}/${vehicleId}`;const guest=data.activeVehicle?.sharedAccess;const ownerUid=guest?.ownerUid??uid,canonicalId=guest?.vehicleId??vehicleId;
   // Demo mode: the sample's records stand in for the account's (nothing is read from or written to Firestore).
   const demoCare = data.demo ? data.demoCare ?? EMPTY_DEMO_CARE : null;
-  const accountCare=useMaintenance(uid,demoCare?'':vehicleId);
+  const accountCare=useMaintenance(ownerUid,demoCare?'':canonicalId,!!guest);
   const care=useMemo(()=>demoCare?{scope,data:Object.fromEntries(CARE_COLLECTIONS.map(name=>[name,(demoCare[name]??[]).filter(row=>validCareRecord(name,row))])) as unknown as CareData,loaded:[...CARE_COLLECTIONS] as string[],cached:[] as string[],errors:[] as string[],malformed:0,loading:false}:accountCare,[demoCare,accountCare,scope]);
   const notificationLifetime=useMemo(()=>({uid,vehicleId}),[uid,vehicleId]);
   const [extra,setExtra]=useState<ExtraSourceState>(emptyExtraSources);
@@ -41,27 +41,29 @@ function useVehicleSources() {
   useEffect(()=>{const resume=()=>setNow(Date.now());window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);const timer=setInterval(resume,60000);return()=>{clearInterval(timer);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume);};},[]);
   useEffect(()=>{if(!uid||!vehicleId||data.demo)return;let current=true;const invalid=new Map<string,number>();
     const empty=emptyExtraSources(scope);
-    const off=EXTRA_COLLECTIONS.map(name=>subscribeResilient<QuerySnapshot<DocumentData>>((next,error)=>onSnapshot(collection(db,'users',uid,'vehicles',vehicleId,name),{includeMetadataChanges:true},next,error),snap=>{
+    const off=EXTRA_COLLECTIONS.filter(name=>!guest||name!=='notificationStates').map(name=>subscribeResilient<QuerySnapshot<DocumentData>>((next,error)=>onSnapshot(collection(db,'users',ownerUid,'vehicles',canonicalId,name),{includeMetadataChanges:true},next,error),snap=>{
+      if(guest&&(snap.metadata.fromCache||snap.metadata.hasPendingWrites)){setExtra(old=>({...old,data:{...old.data,[name]:[]},loaded:old.loaded.filter(n=>n!==name)}));return;}
       const rows=snap.docs.map(d=>decodeVehicleRecord(name,{...d.data(),id:d.id}));const valid=rows.filter(r=>validVehicleRecord(name,r));invalid.set(name,rows.length-valid.length);
-      setExtra(old=>{const prev=old.scope===scope?old:empty;return {...prev,data:{...prev.data,[name]:valid},loaded:[...new Set([...prev.loaded,name])],cached:[...prev.cached.filter(n=>n!==name),...(snap.metadata.fromCache?[name]:[])],errors:prev.errors.filter(n=>n!==name),malformed:[...invalid.values()].reduce((a,b)=>a+b,0),
+      setExtra(old=>{const prev=old.scope===scope?old:empty;return {...prev,data:{...prev.data,[name]:valid},loaded:[...new Set([...prev.loaded,name,...(guest?['notificationStates']:[])])],cached:[...prev.cached.filter(n=>n!==name),...(snap.metadata.fromCache?[name]:[])],errors:prev.errors.filter(n=>n!==name),malformed:[...invalid.values()].reduce((a,b)=>a+b,0),
         ...(name==='notificationStates'?{notificationSnapshot:advanceNotificationBaseline(prev.notificationSnapshot,notificationLifetime,valid as NotificationState[],snap.docs.map(d=>d.id),!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites)}:{})};});
-    },{isCurrent:()=>current,label:name,onError:()=>setExtra(old=>recordExtraSourceError(old,scope,name))}));
+    },{isCurrent:()=>current,label:name,onError:()=>setExtra(old=>{const next=recordExtraSourceError(old,scope,name);return guest?{...next,data:{...next.data,[name]:[]}}:next;})}));
     return()=>{current=false;off.forEach(fn=>fn());};
-  },[uid,vehicleId,scope,notificationLifetime,data.demo]);
+  },[uid,vehicleId,scope,notificationLifetime,data.demo,guest,ownerUid,canonicalId]);
   const scoped=useMemo(()=>demoCare?{...emptyExtraSources(scope),data:{...emptyExtraSources(scope).data,...Object.fromEntries(EXTRA_COLLECTIONS.map(name=>[name,(demoCare[name]??[]) as VehicleRecord[]]))},loaded:[...EXTRA_COLLECTIONS] as string[]}:extra.scope===scope?extra:emptyExtraSources(scope),[demoCare,extra,scope]);
   const mileage=useMemo(()=>mileageEvidence(data.fillups,data.observations,care.data),[data.fillups,data.observations,care.data]);
   const [authorState,setAuthorState]=useState<{scope:string;authors:ReadonlyMap<string,RecordAuthor>}|null>(null);
   useEffect(()=>{
     if(!uid||!vehicleId||data.demo)return;
     let current=true;
-    const off=onSnapshot(collection(db,'users',uid,'vehicles',vehicleId,'recordAuthors'),{includeMetadataChanges:true},snapshot=>{
-      if(!current||snapshot.metadata.fromCache)return;
+    const off=onSnapshot(collection(db,'users',ownerUid,'vehicles',canonicalId,'recordAuthors'),{includeMetadataChanges:true},snapshot=>{
+      if(!current)return;
+      if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites){if(guest)setAuthorState(null);return;}
       const authors=new Map<string,RecordAuthor>();
       for(const row of snapshot.docs){const author=decodeRecordAuthor(row.id,row.data());if(author)authors.set(author.collection+'/'+author.recordId,author);}
       setAuthorState({scope,authors});
     },()=>{if(current)setAuthorState(null);});
     return()=>{current=false;off();};
-  },[uid,vehicleId,scope,data.demo]);
+  },[uid,vehicleId,scope,data.demo,guest,ownerUid,canonicalId]);
   const ledger=useMemo(()=>buildLedger(data.fillups,data.observations,care.data,scoped.data).map(row=>{
     const author=authorState?.scope===scope?authorState.authors.get(row.key):undefined;
     return author?{...row,creatorName:author.displayName}:row;
