@@ -1046,7 +1046,9 @@ function FillupEditor({
       transferRemainingUndo(saved);
       navigate("/", { replace: true });
     };
-    if (saved.result.written.energyUnit !== "kWh" && tireAir?.presentAtFinish(saved.result.written.id, leave)) return;
+    const { written } = saved.result;
+    if (writeState !== "attention" && written.energyUnit !== "kWh" && !written.importSource && !written.importBatchId
+      && tireAir?.presentAtFinish(written.id, leave)) return;
     leave();
   }
 

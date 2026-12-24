@@ -20,9 +20,12 @@ export function readTireAirPlan(value: string | null): TireAirPlan | null {
 export function newTireAirPlan(interval: number, now: number, ignoreId: string | null): TireAirPlan {
   return { interval, since: now, ignoreId, nextCount: interval, snoozedUntil: null };
 }
+export function tireAirCountsRefuel(plan: TireAirPlan, fillup: Readonly<Fillup>, pendingIds: ReadonlySet<string>): boolean {
+  return fillup.id !== plan.ignoreId && fillup.energyUnit !== 'kWh' && !fillup.importSource && !fillup.importBatchId
+    && !pendingIds.has(fillup.id) && typeof fillup.createdAt === 'number' && fillup.createdAt > plan.since;
+}
 export function tireAirCount(plan: TireAirPlan, fillups: readonly Fillup[], pendingIds: ReadonlySet<string>): number {
-  return new Set(fillups.filter(f => f.id !== plan.ignoreId && f.energyUnit !== 'kWh' && !f.importSource && !f.importBatchId
-    && !pendingIds.has(f.id) && typeof f.createdAt === 'number' && f.createdAt > plan.since).map(f => f.id)).size;
+  return new Set(fillups.filter(fillup => tireAirCountsRefuel(plan, fillup, pendingIds)).map(fillup => fillup.id)).size;
 }
 export function tireAirDueOnFinish(plan: TireAirPlan, count: number): boolean {
   return plan.snoozedUntil === null && count >= plan.nextCount;

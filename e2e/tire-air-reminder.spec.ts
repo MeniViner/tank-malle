@@ -74,8 +74,19 @@ test('custom interval, unchanged price step, repeat snooze, next-refuel deferral
   await page.clock.fastForward(300_001);
   await expect(reminder).toHaveCount(0);
   await page.clock.setSystemTime(Date.now());
-  await saveFuel(page, scope, 101775);
-  await finish.click();
+  await page.goto('/fillup/new');
+  await typeFillup(page, { odometer: 101775, liters: 27, price: 7.15, end: 'full' });
+  await page.context().setOffline(true);
+  try {
+    await page.getByTestId('fillup-save').click();
+    await expect(page.getByTestId('fillup-saved')).toHaveAttribute('data-write-state', 'pending');
+    await finish.click();
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(reminder).toHaveCount(0);
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await newServerFillup(scope, 101775);
   await expect(reminder).toBeVisible();
   await reminder.getByRole('button', { name: 'מילאתי אוויר' }).click();
   await expect(reminder).toHaveCount(0);

@@ -6,7 +6,7 @@ import { isEv } from '../../lib/vehicle/v3Fields';
 import { nativeBuild } from '../../lib/native/platform';
 import { trackUsage } from '../../lib/monitoring/usage';
 import {
-  VALID_TIRE_INTERVAL, TIRE_AIR_PRESETS, readTireAirPlan, newTireAirPlan, tireAirKey, tireAirCount,
+  VALID_TIRE_INTERVAL, TIRE_AIR_PRESETS, readTireAirPlan, newTireAirPlan, tireAirKey, tireAirCount, tireAirCountsRefuel,
   tireAirDueOnFinish, respondToTireAir, type TireAirPlan,
 } from '../../lib/tireAirReminder';
 import { Button } from '../Button';
@@ -27,7 +27,7 @@ const storageData = (key: string | null) => {
 
 export function TireAirReminderProvider({ children }: { children: ReactNode }) {
   const { user, signingOut } = useAuth();
-  const { ready, activeVehicle, accountDeletionPending, sharedSelectionPending, fillups, loadingFillups, pendingFillupIds } = useData();
+  const { ready, activeVehicle, accountDeletionPending, sharedSelectionPending, fillups, loadingFillups, fillupsFromCache, pendingFillupIds } = useData();
   const { showToast } = useToast();
   const key = !nativeBuild && ready && !signingOut && !accountDeletionPending && !sharedSelectionPending && user && activeVehicle && !activeVehicle.sharedAccess && !isEv(activeVehicle)
     ? tireAirKey(user.uid, activeVehicle.id) : null;
@@ -36,12 +36,13 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
   const count = plan ? tireAirCount(plan, fillups, pendingFillupIds) : 0;
   const [setup, setSetup] = useState<{ key: string; savedId: string } | null>(null);
   const [prompt, setPrompt] = useState<{ key: string; currentId: string | null; continue?: () => void } | null>(null);
+  const [finishPending, setFinishPending] = useState<{ key: string; id: string; rawPlan: string | null } | null>(null);
   const setupHere = key && setup?.key === key ? setup : null;
   const promptHere = key && prompt?.key === key && plan ? prompt : null;
   const audio = useRef<AudioContext | null>(null);
   const announcedSnooze = useRef<string | null>(null);
   const [previousKey, setPreviousKey] = useState(key);
-  if (key !== previousKey) { setPreviousKey(key); setSetup(null); setPrompt(null); }
+  if (key !== previousKey) { setPreviousKey(key); setSetup(null); setPrompt(null); setFinishPending(null); }
   useEffect(() => () => { void audio.current?.close().catch(() => {}); audio.current = null; }, []);
 
   function save(value: TireAirPlan | null) {
@@ -86,6 +87,20 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
     return () => { window.clearTimeout(id); document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
   }, [key, plan?.snoozedUntil, promptHere, setupHere, playSound]);
 
+  // Finish stays usable offline. If the app has not yet observed the saved
+  // document on the server, check again when its live snapshot catches up.
+  useEffect(() => {
+    if (!finishPending || !key || finishPending.key !== key) return;
+    if (!plan || finishPending.rawPlan !== rawPlan) { setFinishPending(null); return; }
+    if (loadingFillups || fillupsFromCache || promptHere || setupHere || pendingFillupIds.has(finishPending.id)) return;
+    const saved = fillups.find(fillup => fillup.id === finishPending.id);
+    if (!saved) return;
+    setFinishPending(null);
+    if (!tireAirCountsRefuel(plan, saved, pendingFillupIds) || !tireAirDueOnFinish(plan, count)) return;
+    trackUsage('tire_air_shown');
+    setPrompt({ key, currentId: saved.id });
+  }, [finishPending, key, plan, rawPlan, loadingFillups, fillupsFromCache, promptHere, setupHere, pendingFillupIds, fillups, count]);
+
   function respond(choice: 'done' | 'snooze' | 'next') {
     if (!plan || !promptHere) return;
     if (choice === 'snooze') {
@@ -106,7 +121,14 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
     openSetup(savedId) { if (key) setSetup({ key, savedId }); },
     presentAtFinish(savedId, next) {
       if (promptHere) return true;
-      if (!key || !plan || loadingFillups || !tireAirDueOnFinish(plan, count)) return false;
+      if (!key || !plan || plan.snoozedUntil !== null) return false;
+      const saved = fillups.find(fillup => fillup.id === savedId);
+      if (loadingFillups || fillupsFromCache || !saved || pendingFillupIds.has(savedId)) {
+        setFinishPending({ key, id: savedId, rawPlan });
+        return false;
+      }
+      setFinishPending(null);
+      if (!tireAirCountsRefuel(plan, saved, pendingFillupIds) || !tireAirDueOnFinish(plan, count)) return false;
       trackUsage('tire_air_shown');
       setPrompt({ key, currentId: savedId, continue: next });
       return true;
