@@ -99,3 +99,35 @@ describe('scanImages', () => {
     await assertSucceeds(deleteDoc(doc(admin(), 'scanImages/a')));
   });
 });
+
+it('isolates v2, bounds both maps and denies client verification or legacy upgrades',async()=>{
+  const evidence={v:2,build:'abcd',threshold:.45,capture:'live',response:'auto',decision:'deliver',reason:'none',
+    stage:'off',protected:0,local:'168053',raw:.71,recognition:'read',offered:'168053',delivery:'local'};
+  const provenance={total:'manual',price:'suggested',liters:'derived',odometer:'local',applied:4,multiple:false};
+  const label={final:'168053',result:'match',labeledAt:1794000050000,provenance};
+  const ref=doc(alice(),'scanSamples/v2');
+  await assertSucceeds(setDoc(ref,{...sample,evidence}));
+  await assertFails(getDoc(doc(bob(),'scanSamples/v2')));
+  await assertSucceeds(getDoc(doc(admin(),'scanSamples/v2')));
+  await assertFails(updateDoc(doc(bob(),'scanSamples/v2'),label));
+  for(const patch of [{verified:true},{odometer:'yes'},{applied:8},{multiple:0}])
+    await assertFails(updateDoc(ref,{...label,provenance:{...provenance,...patch}}));
+  await assertSucceeds(updateDoc(ref,label));
+  await assertFails(updateDoc(ref,label));
+  const legacy=doc(alice(),'scanSamples/legacy');
+  await assertSucceeds(setDoc(legacy,sample));
+  await assertFails(updateDoc(legacy,label));
+  for(const patch of [{v:3},{build:'a'.repeat(41)},{stage:'yes'},{raw:2},{response:'confirmed'},{proof:true},{local:'9'.repeat(41)}])
+    await assertFails(setDoc(doc(alice(),'scanSamples/bad'),{...sample,evidence:{...evidence,...patch}}));
+});
+
+it('permits provenance alone for the unprotected half of a pair and locks it once',async()=>{
+  const ref=doc(alice(),'scanSamples/partial');
+  const evidence={v:2,build:'abc',threshold:.2,capture:'gallery',response:'auto',decision:'single',reason:'none',
+    stage:'off',protected:1,local:'150.00|19.765',raw:.71,recognition:'read',offered:'150.00|19.765',delivery:'local'};
+  await assertSucceeds(setDoc(ref,{...sample,source:'file',kind:'pump',guess:evidence.local,evidence}));
+  const provenance={total:'manual',price:'derived',liters:'local',odometer:'manual',applied:2,multiple:false};
+  await assertFails(updateDoc(ref,{provenance:{...provenance,applied:3}}));
+  await assertSucceeds(updateDoc(ref,{provenance}));
+  await assertFails(updateDoc(ref,{provenance}));
+});

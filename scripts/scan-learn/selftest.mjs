@@ -2,6 +2,8 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { learn } from './learn.mjs';
 import { ENGINE_VERSION } from '../../src/lib/scan/engine/version.ts';
+import { tuneThreshold } from '../../src/lib/scan/sampleStats.ts';
+if(!/^127[.]0[.]0[.]1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST??''))throw Error('Loopback emulator required');
 initializeApp({ projectId: 'demo-scan-learn' });
 const db = getFirestore(), now = Date.now();
 const base = { uid: 'u', createdAt: now - 86_400_000, day: '2026-11-10', appVersion: '1.9.0', engine: ENGINE_VERSION, kind: 'odometer', source: 'camera', session: 's', attempt: 1, ms: 1, frames: 1, seconds: 1, width: 1, height: 1, journal: true, platform: 'android', labeledAt: now - 3_600_000 };
@@ -16,11 +18,16 @@ await db.doc('scanImages/old').set({ uid: 'u', createdAt: now - 400 * 86_400_000
 await db.doc('scanImages/new').set({ uid: 'u', createdAt: now, strips: [], thumb: null });
 const dry = await learn(db, { write: false });
 console.assert(!(await db.doc('appConfig/scanTuning').get()).exists, 'dry run wrote');
+if(dry.expired!==1||!(await db.doc('scanImages/old').get()).exists)throw Error('dry retention');
 const out = await learn(db);
 const saved = (await db.doc('appConfig/scanTuning').get()).data();
 // A second run with nothing new labelled stops after the count.
+await db.doc('scanImages/stale').set({uid:'u',createdAt:now-400*86400000});
 const again = await learn(db);
-const ok = again.skipped === true && out.accept.odometer === .48 && out.accept.pump === .2 && out.accept.odometerFirst === .55 && saved.engine === ENGINE_VERSION && saved.accept.odometer === .48 && out.expired === 1
-  && !(await db.doc('scanImages/old').get()).exists && (await db.doc('scanImages/new').get()).exists && dry.accept.odometer === .48;
+if(again.expired!==1||again.verification!=='unavailable'||(await db.doc('scanImages/stale').get()).exists)throw Error('skip retention');
+const shadow=tuneThreshold((await db.collection('scanSamples').get()).docs.map(d=>d.data()).filter(r=>r.engine===ENGINE_VERSION&&r.kind==='odometer'),.45,[.4,.8]);
+console.log('legacy shadow',shadow);
+const ok = shadow.value===.48 && again.skipped === true && out.accept.odometer === .45 && out.accept.pump === .2 && out.accept.odometerFirst === .55 && saved.engine === ENGINE_VERSION && saved.accept.odometer === .45 && out.expired === 1
+  && !(await db.doc('scanImages/old').get()).exists && (await db.doc('scanImages/new').get()).exists && dry.accept.odometer === .45;
 console.log(ok ? 'SELFTEST PASS' : 'SELFTEST FAIL', JSON.stringify(out));
 process.exit(ok ? 0 : 1);

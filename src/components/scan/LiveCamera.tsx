@@ -1,40 +1,137 @@
-import { useEffect, useRef, useState } from 'react';
+import { measure } from '../../lib/scan/diagnostics';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { black, playbackFrame } from '../../lib/scan/capture';
+import type { Diagnostic } from '../../lib/scan/confirmation';
 import { CameraView, type CameraStatus } from './CameraView';
 import { cameraFrameCrop, createCameraZoom } from './cameraZoom';
 import type { CameraZoomState } from './cameraZoom';
 
 /** The camera samples until two consecutive frames agree. Every effect owns
  * its stream, including late permission results and late zoom/read callbacks. */
-export function LiveCamera({ onFrame,onClose }: { onFrame:(image:ImageData,isActive:()=>boolean)=>Promise<boolean>;onClose:()=>void }) {
+export function LiveCamera({ onFailure,onFrame,onClose,onReset,onDiagnostic,waiting,hint }: { onFailure:(code:'invalid'|'timeout')=>void; waiting:boolean; hint:string; onDiagnostic?:(event:Diagnostic)=>void; onFrame:(image:ImageData,isActive:()=>boolean,id:number,captured:number)=>Promise<boolean>;onClose:()=>void;onReset:()=>void }) {
   const video=useRef<HTMLVideoElement>(null),frame=useRef(onFrame);
   const zoomControl=useRef<ReturnType<typeof createCameraZoom>|null>(null);
   const [zoom,setZoom]=useState<CameraZoomState|null>(null),[aspect,setAspect]=useState(4/3);
-  useEffect(()=>{frame.current=onFrame;},[onFrame]);
+  const failure=useRef(onFailure),reset=useRef(onReset),paused=useRef(waiting),trace=useRef(onDiagnostic);
+  const [guidance,setGuidance]=useState('');
+  useLayoutEffect(()=>{failure.current=onFailure;frame.current=onFrame;reset.current=onReset;paused.current=waiting;trace.current=onDiagnostic;});
   const [state,setState]=useState<CameraStatus>('opening');
   useEffect(()=>{
+    const opened=performance.now();let first=true;
     let cancelled=false,ownedStream:MediaStream|null=null,timer:ReturnType<typeof setTimeout>|undefined;
     let zoomGeneration=0,settleUntil=0,sampledFrames=0;
-    const stop=()=>{cancelled=true;clearTimeout(timer);zoomControl.current?.dispose();zoomControl.current=null;ownedStream?.getTracks().forEach(track=>track.stop());ownedStream=null;};
-    const background=()=>{if(document.visibilityState==='hidden'){stop();setState('paused');}};
-    const pagehide=()=>stop();
-    document.addEventListener('visibilitychange',background);window.addEventListener('pagehide',pagehide);
+    const input=video.current;
+    if(!input)return;
+    let callback:number|undefined,track:MediaStreamTrack|undefined;
+    let lastId=0,lastFrame=performance.now(),lastUseful=lastFrame,start=lastFrame;
+    let processing=false,ready=false,sequence=0,invalid=0;
+    let playbackTime=-1;
+    let fallback=typeof input.requestVideoFrameCallback!=='function';
+    function stop(){
+      cancelled=true;
+      clearTimeout(timer);
+      clearInterval(watch);
+      if(callback!==undefined)input?.cancelVideoFrameCallback?.(callback);
+      track?.removeEventListener('ended',ended);
+      zoomControl.current?.dispose();
+      zoomControl.current=null;
+      ownedStream?.getTracks().forEach(t=>t.stop());
+      ownedStream=null;
+      if(input)input.srcObject=null;
+    }
+    function halt(status:CameraStatus){
+      if(cancelled)return;
+      stop();
+      reset.current();
+      if(status!=='paused')failure.current(status==='invalid'||status==='error'?'invalid':'timeout');
+      setState(status);
+    }
+    function ended(){halt('error');}
+    const background=()=>{if(document.visibilityState==='hidden')halt('paused');};
+    const pagehide=()=>halt('paused');
+    document.addEventListener('visibilitychange',background);
+    window.addEventListener('pagehide',pagehide);
     const canvas=document.createElement('canvas'),context=canvas.getContext('2d',{willReadFrequently:true});
-    async function sample() {
-      const input=video.current;if(cancelled||!input||!context)return;
-      const currentZoom=zoomControl.current?.getState();
-      if(input.readyState>=2 && input.videoWidth && !currentZoom?.busy && performance.now()>=settleUntil) {
-        // Try a quick pair first. Keep full-detail pairs for distant displays
-        // and use the same resolution for both local confirmation frames.
-        const maximum = sampledFrames % 4 < 2 ? 960 : 1920;
-        sampledFrames++;
-        const crop=cameraFrameCrop(input.videoWidth,input.videoHeight,currentZoom?.mode==='digital'?currentZoom.value:1,maximum);
+    // A stalled presentation callback never reaches sample(). A watchdog may
+    // switch evidence sources or stop, but cannot manufacture an observation.
+    const watch=setInterval(()=>{
+      const now=performance.now();
+      if(!ready){if(now-start>=12000)halt('error');return;}
+      if(paused.current){lastFrame=lastUseful=now;return;}
+      if(now-start>=60000){halt('limit');return;}
+      if(processing)return;
+      if(now-lastFrame>=5000){trace.current?.('unsupported');halt('stalled');return;}
+      if(now-lastFrame>=1600 && !fallback){
+        if(callback!==undefined)input.cancelVideoFrameCallback?.(callback);
+        clearTimeout(timer);
+        fallback=true;
+        lastId=0;
+        reset.current();
+        schedule();
+        return;
+      }
+      if(invalid && now-lastUseful>=4500){halt('invalid');return;}
+      if(now-lastFrame>=1800)setGuidance('ממתינים לתמונה חדשה');
+      else if(invalid>=3)setGuidance('בדקו שהעדשה גלויה');
+      else if(now-start>=10000)setGuidance('נסו להתקרב או לבחור תמונה');
+    },400);
+    function schedule(){
+      if(cancelled || !input)return;
+      if(!fallback){
+        try{
+          callback=input.requestVideoFrameCallback((_,meta)=>{
+            if(!fallback)void sample(meta.presentedFrames,meta.captureTime??meta.presentationTime);
+          });
+          return;
+        }catch{fallback=true;lastId=0;reset.current();}
+      }
+      let id=NaN;
+      try{
+        const q=input.getVideoPlaybackQuality?.();
+        if(q)id=playbackFrame(q.totalVideoFrames,q.droppedVideoFrames);
+      }catch{/* Unsupported. The watchdog provides a bounded exit. */}
+      void sample(id,performance.now());
+    }
+    async function sample(id:number,captured:number){
+      if(cancelled || !input || processing)return;
+      const current=zoomControl.current?.getState();
+      try{
+        if(paused.current || current?.busy || performance.now()<settleUntil)return;
+        if(!context || input.paused || input.readyState<2 || !input.videoWidth || !input.videoHeight)return;
+        if(!Number.isSafeInteger(id) || id<=0 || id===lastId)return;
+        if(id<lastId || (fallback && input.currentTime<playbackTime)){
+          lastId=id;playbackTime=input.currentTime;reset.current();return;
+        }
+        if(fallback && !(input.currentTime>playbackTime))return;
+        playbackTime=input.currentTime;
+        lastId=id;
+        lastFrame=performance.now();
+        const maximum=sampledFrames%4<2?960:1920;
+        const crop=cameraFrameCrop(input.videoWidth,input.videoHeight,current?.mode==='digital'?current.value:1,maximum);
         canvas.width=crop.width;canvas.height=crop.height;
         context.drawImage(input,crop.sx,crop.sy,crop.sw,crop.sh,0,0,crop.width,crop.height);
+        const image=context.getImageData(0,0,canvas.width,canvas.height);
+        if(black(image.data)){
+          measure('black');if(!invalid++)reset.current();
+          trace.current?.('invalid');
+          return;
+        }
+        if(invalid)setGuidance('');
+        invalid=0;
+        if(first){measure('firstFrame',performance.now()-opened);first=false;}
+        measure(fallback?'playback':'callback');sampledFrames++;
         const generation=zoomGeneration;
         const isActive=()=>!cancelled&&generation===zoomGeneration&&document.visibilityState!=='hidden';
-        try {if(await frame.current(context.getImageData(0,0,canvas.width,canvas.height),isActive)&&isActive()){stop();return;}}catch{/* Retry the next local frame. */}
+        processing=true;
+        if(await frame.current(image,isActive,++sequence,captured)&&isActive())stop();
+        lastFrame=lastUseful=performance.now();
+      }catch{
+        trace.current?.('invalid');
+        halt('invalid');
+      }finally{
+        processing=false;
+        if(!cancelled)timer=setTimeout(schedule,fallback?180:140);
       }
-      if(!cancelled)timer=setTimeout(()=>void sample(),180);
     }
     void (async()=>{
       try {
@@ -42,28 +139,36 @@ export function LiveCamera({ onFrame,onClose }: { onFrame:(image:ImageData,isAct
         if(!navigator.mediaDevices?.getUserMedia)throw new Error('unsupported');
         const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false});
         if(cancelled){next.getTracks().forEach(track=>track.stop());return;}
-        ownedStream=next;if(!video.current)throw new Error('closed');
+        measure('acquired',performance.now()-opened);ownedStream=next;if(!video.current)throw new Error('closed');
         video.current.srcObject=next;await video.current.play();
         if(!cancelled){
-          const track=next.getVideoTracks()[0];if(!track)throw new Error('no-video');
+          track=next.getVideoTracks()[0];if(!track || track.readyState==='ended')throw new Error('no-video');
+          track.addEventListener('ended',ended);
+          ready=true;start=lastFrame=lastUseful=performance.now();
           zoomControl.current=createCameraZoom(track,nextZoom=>{
             if(cancelled)return;
-            zoomGeneration++;sampledFrames=0;settleUntil=performance.now()+180;setZoom(nextZoom);
+            reset.current();zoomGeneration++;sampledFrames=0;settleUntil=performance.now()+180;setZoom(nextZoom);
           });
           setZoom(zoomControl.current.getState());
           if(video.current.videoWidth&&video.current.videoHeight)setAspect(video.current.videoWidth/video.current.videoHeight);
-          setState('ready');void sample();
+          setState('ready');schedule();
         }
-      }catch{if(!cancelled){stop();setState('error');}}
+      }catch{if(!cancelled)halt('error');}
     })();
     return()=>{stop();document.removeEventListener('visibilitychange',background);window.removeEventListener('pagehide',pagehide);};
   },[]);
-  return <CameraView aspect={aspect} zoom={zoom} state={state} onClose={onClose}
+  const orientation=useRef(0);
+  return <CameraView aspect={aspect} zoom={zoom} state={state} hint={waiting?'ממתינים לאישור':guidance||hint} onClose={onClose}
     onZoom={value => zoomControl.current?.request(value)}>
     <video ref={video} playsInline muted autoPlay aria-label="תצוגת מצלמה"
       onResize={event => {
         const { videoWidth, videoHeight } = event.currentTarget;
-        if (videoWidth && videoHeight) setAspect(videoWidth / videoHeight);
+        if(videoWidth && videoHeight){
+          const ratio=videoWidth/videoHeight;
+          if(orientation.current && orientation.current!==ratio)reset.current();
+          orientation.current=ratio;
+          setAspect(ratio);
+        }
       }}/>
   </CameraView>;
 }

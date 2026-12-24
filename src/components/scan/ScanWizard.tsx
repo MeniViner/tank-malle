@@ -1,4 +1,7 @@
+import { bits } from '../../lib/scan/sampleStats';
+import { measure } from '../../lib/scan/diagnostics';
 import { useRef, useState, useEffect, useId, useLayoutEffect } from 'react';
+import type { Diagnostic } from '../../lib/scan/confirmation';
 import { useAuth } from '../../context/AuthContext';
 import { getConsoleAccess } from '../../lib/ownerConsole';
 import { cloudPilot, ownerCloudBuild } from '../../lib/scan/cloudPilot';
@@ -14,6 +17,7 @@ import type { PhotoMetadata } from '../../lib/scan/photoMetadata';
 type ScanWizardProps = {
   initial:ScanDraft;protectedFields:readonly ScanField[];onClose:()=>void;
   onApply:(draft:ScanDraft,acceptedFields:readonly ScanField[])=>void;
+  onDiagnostic?:(event:Diagnostic)=>void;
   onManual:(kind:DisplayKind)=>void;
   /** Last odometer and tank capacity: what the reader may use to choose between rows. */
   context?:ScanContext;
@@ -28,7 +32,7 @@ type ScanWizardProps = {
 
 const FIELDS:Record<ScanAttempt['kind'],readonly ScanField[]>={pump:['total','liters'],odometer:['odometer']};
 
-export function ScanWizard({ initial,protectedFields,onClose,onApply,onManual,context,onAttempt,onPhotoMetadata }: ScanWizardProps) {
+export function ScanWizard({ onDiagnostic,initial,protectedFields,onClose,onApply,onManual,context,onAttempt,onPhotoMetadata }: ScanWizardProps) {
   const { user, isAdmin } = useAuth();
   const [ownerUid, setOwnerUid] = useState<string | null>(null);
   useEffect(() => {
@@ -47,7 +51,8 @@ export function ScanWizard({ initial,protectedFields,onClose,onApply,onManual,co
   const sampleDisclosure = useId();
   useEffect(()=>{let live=true;void loadScanAccept().then(value=>{if(live)setAccept(value);});return()=>{live=false;};},[]);
   function attempt(entry:ScanAttempt) {
-    onAttempt?.(entry,!FIELDS[entry.kind].some(field=>protectedFields.includes(field)));
+    const mask=FIELDS[entry.kind].reduce((n,k)=>protectedFields.includes(k)?n|bits[k]:n,0);
+    onAttempt?.({...entry,protected:mask},mask===0);
   }
   const currentStep=useRef<HTMLButtonElement>(null);
   const reader=useRef<PhotoReaderControls>(null);
@@ -61,7 +66,7 @@ export function ScanWizard({ initial,protectedFields,onClose,onApply,onManual,co
     if(closed.current)return;
     closed.current=true;
     const {draft,acceptedFields}=session.current;
-    if(acceptedFields.length)onApply(draft,acceptedFields);else onClose();
+    if(acceptedFields.length){measure("applied",acceptedFields.length);onApply(draft,acceptedFields);}else onClose();
   }
   function read(values:DisplayReading,fromCamera:boolean) {
     if(closed.current)return;
@@ -92,9 +97,9 @@ export function ScanWizard({ initial,protectedFields,onClose,onApply,onManual,co
     {pump && step === 1 ? <div className="scan-success" role="status"><CheckIcon size={15}/>
       <span>המשאבה נקראה</span><Money value={Number(pump.total)}/> · <span className="tm-number-with-unit"><NumRun>{pump.liters}</NumRun><span className="unit">ליטר</span></span>
     </div> : null}
-    <PhotoReader cloudEnabled={cloudEnabled} key={step} kind={step===0?'pump':'odometer'} autoOpen={live} onRead={read} onPhotoMetadata={onPhotoMetadata} context={context} onAttempt={onAttempt ? attempt : undefined} accept={accept} controlsRef={reader}/>
+    <PhotoReader onDiagnostic={onDiagnostic} cloudEnabled={cloudEnabled} key={JSON.stringify([step,user?.uid])} kind={step===0?'pump':'odometer'} autoOpen={live} onRead={read} onPhotoMetadata={onPhotoMetadata} context={context} onAttempt={onAttempt ? attempt : undefined} accept={accept} controlsRef={reader}/>
     <div className="scan-footer">
-      <button type="button" onClick={() => { close(); onManual(step === 0 ? 'pump' : 'odometer'); }}>
+      <button type="button" onClick={() => { reader.current?.manual(); close(); onManual(step === 0 ? 'pump' : 'odometer'); }}>
         <PencilIcon size={15}/>מילוי ידני
       </button>
       {onAttempt || cloudEnabled ? <button type="button" aria-label="על שיתוף דוגמאות לשיפור הזיהוי" aria-expanded={infoOpen} aria-controls={sampleDisclosure}

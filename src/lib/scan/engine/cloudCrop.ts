@@ -1,3 +1,4 @@
+import { bands, pumpRows } from './bands';
 import { blobs, type Gray, type RGBA } from './image';
 import { rectify, type LineProposal } from './proposals';
 import type { EngineResult, Word } from './read';
@@ -59,12 +60,41 @@ export function displayCloudCrop(image: RGBA, result: EngineResult, firstRow?: W
   const line = illuminated ?? anchor?.line ?? result.candidateLine;
   if (!line) return;
   const pump = result.kind === 'pump';
-  // An illuminated component already spans the panel, including its labels. A
-  // decoded row needs extra margin for neighbouring digits or the second pump row.
-  const band = illuminated ? 1.45 : pump ? 4.2 : 2.4;
-  const padding = illuminated ? .45 : pump ? 2.3 : 1.5;
+  // Keep build 32's eligibility envelope before producing a tighter crop.
+  // Shrinking the margin must not make an oversized anchor newly eligible.
+  const originalHeight=line.height*(illuminated ? 1.45 : pump ? 4.2 : 2.4);
+  const originalWidth=line.length+2*line.height*(illuminated ? .45 : pump ? 2.3 : 1.5);
+  if(originalWidth*originalHeight>=image.width*image.height*.7 ||
+     originalWidth/originalHeight>12 || originalHeight<12)return;
+  if(pump){
+    const group=pumpRows(bands(result.levels[0]));
+    if(!group)return;
+    // A pair of independent decimal rows is tighter than a box padded
+    // around one anchor. Discard even the space between them.
+    const {a,b}=group;
+    const supported=(row:typeof a)=>result.words.some(w=>w.dot!=null&&w.digits.length>=4&&w.fit>=.7&&
+      Math.abs(w.line.cy-row.y-row.height/2)<row.height*.45&&Math.abs(w.line.cx-row.x-row.width/2)<row.width*.35);
+    if(!supported(a)||!supported(b))return;
+    const left=Math.max(0,Math.min(a.x,b.x)-Math.round(a.height*.25),Math.ceil(line.cx-line.length/2-2.3*line.height));
+    const right=Math.min(image.width,Math.max(a.x+a.width,b.x+b.width)+Math.round(a.height*.25),Math.floor(line.cx+line.length/2+2.3*line.height));
+    const top=Math.max(0,a.y-Math.round(a.height*.15));
+    const bottom=Math.min(image.height,b.y+b.height+Math.round(b.height*.15));
+    const width=right-left,height=bottom-top;
+    if(Math.abs(line.uy)>.05||top>a.y||bottom<b.y+b.height||left>Math.min(a.x,b.x)||
+      right<Math.max(a.x+a.width,b.x+b.width)||width*height>image.width*image.height*.4||height<24)return;
+    const crop=rectify(result.levels,{...line,cx:(left+right)/2,cy:(top+bottom)/2,ux:1,uy:0,length:width,height},
+      Math.min(height,300,Math.floor(960*height/width)),false,0,1);
+    for(let y=0;y<crop.height;y++){
+      const sy=top+y*height/crop.height;
+      if(sy>a.y+a.height+2&&sy<b.y-2)crop.data.fill(127,y*crop.width,(y+1)*crop.width);
+    }
+    return crop;
+  }
+  if(!illuminated&&(!anchor||anchor.digits.length<4))return;
+  const band = illuminated ? 1.45 : 1.7;
+  const padding = illuminated ? .45 : .65;
   const h = line.height * band, w = line.length + 2 * padding * line.height;
-  if (w * h >= image.width * image.height * .7 || w / h > 12 || h < 12) return;
+  if (w * h >= image.width * image.height * .45 || w / h > 12 || h < 12) return;
   return rectify(result.levels, line, Math.min(300, Math.max(1, Math.floor(960 * h / w))),
     !illuminated && !!anchor?.flipped, padding, band);
 }

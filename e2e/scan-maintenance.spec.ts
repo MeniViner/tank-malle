@@ -214,7 +214,7 @@ test('a pending camera result cannot reopen the camera after the page goes to th
     } as any;
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
       const canvas=document.createElement('canvas');canvas.width=640;canvas.height=480;const stream=canvas.captureStream(5);(window as any).__cameras.push(stream);
-      const draw=()=>{canvas.getContext('2d')!.fillRect(0,0,640,480);};draw();const timer=setInterval(()=>{if(stream.active)draw();else clearInterval(timer);},100);return stream;
+      const draw=()=>{const ctx=canvas.getContext('2d')!;ctx.fillStyle='#385971';ctx.fillRect(0,0,640,480);};draw();const timer=setInterval(()=>{if(stream.active)draw();else clearInterval(timer);},100);return stream;
     }});
   });
   await page.getByRole('button',{name:'פתיחת מצלמה',exact:true}).click();

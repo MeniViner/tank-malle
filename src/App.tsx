@@ -16,6 +16,7 @@ import { useAuth } from "./context/AuthContext";
 import { useData } from "./context/DataContext";
 import { PushNotificationsInvite } from "./components/PushNotificationsSection";
 import { Toaster } from "./components/Toaster";
+import { StationDirectory } from "./screens/StationDirectory";
 import { TabBar } from "./components/TabBar";
 import "./tablet-layout.css";
 import { UpdatePrompt } from "./components/UpdatePrompt";
@@ -90,7 +91,7 @@ export default function App() {
 
 function Shell() {
   const { user, loading, signingOut } = useAuth();
-  const { ready, activeVehicles, vehicles, accountDeletionPending } = useData();
+  const { ready, activeVehicle, activeVehicles, vehicles, accountDeletionPending } = useData();
   const firstVehicleSkipped = useFirstVehicleSkipped(user?.uid);
   const tablet = useTabletLayout();
   const location = useLocation();
@@ -156,7 +157,7 @@ function Shell() {
   // Only the four primary destinations keep tabs. Pushed screens have a back control.
   const contextualTankPrefs = location.pathname === "/vehicle" && location.state?.accountReturn === "vehicle"
     && new URLSearchParams(location.search).get("tab") === "prefs";
-  const showTabBar = !contextualTankPrefs && !isActivityDestination(location.pathname, location.state) && ["/", "/history", "/stats", "/vehicle"].includes(location.pathname.replace(/\/+$/, "") || "/");
+  const showTabBar = !contextualTankPrefs && !isActivityDestination(location.pathname, location.state) && ["/", "/history", "/stats", "/vehicle", ...(tablet ? ["/stations"] : [])].includes(location.pathname.replace(/\/+$/, "") || "/");
 
   return (
     <div data-solid-settings={isSettingsSurface(location.pathname, location.search, location.state) || undefined}
@@ -165,6 +166,7 @@ function Shell() {
       <DemoBanner />
       <Routes>
         <Route path="/" element={<Home tablet={tablet} />} />
+        <Route path="/stations" element={<StationDirectory key={activeVehicle?.id} />} />
         <Route path="/vehicle" element={<Maintenance />} />
         <Route path="/vehicle/edit/:vehicleId" element={<VehicleEdit key={user.uid} />} />
         <Route path="/vehicle/years/:year" element={<VehicleYear />} />
@@ -207,7 +209,7 @@ function Shell() {
       {location.pathname === "/" && import.meta.env.PROD && import.meta.env.VITE_USE_EMULATORS !== '1' &&
         import.meta.env.MODE !== 'unified-preview' && !accountDeletionPending
         ? <PushNotificationsInvite key={user.uid} uid={user.uid} /> : null}
-      {showTabBar ? <TabBar canAddFillup={activeVehicles.length > 0} /> : null}
+      {showTabBar ? <TabBar tablet={tablet} canAddFillup={activeVehicles.length > 0} /> : null}
     </div>
   );
 }

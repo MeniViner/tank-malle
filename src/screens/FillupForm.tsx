@@ -1,3 +1,5 @@
+import { bits, type Origins } from '../lib/scan/sampleStats';
+import { savedOrigins } from '../lib/scan/provenance';
 import "../fillup-design.css";
 import "./drive-stop.css";
 import { beginFillupSave, trackUsage } from '../lib/monitoring/usage';
@@ -475,12 +477,15 @@ function FillupEditor({
   const saveLock = useRef(false);
   /** This form's scan attempts; the saved numbers become their label. Kept in the draft, so a reload does not lose them. */
   const [scanBook, setScanBook] = useState<ScanBook>(() => readScanBook(restoredDraft?.scan) ?? newScanBook());
+  const origins=useRef<Partial<Origins>>({});
   const scanBookRef = useRef(scanBook);
   const recordScanAttempt = useCallback((attempt: Parameters<typeof recordScanSample>[1], labelable: boolean) => {
     if (!user) return;
     const book = scanBookRef.current, count = Math.min(99, book[attempt.kind] + 1);
     const entry = recordScanSample({ uid: user.uid, session: book.session, attempt: count }, attempt);
-    const next = { ...book, [attempt.kind]: count, samples: entry && labelable ? [...book.samples, entry] : book.samples };
+    const partial=entry?.origin && attempt.kind==='pump' && !labelable && attempt.protected!==3;
+    const keep=entry && (partial || (labelable && (!attempt.confirmed || entry.origin)));
+    const next = { ...book, [attempt.kind]: count, samples: keep ? [...book.samples, {...entry,partial:!!partial}].slice(-50) : book.samples };
     scanBookRef.current = next; setScanBook(next);
   }, [user]);
   const [saved, setSaved] = useState<SavedSession | null>(null);
@@ -1048,7 +1053,10 @@ function FillupEditor({
     };
     // Labelled once the undo window has passed; an undone save labels nothing.
     const labelScans = () => {
-      const entries = scanBookRef.current.samples;
+      const book=scanBookRef.current;
+      const fields=savedOrigins(receipt,origins.current,restoredDraft?'restored':editing?'protected':'unknown');
+      const entries=book.samples.map(e=>e.applied===undefined?e:{...e,
+        provenance:{...fields,applied:e.applied,multiple:book[e.kind]>1}});
       scanBookRef.current = { ...scanBookRef.current, samples: [] };
       return scheduleScanLabels(user?.uid ?? "", entries, { total: String(nextRecord.totalCost), liters: String(nextRecord.liters), odometer: String(nextRecord.odometer) });
     };
@@ -1060,6 +1068,7 @@ function FillupEditor({
         });
         const labels = labelScans();
         const submission = submitted.current;
+        void submission?.receipt.settled.then(ok=>{if(!ok)labels.cancel();});
         clearDraft();
         if (!stillMounted() || !submission?.isCurrent()) return;
         const undoDeadline = Date.now() + 5000;
@@ -1100,6 +1109,7 @@ function FillupEditor({
         finishMeasurement(!!queuedId);
         const labels = labelScans();
         const submission = submitted.current;
+        void submission?.receipt.settled.then(ok=>{if(!ok)labels.cancel();});
         clearDraft();
         if (!stillMounted() || !submission?.isCurrent()) return;
         const session: SavedSession = { labels,
@@ -1317,8 +1327,8 @@ function FillupEditor({
         onOdometer={setOdometer} previous={bounds.min} station={station?.name ?? ""}
         onStation={name => setStation(name ? { name } : null)} full={endChoice === "full"}
         onFull={full => setTankDraft(current => withEndChoice(current, full ? "full" : "partial"))}
-        gap={continuityBreak} onGap={setContinuityBreak} errors={visibleErrors} odometerError={blockMessage} /> : <FillupEssentials receipt={receipt} onReceiptChange={(field, value) => { if (field === "pricePerLiter") priceInteracted.current = true; setReceipt(current => typeReceiptField(current, field, value)); }}
-        odometer={odometer} odometerValue={odometerValue} onOdometerChange={setOdometer} bounds={bounds}
+        gap={continuityBreak} onGap={setContinuityBreak} errors={visibleErrors} odometerError={blockMessage} /> : <FillupEssentials receipt={receipt} onReceiptChange={(field, value) => { origins.current[field==="totalCost"?"total":field==="pricePerLiter"?"price":"liters"]="manual"; if (field === "pricePerLiter") priceInteracted.current = true; setReceipt(current => typeReceiptField(current, field, value)); }}
+        odometer={odometer} odometerValue={odometerValue} onOdometerChange={value=>{origins.current.odometer='manual';setOdometer(value);}} bounds={bounds}
         errors={visibleErrors} odometerError={blockMessage} priceCaption={<NumericText>{resolved.label}</NumericText>} priceValue={priceValue}
         conflict={conflict} receiptBlocked={fieldErrors.some(error => ["totalCost", "pricePerLiter", "liters"].includes(error.field))} warnings={warnings} evaluation={draftEvaluation} units={settings.units} endChoice={endChoice}
         onEndChoice={choice => setTankDraft(current => withEndChoice(current, choice))}
@@ -1359,6 +1369,7 @@ function FillupEditor({
     {importOpen ? <Suspense fallback={<p role="status">טוענים ייבוא קבלה…</p>}><ReceiptImport fillups={fillups}
       hasAuthored={receipt.authored.length > 0 || date !== initialDraft.current.date} onClose={() => setImportOpen(false)}
       onApply={(candidate, identity) => {
+        Object.assign(origins.current,{total:'import',liters:'import'});
         setReceipt(previous => typeReceiptField(typeReceiptField(previous, "totalCost", candidate.total), "liters", candidate.liters));
         dateTouched.current = true; setDateFromPhoto(false);
         setDate(new Date(`${candidate.day}T${candidate.time}:00`).getTime()); setDateConfirmed(true);
@@ -1379,6 +1390,17 @@ function FillupEditor({
         ...(odometer.trim() ? ["odometer" as const] : []),
       ]}
       onApply={(scan, acceptedFields) => {
+        const book=scanBookRef.current;
+        const samples=book.samples.map(e=>({...e}));
+        for(const key of new Set(acceptedFields.map(k=>k==='odometer'?'odometer':'total'))){
+          const kind=key==='odometer'?'odometer':'pump';
+          const owner=[...samples].reverse().find(e=>e.kind===kind&&e.origin&&e.applied===0);
+          if(owner){
+            owner.applied=acceptedFields.reduce((mask,k)=>((k==='odometer')===(kind==='odometer'))?mask|bits[k]:mask,0);
+            for(const field of acceptedFields)if(owner.applied&bits[field])origins.current[field]=owner.origin;
+          }
+        }
+        scanBookRef.current={...book,samples};setScanBook(scanBookRef.current);
         setScanCompleted(acceptedFields.length > 0);
         setReceipt(previous => {
           let next = previous;

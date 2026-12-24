@@ -23,7 +23,7 @@ android {
         applicationId "com.meniviner.tankmalle"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode = Integer.parseInt(System.getenv('TANK_MALLE_BUILD_NUMBER') ?: '30')
+        versionCode = Integer.parseInt(System.getenv('TANK_MALLE_BUILD_NUMBER') ?: '34')
         versionName = buildInfo.version ?: "1.10.0"
         testInstrumentationRunner project.hasProperty('playReleaseTest')
             ? "com.meniviner.tankmalle.ReleaseSmokeInstrumentation"
@@ -77,8 +77,9 @@ repositories {
 }
 
 dependencies {
-    implementation "androidx.car.app:app:1.8.0-rc01"
-    implementation "androidx.car.app:app-projected:1.8.0-rc01"
+    implementation "androidx.car.app:app:1.9.0-alpha03"
+    implementation "org.maplibre.gl:android-sdk:13.8.0"
+    implementation "androidx.car.app:app-projected:1.9.0-alpha03"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "com.google.firebase:firebase-messaging:25.0.1"
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
@@ -86,7 +87,13 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
-    testImplementation "androidx.car.app:app-testing:1.8.0-rc01"
+    testImplementation "androidx.car.app:app-testing:1.9.0-alpha03"
+    if (!project.hasProperty('playReleaseTest')) {
+        androidTestImplementation("androidx.car.app:app-testing:1.9.0-alpha03") {
+            // Desktop shadows belong to testImplementation only.
+            exclude group: "org.robolectric"
+        }
+    }
     testImplementation "org.robolectric:robolectric:4.16.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

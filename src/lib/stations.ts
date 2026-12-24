@@ -270,6 +270,10 @@ function collectStationOptions(
 
 type Position = { lat: number; lng: number };
 
+export function stationDirections(point: Position) {
+  return "https://waze.com/ul?" + new URLSearchParams({ ll: `${point.lat},${point.lng}`, navigate: "yes" });
+}
+
 export function validPosition(value: { lat?: number | null; lng?: number | null }): value is Position {
   return typeof value.lat === "number" && Number.isFinite(value.lat) && Math.abs(value.lat) <= 90
     && typeof value.lng === "number" && Number.isFinite(value.lng) && Math.abs(value.lng) <= 180;

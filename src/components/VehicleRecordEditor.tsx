@@ -5,7 +5,6 @@ import { trackUsage } from "../lib/monitoring/usage";
 import { useToast } from '../context/ToastContext';
 import { CareEditor } from './maintenance/CareEditor';
 import { ParkingReminderRuntime } from './maintenance/ParkingReminder';
-import { nativeBuild } from '../lib/native/platform';
 import { Field } from './Field';
 import { Button } from './Button';
 import { Sheet } from './Sheet';
@@ -24,9 +23,9 @@ import { finishStop, stopLocationNote, type ParkedStop } from '../lib/native/par
 export function VehicleRecordEditor() {
   const state = useVehicleData();
   const [reminderScope, setReminderScope] = useState<string | null>(null);
-  const offer = !nativeBuild && state.uid ? () => setReminderScope(state.scope) : undefined;
+  const offer = state.uid ? () => setReminderScope(state.scope) : undefined;
   return <><VehicleRecordEditorBody onParkingReminder={offer} />
-    {!nativeBuild && state.uid ? <ParkingReminderRuntime key={state.uid} uid={state.uid}
+    {state.uid ? <ParkingReminderRuntime key={state.uid} uid={state.uid}
       open={reminderScope === state.scope} onClose={() => setReminderScope(null)} /> : null}
   </>;
 }

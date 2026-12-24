@@ -17,11 +17,12 @@ export type Word = {
   line: LineProposal; flipped: boolean;
   /** Read from the second, re-measured cut of its row. */
   refined?: boolean;
+  adjacentInk?: boolean;
 };
 export type ScanKind = 'odometer' | 'pump';
 export type ScanContext = { lastOdometer?: number | null; pricePerLiter?: number | null; tankCapacity?: number | null };
 export type OdometerRead = { text: string; value: number; confidence: number; word: Word };
-export type PumpRead = { total: string; liters: string; price: string | null; confidence: number; words: { total: Word; liters: Word; price: Word | null } };
+export type PumpRead = { priorPeak?:number; caution?: "arithmetic"|"uncertain"; optical?:number; observedPrice?:string; total: string; liters: string; price: string | null; confidence: number; words: { total: Word; liters: Word; price: Word | null } };
 export type EngineResult = { candidateLine?: LineProposal; kind: ScanKind; odometer: OdometerRead[]; pump: PumpRead[]; words: Word[]; ms: number; levels: Gray[] };
 
 const MIN_FIT = .55;
@@ -43,7 +44,10 @@ export function wordsOf(cells: Cell[], dots: number[], line: LineProposal, flipp
         // Segment displays keep an exact pitch; printed numerals (a speedometer scale) do not.
         let drift = 0; for (let k = 1; k < part.length; k++) if (k - 1 !== dot) drift = Math.max(drift, Math.abs((part[k].x1 - part[k - 1].x1) / pitch - 1));
         const fit = Math.exp(part.reduce((s, c) => s + Math.log(c.fit), 0) / part.length) * (drift > .12 ? Math.max(.5, 1 - (drift - .12) * 2.5) : 1);
-        out.push({ digits, dot, text: dot == null ? digits : `${digits.slice(0, dot + 1)}.${digits.slice(dot + 1)}`, fit, cells: part, line, flipped });
+        // A weak nonblank cell just outside this run was discarded by the
+        // pitch/fit split. A perfect-looking suffix is not a complete row.
+        const adjacentInk = [cells[start-1],cells[end]].some(c=>c && c.fit>.15 && c.options[0].digit.trim());
+        out.push({ adjacentInk, digits, dot, text: dot == null ? digits : `${digits.slice(0, dot + 1)}.${digits.slice(dot + 1)}`, fit, cells: part, line, flipped });
       }
     }
   };
@@ -211,10 +215,31 @@ function decimals(word: Word, places: number[], maxInt: number, minInt = 1): Dec
   return out;
 }
 
+// A clipped total can still divide cleanly by the bottom unit price.
+// Reject that pairing when it skips a distinct aligned millilitre row.
+export function skipsVolumeRow(best:PumpRead, words:Word[]):boolean {
+  if(best.price || !/^\d+\.\d{2}$/.test(best.liters) ||
+    +best.liters<PRICE_MIN || +best.liters>PRICE_MAX)return false;
+  const {total,liters}=best.words;
+  const a=total.line, b=liters.line;
+  const across=(w:Word)=>(w.line.cy-a.cy)*a.ux-(w.line.cx-a.cx)*a.uy;
+  const span=across(liters);
+  if(!span)return false;
+  return words.some(w=>{
+    if(w.fit<.85 || !/^\d{1,3}\.\d{3}$/.test(w.text) || +w.text<1 ||
+       sameRow(w,total) || sameRow(w,liters))return false;
+    const t=across(w)/span;
+    if(t<=0 || t>=1)return false;
+    const dx=w.line.cx-a.cx-t*(b.cx-a.cx),dy=w.line.cy-a.cy-t*(b.cy-a.cy);
+    return Math.abs(dx*a.ux+dy*a.uy)<=Math.max(a.length,b.length)/2;
+  });
+}
+
 export function choosePump(words: Word[], context: ScanContext = {}): PumpRead[] {
   const good = words.filter(w => w.fit >= .6);
   const totals = good.flatMap(w => decimals(w, [2], 4)), liters = good.flatMap(w => decimals(w, [3, 2], 3)), prices = good.flatMap(w => decimals(w, [2], 2));
   const best = new Map<string, PumpRead>();
+  let priorPeak=0;
   for (const t of totals) for (const l of liters) {
     if (sameRow(l.word, t.word) || l.value < 1 || t.value < 3) continue;
     // Fuel sells for a few shekels a litre; anything far outside that is two unrelated numbers.
@@ -227,7 +252,13 @@ export function choosePump(words: Word[], context: ScanContext = {}): PumpRead[]
     const tolerance = .0062 + .0006 * implied;
     let price: Decimal | null = null;
     for (const p of prices) if (p.value >= PRICE_MIN && p.value <= PRICE_MAX && !sameRow(p.word, t.word) && !sameRow(p.word, l.word) && Math.abs(l.value * p.value - t.value) <= tolerance && (!price || p.quality > price.quality)) price = p;
-    let confidence = t.quality * l.quality;
+    const optical=t.quality*l.quality;
+    const complete=t.whole&&l.whole&&!t.word.adjacentInk&&!l.word.adjacentInk;
+    const printed=complete&&!t.bare&&!l.bare;
+    const observed=prices.filter(p=>p.whole&&!p.bare&&!p.word.adjacentInk&&p.quality>=.75&&
+      p.value>=PRICE_MIN&&p.value<=PRICE_MAX&&placedBelow(l.word,p.word)&&
+      !sameRow(p.word,t.word)&&!sameRow(p.word,l.word)).sort((a,b)=>b.quality-a.quality)[0];
+    let confidence = optical;
     // Evidence that the two numbers belong together, strongest first: the price row itself agrees;
     // the known price agrees; some whole-agora price makes the sum exact (true of every real sale).
     const round = Math.abs(l.value * Math.round(implied * 100) / 100 - t.value) <= tolerance;
@@ -243,9 +274,19 @@ export function choosePump(words: Word[], context: ScanContext = {}): PumpRead[]
     if (price) confidence *= .6 + .4 * price.quality;
     else if (context.pricePerLiter && Math.abs(implied - context.pricePerLiter) < .6) confidence *= round ? .7 : .4;
     else confidence *= round ? .4 : .08;
+    // A local veto must not open a new production upload path.
+    priorPeak=Math.max(priorPeak,confidence*(context.tankCapacity&&l.value>context.tankCapacity*1.05 ? .2 : 1));
+    // Rounding the ratio cannot rescue an incomplete observation.
+    if(!complete)confidence=Math.min(confidence,optical*.08);
+    const conflict=observed&&Math.abs(l.value*observed.value-t.value)>tolerance;
+    const staleHint=!price&&context.pricePerLiter&&Math.abs(implied-context.pricePerLiter)>.9;
+    const caution=(!complete||t.bare||l.bare)?'uncertain':conflict||staleHint||!round?'arithmetic':undefined;
+    // Keep strong, complete optical evidence for human inspection even
+    // when a separately visible third row contradicts the pair.
+    if(printed&&conflict&&optical>.8)confidence=Math.max(confidence,optical*.35);
     if (context.tankCapacity && l.value > context.tankCapacity * 1.05) confidence *= .2;
     const k = `${t.text}|${l.text}`, prev = best.get(k);
-    if (!prev || confidence > prev.confidence) best.set(k, { total: t.text, liters: l.text, price: price?.text ?? null, confidence, words: { total: t.word, liters: l.word, price: price?.word ?? null } });
+    if (!prev || confidence > prev.confidence) best.set(k, { caution, optical, observedPrice:observed?.text, total: t.text, liters: l.text, price: price?.text ?? null, confidence, words: { total: t.word, liters: l.word, price: price?.word ?? null } });
   }
   // The amount's last digit may be unreadable (it sits against the dark bezel of the display), leaving
   // a row such as "226.1" for 226.13. Litres and the price are enough to finish it: the rows are
@@ -262,9 +303,11 @@ export function choosePump(words: Word[], context: ScanContext = {}): PumpRead[]
     let confidence = t.quality * l.quality * (known ? .6 : .35);
     if (context.tankCapacity && l.value > context.tankCapacity * 1.05) confidence *= .2;
     const k = `${total}|${l.text}`, prev = best.get(k);
-    if (!prev || confidence > prev.confidence) best.set(k, { total, liters: l.text, price: null, confidence, words: { total: t.word, liters: l.word, price: null } });
+    if (!prev || confidence > prev.confidence) best.set(k, { caution:'uncertain', total, liters: l.text, price: null, confidence, words: { total: t.word, liters: l.word, price: null } });
   }
-  return [...best.values()].sort((a, b) => b.confidence - a.confidence).slice(0, 5);
+  const ranked=[...best.values()].sort((a,b)=>b.confidence-a.confidence).slice(0,5);
+  if(ranked.length)ranked[0].priorPeak=priorPeak;
+  return ranked;
 }
 
 /** Same display: the litres row sits right under the amount (never beside it) and is not larger than it. */
@@ -299,8 +342,8 @@ function priceFor(prefix: number, liters: number, known?: number | null): number
 /** Faint displays (glare, dusk, a dim backlight) need a lower ink threshold; it is slower and noisier, so it is the second try. */
 const FAINT: ProposalOptions = { offset: 6 };
 
-export function scanPhoto(image: RGBA, kind: ScanKind, context: ScanContext = {}): EngineResult {
-  const started = Date.now(), levels = pyramid(luma(image));
+export function scanPhoto(image: RGBA, kind: ScanKind, context: ScanContext = {}, gray?:Gray): EngineResult {
+  const started = Date.now(), levels = pyramid(gray??luma(image));
   const choose = (words: Word[]) => ({ odometer: kind === 'odometer' ? chooseOdometer(words, context) : [], pump: kind === 'pump' ? choosePump(words, context) : [] });
   let { words, candidateLine } = readWords(levels), chosen = choose(words);
   const sure = kind === 'odometer' ? (chosen.odometer[0]?.confidence ?? 0) >= .6 : !!chosen.pump[0]?.price && chosen.pump[0].confidence >= .5;

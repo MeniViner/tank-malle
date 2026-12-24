@@ -18,7 +18,17 @@ public final class CarDashboardPlugin extends Plugin {
         return new JSONObject();
     }
     static synchronized void record(Context c, String key) {
-        if (dashboard(c).optBoolean("metrics")) state(c).edit().putBoolean(key, true).apply();
+        if (!dashboard(c).optBoolean("metrics")) return;
+        SharedPreferences prefs=state(c);
+        if ("quickShown".equals(key) || "draftSaved".equals(key)) {
+            int count=pending(prefs,key);
+            prefs.edit().putInt(key,count==Integer.MAX_VALUE ? count : count+1).apply();
+        } else prefs.edit().putBoolean(key,true).apply();
+    }
+    static int pending(SharedPreferences prefs,String key) {
+        Object value=prefs.getAll().get(key);
+        // Migrate an unsent flag from the previous app build.
+        return value instanceof Integer count ? Math.max(0,count) : Boolean.TRUE.equals(value) ? 1 : 0;
     }
     @PluginMethod public void entryReminder(PluginCall call) {
         String scope = call.getString("scope", "");
@@ -45,6 +55,18 @@ public final class CarDashboardPlugin extends Plugin {
             else call.reject("Unable to remove parked draft");
         } catch (Exception e) { call.reject("Unable to remove parked draft"); }
     }
+    static synchronized void drainEvents(SharedPreferences prefs, JSONObject data, JSObject events) {
+        events.put("entryReminder",data.optBoolean("metrics") && prefs.getBoolean("entryReminder",false));
+        events.put("shown",data.optBoolean("metrics") && prefs.getBoolean("shown",false));
+        events.put("insightsShown",data.optBoolean("metrics") && prefs.getBoolean("insightsShown",false));
+        events.put("receiptShown",data.optBoolean("metrics") && prefs.getBoolean("receiptShown",false));
+        events.put("vehicleShown",data.optBoolean("metrics") && prefs.getBoolean("vehicleShown",false));
+        events.put("quickShown",data.optBoolean("metrics") ? pending(prefs,"quickShown") : 0);
+        events.put("draftSaved",data.optBoolean("metrics") ? pending(prefs,"draftSaved") : 0);
+        events.put("mapShown",data.optBoolean("metrics") && prefs.getBoolean("mapShown",false));
+        events.put("navigated",data.optBoolean("metrics") && prefs.getBoolean("navigated",false));
+        prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("insightsShown").remove("receiptShown").remove("vehicleShown").remove("quickShown").remove("draftSaved").remove("mapShown").remove("navigated").remove("entryReminder").apply();
+    }
     @PluginMethod public void publish(PluginCall call) {
         String scope = call.getString("scope","");
         JSObject data = call.getObject("dashboard");
@@ -52,12 +74,7 @@ public final class CarDashboardPlugin extends Plugin {
         synchronized (CarDashboardPlugin.class) {
             if (!scope.isEmpty() && scope.equals(state(getContext()).getString("scope","")) && data != null && scope.equals(data.optString("scope"))) {
                 SharedPreferences prefs = state(getContext());
-                events.put("entryReminder",data.optBoolean("metrics") && prefs.getBoolean("entryReminder",false));
-                events.put("shown",data.optBoolean("metrics") && prefs.getBoolean("shown",false));
-                events.put("vehicleShown",data.optBoolean("metrics") && prefs.getBoolean("vehicleShown",false));
-                events.put("mapShown",data.optBoolean("metrics") && prefs.getBoolean("mapShown",false));
-                events.put("navigated",data.optBoolean("metrics") && prefs.getBoolean("navigated",false));
-                prefs.edit().putString("dashboard", data.toString()).remove("shown").remove("vehicleShown").remove("mapShown").remove("navigated").remove("entryReminder").apply();
+                drainEvents(prefs,data,events);
             }
         }
         CarEntryReminders.reconcile(getContext());

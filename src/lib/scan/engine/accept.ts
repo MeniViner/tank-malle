@@ -19,3 +19,11 @@ export function tunedAccept(tuned?: Partial<Accept> | null): Accept {
 /** Whether an odometer reading is confident enough to offer; `journal` = a previous reading exists to check it against. */
 export const acceptOdometer = (confidence: number, context: { lastOdometer?: number | null } = {}, accept: Accept = ACCEPT) =>
   confidence >= (context.lastOdometer != null && context.lastOdometer > 0 ? accept.odometer : accept.odometerFirst);
+
+/** Carry forward stricter v5–10 limits across the engine upgrade. */
+export function compatibleAccept(engine:number,settings?:Partial<Accept>|null){
+  const a=tunedAccept(settings);
+  if(!Number.isInteger(engine)||engine<5||engine>10)return a;
+  return {pump:Math.max(a.pump,ACCEPT.pump),odometer:Math.max(a.odometer,ACCEPT.odometer),
+    odometerFirst:Math.max(a.odometerFirst,ACCEPT.odometerFirst)};
+}

@@ -7,7 +7,11 @@ import org.json.*;
 
 /** Public catalog coordinates plus the selected driver's last paid price. */
 final class CarStations {
-    record Station(String id, String name, double lat, double lon, String paid, boolean visited, String address, String brand) {
+    record Station(String id, String name, double lat, double lon, String paid, boolean visited, String address, String brand,
+                   Double lastPricePerLiter, String lastPriceDate) {
+        Station(String id,String name,double lat,double lon,String paid,boolean visited,String address,String brand) {
+            this(id,name,lat,lon,paid,visited,address,brand,null,"");
+        }
         Station(String id, String name, double lat, double lon, String paid, boolean visited) {
             this(id, name, lat, lon, paid, visited, "", "");
         }
@@ -33,7 +37,12 @@ final class CarStations {
         List<Station> result = new ArrayList<>();
         if (rows != null) for (int i=0;i<rows.length();i++) {
             JSONObject s = rows.optJSONObject(i);
-            if (s != null) result.add(new Station(s.optString("id"),s.optString("name"),s.optDouble("lat"),s.optDouble("lng"),s.optString("paid"),true));
+            if (s == null || s.isNull("id") || s.optString("id").isEmpty()) continue;
+            Object raw=s.opt("lastPricePerLiter");
+            Double price=raw instanceof Number n && Double.isFinite(n.doubleValue()) && n.doubleValue()>=0
+                    ? n.doubleValue() : null;
+            result.add(new Station(s.optString("id"),s.optString("name"),s.optDouble("lat"),s.optDouble("lng"),
+                    s.optString("paid"),true,"","",price,price==null ? "" : s.optString("lastPriceDate","")));
         }
         return result;
     }
@@ -48,12 +57,12 @@ final class CarStations {
     }
     private static Collection<Station> directory(List<Station> catalog, List<Station> history) {
         Map<String,Station> official = new LinkedHashMap<>(), stations = new LinkedHashMap<>();
-        for (Station s: catalog) if (s.located()) official.putIfAbsent(s.key(),s);
+        for (Station s: catalog) if (s.located() && !s.name.isEmpty()) official.putIfAbsent(s.key(),s);
         // History is already newest-first. Preserve that order when location is unavailable.
         for (Station s: history) {
             Station known = s.id.isEmpty() ? null : official.get(s.key());
-            if (known != null) stations.putIfAbsent(s.key(),new Station(known.id,known.name,known.lat,known.lon,s.paid,true,known.address,known.brand));
-            else if (s.located()) stations.putIfAbsent(s.key(),s);
+            if (known != null) stations.putIfAbsent(s.key(),new Station(known.id,known.name,known.lat,known.lon,s.paid,true,known.address,known.brand,
+                    s.lastPricePerLiter,s.lastPriceDate));
         }
         official.forEach(stations::putIfAbsent);
         return stations.values();

@@ -93,9 +93,13 @@ public class ReleaseSmokeInstrumentation extends Instrumentation {
         check("true".equals(safe), "Visible buttons overlap a system bar or cutout: " + viewport.get());
     }
 
+    private String expectedName() {
+        return getTargetContext().getPackageName().equals("com.meniviner.tankmalle.qa") ? "טנק מלא QA" : "טנק מלא";
+    }
+
     private void verifyInstalledIdentity() throws Exception {
         Context target = getTargetContext();
-        check("טנק מלא".contentEquals(target.getApplicationInfo().loadLabel(target.getPackageManager())), "Wrong installed app name");
+        check(expectedName().contentEquals(target.getApplicationInfo().loadLabel(target.getPackageManager())), "Wrong installed app name");
         File folder = new File(target.getExternalFilesDir(null), "icon-validation");
         check(folder.isDirectory() || folder.mkdirs(), "Cannot write icon validation output");
         for (boolean night : new boolean[] { false, true }) {
@@ -181,7 +185,7 @@ public class ReleaseSmokeInstrumentation extends Instrumentation {
             JSONObject nativeResult = new JSONObject(json);
             check(!nativeResult.has("error"), "Native plugin failure: " + json);
             check(getTargetContext().getPackageName().equals(nativeResult.getJSONObject("info").getString("id")), "Wrong app id");
-            check("טנק מלא".equals(nativeResult.getJSONObject("info").getString("name")), "Wrong native app display name");
+            check(expectedName().equals(nativeResult.getJSONObject("info").getString("name")), "Wrong native app display name");
             check(nativeResult.getJSONObject("info").getString("version").matches("\\d+\\.\\d+\\.\\d+"), "Missing app version");
             check("R8 bridge OK".equals(nativeResult.getString("file")), "Filesystem round trip failed");
             check(nativeResult.getJSONObject("camera").has("camera"), "Camera permission bridge failed");

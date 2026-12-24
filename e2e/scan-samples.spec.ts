@@ -41,6 +41,7 @@ test('scan attempts are recorded, labelled by the saved fill-up, and measured in
   expect(pick('pump', 2)).toMatchObject({ outcome: 'read', guess: '287.60|40.000', final: null });
   expect(pick('odometer', 1)).toMatchObject({ outcome: 'read', guess: '128450', final: null });
   expect(new Set(samples.map(s => s.session)).size).toBe(1);
+  await expect.poll(async()=> (await mine('scanImages')).length).toBe(3);
   const images = await mine('scanImages');
   // The unreadable grey picture has no rows, only a thumbnail; the read ones carry their rows and no thumbnail.
   expect(images.filter(d => (d.data.strips as unknown[]).length > 0 && d.data.thumb === null)).toHaveLength(2);
@@ -53,7 +54,10 @@ test('scan attempts are recorded, labelled by the saved fill-up, and measured in
   await expect(async () => {
     samples = (await mine('scanSamples')).map(d => d.data);
     expect(pick('pump', 1)).toMatchObject({ final: '287.60|40.000', result: 'manual' });
-    expect(pick('pump', 2)).toMatchObject({ final: '287.60|40.000', result: 'match' });
+    expect(pick('pump', 2)).toMatchObject({ final: '287.60|40.000', result: 'match',
+      provenance:{applied:3,multiple:true,total:'local',liters:'local',price:'derived'} });
+    expect(pick('pump', 1)).toMatchObject({provenance:{applied:0,multiple:true}});
+    expect(pick('odometer',1)).toMatchObject({provenance:{applied:4,odometer:'manual'}});
     expect(pick('odometer', 1)).toMatchObject({ final: '128451', result: 'corrected' });
   }).toPass();
 
@@ -73,7 +77,7 @@ test('scan attempts are recorded, labelled by the saved fill-up, and measured in
   const tries = page.getByRole('region', { name: 'כמה ניסיונות נדרשו', exact: true });
   await expect(tries.getByText('בניסיון הראשון', { exact: true }).locator('..')).toContainText('50%');
   await expect(tries.getByText('בניסיון השני', { exact: true }).locator('..')).toContainText('50%');
-  const problems = page.getByRole('region', { name: 'קריאות שלא הצליחו', exact: true });
+  const problems = page.getByRole('region', { name: 'ניסיונות לבדיקה', exact: true });
   await expect(problems.locator('.admin-scan-problem')).toHaveCount(2);
   const corrected = problems.locator('.admin-scan-problem', { hasText: 'נקרא ותוקן' });
   await expect(corrected).toContainText('128451'); await expect(corrected).toContainText('128450');
@@ -139,14 +143,14 @@ test('one fill-up is one scan session; labels survive a reload, skip an undone s
   await page.getByRole('button', { name: /שמירת תדלוק/ }).click();
   await expect(async () => { samples = await mine(); expect(samples.filter(s => s.final !== null)).toHaveLength(4); }).toPass({ timeout: 15_000 });
   const latestSession = samples.find(s => s.kind === 'pump' && s.final === null && s.attempt === 1 && samples.filter(o => o.session === s.session).length === 2 && samples.some(o => o.session === s.session && o.kind === 'odometer' && o.final !== null));
-  expect(latestSession).toBeTruthy();
+  expect(latestSession).toMatchObject({final:null,evidence:{protected:1},provenance:{applied:2,total:'manual',liters:'local'}});
 });
 
 test('one automatic fallback per unreadable photo, followed by review in the form', async ({ page }) => {
   const sharp = (await import('sharp')).default;
   const { demoPhoto } = await import('../src/lib/scan/fixtures');
   // Emulate the provider at the module boundary. The real worker must reject these
-  // printed numbers and extract a crop before the fallback can see them.
+  // two printed rows without a price and extract a crop before the fallback can see them.
   await page.route('**/src/lib/scan/cloudPilot.ts*', route => route.fulfill({
     contentType: 'application/javascript', body: 'export const cloudPilot = true, ownerCloudBuild = false, webAttestationKey = "";',
   }));
@@ -162,7 +166,7 @@ test('one automatic fallback per unreadable photo, followed by review in the for
   const scope = await signedInWithData(page, { fillups: [] });
   await page.goto('/fillup/new');
   await page.getByTestId('fillup-camera').click();
-  const image = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="white"/><g font-family="Arial" font-size="58"><text x="135" y="140">287.60</text><text x="130" y="220">40.000</text><text x="186" y="300">7.19</text></g></svg>');
+  const image = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="white"/><g font-family="Arial" font-size="58"><text x="135" y="140">287.60</text><text x="130" y="220">40.000</text></g></svg>');
   await page.getByLabel('תמונת משאבה').setInputFiles({ name:'pump.png', mimeType:'image/png', buffer:await sharp(image).png().toBuffer() });
   await expect(page.getByText('המשאבה נקראה', { exact:true })).toBeVisible();
   const odo = demoPhoto('odometer');
@@ -172,4 +176,32 @@ test('one automatic fallback per unreadable photo, followed by review in the for
   await expect(page.getByTestId('fillup-odometer')).toHaveValue('128450');
   expect(await page.evaluate(() => (window as Window & {probeRequests?:number}).probeRequests)).toBe(1);
   await expect.poll(async () => (await listDocuments('scanSamples')).filter(row => row.data.uid === scope.uid && row.data.fallback === 'read').length).toBe(1);
+});
+
+test('scan attempts survive an offline SDK mutation, account-local flush and reload',async({page})=>{
+  const {uid}=await signedInWithData(page,{fillups:[]});
+  await page.goto('/fillup/new');
+  await expect(page.getByTestId('fillup-camera')).toBeVisible();
+  const result=await page.evaluate(async uid=>{
+    const modulePath='/src/lib/firebase.ts',samplesPath='/src/lib/scan/samples.ts';
+    const source=await (await fetch(modulePath)).text();
+    const sdkPath=source.match(/from\s*["']([^"']*firebase_firestore[^"']*)["']/)?.[1];
+    if(!sdkPath)throw Error('Missing emulator SDK');
+    const [{db},sdk,samples]=await Promise.all([import(modulePath),import(sdkPath),import(samplesPath)]);
+    await sdk.disableNetwork(db);
+    const entry=samples.recordScanSample({uid,session:'offline',attempt:1},{
+      source:'file',frames:1,seconds:1,kind:'odometer',journal:true,
+      result:{status:'read',values:{odometer:'174200'},confidence:.9},
+      trace:{threshold:.45,capture:'gallery',decision:'single',response:'auto'}});
+    samples.scheduleScanLabels(uid,[entry],{odometer:'174201'},0);
+    samples.flushScanLabels(uid);
+    const local=await sdk.getDocFromCache(sdk.doc(db,'scanSamples',entry.id));
+    return {pending:local.metadata.hasPendingWrites,queued:!!localStorage.getItem('tm.scan-labels.v1')};
+  },uid);
+  expect(result).toEqual({pending:true,queued:true});
+  const mine=async()=> (await listDocuments('scanSamples')).filter(d=>d.data.uid===uid);
+  expect(await mine()).toHaveLength(0);
+  await page.reload();
+  await expect.poll(async()=> (await mine()).map(d=>d.data.final)).toEqual(['174201']);
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('tm.scan-labels.v1'))).toBeNull();
 });
