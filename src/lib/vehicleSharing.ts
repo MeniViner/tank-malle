@@ -1,5 +1,5 @@
 import {
-  collection, doc, deleteDoc, getDocsFromServer, onSnapshot, query, runTransaction, serverTimestamp, setDoc,
+  collection, collectionGroup, doc, deleteDoc, getDocsFromServer, limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, writeBatch,
   Timestamp, where, type DocumentData, type DocumentReference, type Firestore, type Query, type Unsubscribe,
 } from "firebase/firestore";
 
@@ -24,7 +24,7 @@ export interface VehicleShareRequest extends VehicleShareTarget {
 export interface VehicleShareMember extends VehicleShareTarget {
   id: string; memberUid: string; displayName: string;
 }
-export interface RecordAuthor { authorUid: string; displayName: string; collection: SharedRecordCollection; recordId: string }
+export interface RecordAuthor { authorUid: string | null; displayName: string; collection: SharedRecordCollection; recordId: string }
 
 const validPart = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const validName = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= 60;
@@ -66,9 +66,10 @@ export function decodeShareMember(id: string, raw: DocumentData): VehicleShareMe
   return { id, ownerUid: raw.ownerUid, vehicleId: raw.vehicleId, memberUid: raw.memberUid, displayName: raw.displayName };
 }
 export function decodeRecordAuthor(id: string, raw: DocumentData): RecordAuthor | null {
-  if (!validPart(raw.authorUid) || !validName(raw.displayName) || !validPart(raw.recordId)
+  const anonymized=raw.authorUid===null&&raw.displayName==="";
+  if ((!anonymized&&(!validPart(raw.authorUid)||!validName(raw.displayName))) || !validPart(raw.recordId)
     || !SHARED_RECORD_COLLECTIONS.includes(raw.collection) || id !== raw.collection + ":" + raw.recordId) return null;
-  return { authorUid: raw.authorUid, displayName: raw.displayName, collection: raw.collection, recordId: raw.recordId };
+  return { authorUid: raw.authorUid, displayName: anonymized?"משתמש שנמחק":raw.displayName, collection: raw.collection, recordId: raw.recordId };
 }
 
 /** Await server acknowledgement, never display a locally queued approval as an actual membership. */
@@ -113,7 +114,7 @@ export function watchSharingRows<T>(target: Query<DocumentData>, decode: (id: st
 
 /** A vehicle erasure must revoke all grants before deleting the original records.
  * An account erasure also revokes grants received from other accounts.
- * Historical authors under other owners' vehicles remain with those records.
+ * Historical author identity is anonymized by the separate deletion step.
  */
 export async function eraseVehicleSharing(db: Firestore, ownerUid: string, vehicleId?: string) {
   for (const name of Object.values(SHARING_COLLECTIONS)) {
@@ -122,10 +123,34 @@ export async function eraseVehicleSharing(db: Firestore, ownerUid: string, vehic
     for (const row of matching) await deleteDoc(row.ref);
   }
 }
-export async function leaveAllSharedVehicles(db: Firestore, uid: string) {
+export async function leaveAllSharedVehicles(db: Firestore, uid: string, verifiedEmail?: string|null) {
   for (const [name, field] of [[SHARING_COLLECTIONS.requests, "requesterUid"], [SHARING_COLLECTIONS.members, "memberUid"]]) {
     const rows = await getDocsFromServer(query(collection(db, name), where(field, "==", uid)));
     for (const row of rows.docs) await deleteDoc(row.ref);
+  }
+  // Invitations addressed to the account's current verified email can also
+  // contain its personal data under another owner's documents.
+  if(verifiedEmail){
+    const target=query(collection(db,SHARING_COLLECTIONS.invites),where("email","==",shareEmail(verifiedEmail)));
+    for(const row of (await getDocsFromServer(target)).docs)await deleteDoc(row.ref);
+    if(!(await getDocsFromServer(query(target,limit(1)))).empty)throw Error("share-invitations-remain");
+  }
+}
+
+/** An account deletion lock prevents new attribution from this account.
+ * A narrowly authorized collection-group query locates only its own creator
+ * metadata even when the original membership was revoked long ago. Never
+ * read or mutate the corresponding record payload. Read back until empty.
+ */
+export async function anonymizeSharedAuthors(db:Firestore,uid:string){
+  const target=query(collectionGroup(db,"recordAuthors"),where("authorUid","==",uid),limit(10));
+  while(true){
+    const rows=await getDocsFromServer(target);
+    if(rows.metadata.fromCache||rows.metadata.hasPendingWrites)throw Error("author-erasure-unconfirmed");
+    if(rows.empty)return;
+    const batch=writeBatch(db);
+    for(const row of rows.docs)batch.update(row.ref,{authorUid:null,displayName:""});
+    await batch.commit();
   }
 }
 

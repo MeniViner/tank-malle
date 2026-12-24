@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { ALICE, BOB, signedInWithData, signIn, uidOf } from "./helpers/app";
-import { getDocument, listDocuments, seedFillups, seedVehicle, setActiveVehicle } from "./helpers/emulator";
+import { ALICE, BOB, completeGooglePopup, signedInWithData, signIn, uidOf } from "./helpers/app";
+import { getDocument, listAccounts, listDocuments, seedFillups, seedVehicle, setActiveVehicle } from "./helpers/emulator";
 import { typeFillup } from "./helpers/design-v2-fillup";
 import { finishFillupSave } from "./helpers/fillup";
 
@@ -66,5 +66,20 @@ test("approved family member uses normal vehicle, journal and refuel screens on 
     await expect(guest.getByTestId("journal-entry-fillups/"+row.id)).toHaveCount(0);
     await page.goto("/history");
     await expect(page.getByTestId("journal-entry-fillups/"+row.id)).toContainText("אבי");
+    // The former guest no longer has a grant, but account erasure must still
+    // remove their creator identity from the owner's retained record.
+    const canonicalBefore=await getDocument(collection+"/"+row.id);
+    await guest.goto("/account/profile");
+    await guest.getByTestId("account-delete").click();
+    await guest.getByRole("button",{name:"המשך למחיקה",exact:true}).click();
+    const popup=guest.waitForEvent("popup");
+    await guest.getByRole("button",{name:"כן, מחקו הכול",exact:true}).click();
+    await completeGooglePopup(await popup,BOB);
+    await expect.poll(async()=>(await listAccounts()).some(account=>account.localId===guestUid),{timeout:30000}).toBe(false);
+    expect(await getDocument("users/"+guestUid)).toBeNull();
+    expect(await getDocument(collection+"/"+row.id)).toEqual(canonicalBefore);
+    expect(await getDocument(authorCollection+"/fillups:"+row.id)).toMatchObject({authorUid:null,displayName:""});
+    await expect(page.getByTestId("journal-entry-fillups/"+row.id)).toContainText("משתמש שנמחק");
+    await expect(page.getByTestId("journal-entry-fillups/"+row.id)).not.toContainText("אבי");
   }finally{await guestContext.close();}
 });
