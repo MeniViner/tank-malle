@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { distanceMeters, findNearby, normaliseStationText, searchStationOptions, searchStations, stationKey, stationOptionsByDistance, type CatalogStation } from "./stations";
+import { distanceMeters, findNearby, normaliseStationText, searchStationOptions, searchStations, stationKey, stationHistoryOutsideNearby, stationOptionsByDistance, type CatalogStation } from "./stations";
 
 const catalogEntry: CatalogStation = { i: "42", n: "סונול צומת תות", c: "סונול", a: "כביש 70", lat: 32.5, lng: 34.9 };
 const catalog = { count: 1, companies: ["סונול"], stations: [{ ...catalogEntry, lat: 32.5, lng: 34.9 }] };
@@ -217,4 +217,11 @@ describe("station location requests", () => {
     const { locateStations } = await import("./stations");
     expect(await locateStations()).toEqual({ status: "unavailable", position: null, nearby: [] });
   });
+});
+
+it('shows nearby/history overlap once, while identical names with different IDs remain selectable',()=>{
+  const nearby={stationId:'1',name:'תחנה',lat:32,lng:34};
+  const history=[{...nearby,name:'שם קודם'},{...nearby,stationId:'2'},{name:'תחנה'}, {...nearby,stationId:'2'}];
+  expect(stationHistoryOutsideNearby(history,[nearby])).toEqual([history[1],history[2]]);
+  expect(stationHistoryOutsideNearby(history,[])).toEqual(history.slice(0,3));
 });

@@ -93,7 +93,7 @@ export function TcoCard({ tco, compact = false, period, onPeriod, open = false, 
           onClick={() => onPeriod(next)}><span>{PERIOD_WORD[period]}<SwapIcon size={13} /></span></button>
       </span>
       <span className="tm-tco-sub" data-testid="tco-sub">{other === null ? 'ממתינים לעלות מתועדת' : <>כ־<Money value={other} /> {PERIOD_WORD[next]}</>}
-        {tco.perKm !== null ? <> · <NumRun>{price(tco.perKm)}</NumRun> לק״מ</> : null}</span>
+        {tco.perKm !== null ? <> · אומדן לק״מ: <NumRun>{price(tco.perKm)}</NumRun></> : null}</span>
     </span>
     <span className="tm-tco-bar" data-testid="tco-bar" aria-hidden="true">
       {parts.map(part => <i key={part.id} data-tco-part={part.id} style={{ flexGrow: total ? part.knownValue / total : 0, background: COLORS[part.id] }} />)}
@@ -128,7 +128,7 @@ function TcoSheet({ tco, initialPeriod, onClose, returnFocus }: { tco: TcoResult
       <div className="tm-tco-sheet" data-testid="tco-sheet">
         <Segmented value={period} onChange={setPeriod} ariaLabel="תקופת העלות" options={[{ value: 'month', label: 'בחודש' }, { value: 'year', label: 'בשנה' }]} />
         <div className="tm-tco-number"><Amount value={total} className="tm-tco-value" /><span className="tm-tco-unit">{period === 'month' ? 'בחודש' : 'בשנה'}</span></div>
-        <p className="tm-tco-note">ממוצע על {tco.window === 1 ? 'החודש האחרון' : <><NumRun>{tco.window}</NumRun> החודשים האחרונים</>}. ביטוח, טסט ואגרה מחולקים ל־<NumRun>12</NumRun> חודשים.</p>
+        <p className="tm-tco-note">ממוצע על {tco.window === 1 ? 'החודש האחרון' : <><NumRun>{tco.window}</NumRun> החודשים האחרונים</>}. ביטוח, טסט ואגרה מחולקים ל־<NumRun>12</NumRun> חודשים. זה אומדן, ולא הוצאה בפועל לק״מ בטווח הנבחר.</p>
         <div className="tm-tco-rows">{tco.parts.map(part => {
           const Icon = part.id === 'fuel' && part.label === 'חשמל' ? BatteryIcon : ICONS[part.id];
           return <button type="button" className="tm-tco-row" key={part.id} data-testid={`tco-part-${part.id}`}
@@ -142,9 +142,10 @@ function TcoSheet({ tco, initialPeriod, onClose, returnFocus }: { tco: TcoResult
           </button>;
         })}</div>
         <div className="tm-tco-duo">
-          <div><span>כל ק״מ עולה לך{tco.complete ? ' באמת' : tco.lowerBound ? ' לפחות' : ''}</span><strong><NumRun>{tco.perKm === null ? '—' : price(tco.perKm)}</NumRun></strong><small>{tco.perKm === null ? 'אחרי שתהיה נסועה יומית ידועה' : 'כולל העלויות המתועדות'}</small></div>
+          <div><span>אומדן עלות הרכב לק״מ{!tco.complete && tco.lowerBound ? ' · לפחות' : ''}</span><strong><NumRun>{tco.perKm === null ? '—' : price(tco.perKm)}</NumRun></strong><small>{tco.perKm === null ? 'אחרי שתהיה נסועה יומית ידועה' : tco.monthlyDistanceEstimate ? `לפי כ־${int(tco.monthlyDistanceEstimate)} ק״מ בחודש · אומדן` : 'לפי נסועה חודשית משוערת'}</small></div>
           <div><span>{tco.complete ? `מתוך זה ${energy}` : `${energy} מתוך הסכום הידוע`}</span><strong><NumRun>{fuelShare === null ? '—' : percentPlain(fuelShare)}</NumRun></strong><small>{fuel.value === null ? `עלות ה${energy} עדיין אינה מלאה` : <><Money value={fuel.value * multiplier} /> {period === 'month' ? 'בחודש' : 'בשנה'}</>}</small></div>
         </div>
+        {!!tco.unallocatedInsuranceCount && <p className="tm-tco-note"><NumericText>{`${tco.unallocatedInsuranceCount} רשומות ביטוח אינן משויכות לסוג ביטוח. כדי למנוע ספירה כפולה הן לא נכללו באומדן לצד העלות השנתית הקיימת. השלימו את עלות הביטוח החסרה במסמכי הרכב.`}</NumericText></p>}
         <CostCommunity tco={tco} />
       </div>
     </Sheet>

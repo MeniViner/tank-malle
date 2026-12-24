@@ -8,7 +8,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recha
 import { db } from '../../lib/firebase';
 import { dayMonthShort, int, num, percentPlain } from '../../lib/format';
 import { ACCEPT, ENGINE_VERSION } from '../../lib/scan/engine';
-import { terminalCounts, operational, byDay, groupBy, median, readRate, rightRate, tally, toSampleRow, triesToRead, wrongRate, type ScanSampleRow, type ScanTally } from '../../lib/scan/sampleStats';
+import { terminalCounts, operational, offeredReading, byDay, groupBy, median, readRate, rightRate, tally, toSampleRow, triesToRead, wrongRate, type ScanSampleRow, type ScanTally } from '../../lib/scan/sampleStats';
 import { Num } from '../Num';
 import { NumericText } from '../Fmt';
 import { InfoTip } from '../InfoTip';
@@ -163,8 +163,8 @@ function GeminiReport({ rows, truncated }: { rows: ScanSampleRow[]; truncated: b
   const cloud = rows.filter(row => row.fallback||row.evidence?.delivery==='cloud');
   const suggestions = cloud.filter(row => row.fallback === 'read'||row.evidence?.delivery==='cloud');
   const outcomes: [string, ScanSampleRow[]][] = [
-    ['הצעה שנשמרה כפי שהוצעה', suggestions.filter(row => row.final && row.guess === row.final)],
-    ['הצעה ששונתה בשמירה', suggestions.filter(row => row.final && row.guess !== row.final)],
+    ['הצעה שנשמרה כפי שהוצעה', suggestions.filter(row => row.final && offeredReading(row) === row.final)],
+    ['הצעה ששונתה בשמירה', suggestions.filter(row => row.final && offeredReading(row) !== row.final)],
     ['קריאה ללא הצעה', cloud.filter(row => row.fallback === 'miss')],
     ['הצעה שטרם שויכה לשמירה', suggestions.filter(row => !row.final)],
   ];
@@ -223,7 +223,7 @@ function Problem({ row, investigation = false }: { row: ScanSampleRow; investiga
   }
   return <div className="admin-scan-problem">
     <div><strong>{investigation ? (PLATFORM[row.platform] ?? row.platform) : operational([row]).corrected ? 'נקרא ותוקן' : row.outcome === 'read' ? 'שונה בשמירה' : 'ללא מסירה אוטומטית'} · {KIND[row.kind]}</strong><small><NumericText>{`${dayMonthShort(row.createdAt)} · ${SOURCE[row.source]} · ניסיון ${row.attempt} · ${row.appVersion}`}</NumericText></small></div>
-    <p>נשמר <Num>{row.final ?? '—'}</Num>{row.guess ? <> · {row.evidence?.response==='confirmed'?'אושר':row.outcome === 'read' ? 'הוצג' : 'ניחוש'} <Num>{row.guess}</Num></> : null}{row.confidence != null ? <> · ביטחון <Num>{num(row.confidence, 2)}</Num></> : null}</p>
+    <p>נשמר <Num>{row.final ?? '—'}</Num>{offeredReading(row) ? <> · {row.evidence?.response==='confirmed'?'אושר':row.outcome === 'read' ? 'הוצג' : 'ניחוש'} <Num>{offeredReading(row)}</Num></> : null}{row.confidence != null ? <> · ביטחון <Num>{num(row.confidence, 2)}</Num></> : null}</p>
     {investigation && <small>{row.evidence ? [row.evidence.capture,row.evidence.recognition,row.evidence.reason,row.evidence.delivery,row.evidence.response,row.evidence.stage,
       ...(row.provenance?[row.provenance.total,row.provenance.liters,row.provenance.price,row.provenance.odometer]:[])].join(' · ') : 'רשומה ישנה · מקור הערכים אינו ידוע'}</small>}
     {pictures === null ? <button type="button" className="admin-link" disabled={loading} onClick={show}>{loading ? 'טוענים…' : 'הצגת מה שהמנוע ראה'}</button>

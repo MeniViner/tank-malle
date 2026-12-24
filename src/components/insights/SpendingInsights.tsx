@@ -70,7 +70,7 @@ export function SpendingInsights({ month, stats, consumption, range, from, to, h
         {!summary.rows.length && !vehicle.incomplete ? "אין הוצאות מתועדות בתקופה שנבחרה." : null}
       </p>
       {summary.rows.length > 0 ? <>
-        <InsightChart label="הוצאות הרכב לפי חודש, כולל החזרים" testId="insights-spend-chart" points={summary.months.length}>
+        <InsightChart label="הוצאות הרכב לפי חודש, כולל החזרים" testId="insights-spend-chart" points={summary.months.length} timelineKey={range.label}>
           <BarChart data={summary.months} margin={CHART_MARGIN} stackOffset="sign" accessibilityLayer>
             <defs><pattern id={patternId} width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="var(--surface)" />
               <path d="M-1 1L1-1M0 6L6 0M5 7L7 5" stroke="var(--ink-2)" strokeWidth="1" /></pattern></defs>
@@ -100,12 +100,12 @@ export function SpendingInsights({ month, stats, consumption, range, from, to, h
     <ParkingInsights expenses={vehicle.care.data.vehicleExpenses} from={from} to={to} incomplete={vehicle.incomplete} />
 
     <InsightCard className="insights-cost-card" label={`${copy.energy} שנמדד במקטעים סגורים`}
-      title={fuelCost === null ? `עלות ה${copy.energy} לק״מ עדיין לא ידועה` : "כל ק״מ עולה לך"}>
+      title={fuelCost === null ? `עלות ה${copy.energy} לק״מ עדיין לא ידועה` : ev ? "עלות חשמל לק״מ בין טעינות מלאות" : "עלות דלק לק״מ בין מילויים מלאים"}>
       <strong className="insights-cost-value" data-testid="insights-fuel-cost-per-km"><NumRun>{fuelCost === null ? "—" : int(fuelCost * 100)}</NumRun><span> אג׳</span></strong>
       <p className="insights-note">{vehicle.incomplete ? "נחכה עד שהרשומות יהיו זמינות ומאושרות."
         : !consumption.segments.length ? "העלות תופיע אחרי סגירת מקטע צריכה בתקופה הזו."
         : !consumption.costKnown ? ev ? "חסר סכום באחת הטעינות שנכללו במקטעים." : "חסר סכום באחד התדלוקים שנכללו במקטעים."
-        : <><NumRun>{int(consumption.km)}</NumRun> ק״מ שנמדדו</>}</p>
+        : <><NumRun>{int(consumption.km)}</NumRun> ק״מ שנמדדו · <NumericText>{range.compactLabel}</NumericText></>}</p>
       <div className="insights-basis"><span>{`עלות ה${copy.energy} שנמדד`}</span><InfoTip label={`איך מחושבת עלות ה${copy.energy} לק״מ`}>
         <span>{`${ev ? "העלות כוללת את הטעינות במקטעים הסגורים, ללא הטעינה שפתחה כל מקטע." : "העלות כוללת את התדלוקים במקטעים הסגורים, ללא התדלוק שפתח כל מקטע."} היא מחולקת בסך המרחק שנמדד באותם מקטעים.`}</span>
       </InfoTip></div>
@@ -132,7 +132,7 @@ export function SpendingInsights({ month, stats, consumption, range, from, to, h
         value={ledgerText(yearComplete ? agorot(spend.yearToDate) : null)} />
       {ev ? null : <Fact label="ליטרים שנרכשו" sub="כל רכישות הדלק בתקופה, גם חלקיות" valueTestId="insights-spend-liters"
         value={!historyReady && !selected.length ? null : num(selected.reduce((sum, fill) => sum + fill.liters, 0), 1)} unit="ל׳" />}
-      <Fact label="הכול לק״מ" sub="כל ההוצאות בטווח הקילומטראז׳ המתועד, בלי ירידת ערך" valueTestId="insights-ownership-per-km"
+      <Fact label="הוצאות מתועדות לק״מ" sub="כל ההוצאות בטווח הקילומטראז׳ המתועד, בלי ירידת ערך" valueTestId="insights-ownership-per-km"
         value={ownership.costPerKm === null ? null : int(ownership.costPerKm * 100)} unit="אג׳" />
       <Fact label={`${copy.purchases} לק״מ`} sub={`כל מה ששילמתם ${copy.inFills}, באותו טווח`} valueTestId="insights-fuel-purchase-per-km"
         value={ownership.fuelPerKm === null ? null : int(ownership.fuelPerKm * 100)} unit="אג׳" />

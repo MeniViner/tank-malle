@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components -- Shared chart settings belong with their accessible presentation. */
-import { cloneElement, useId, type ReactElement, type ReactNode } from "react";
+import { cloneElement, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ResponsiveContainer } from "recharts";
 import { int, num, price } from "../../lib/format";
@@ -62,19 +62,38 @@ export function InsightEmpty({ title, children, action = true }: { title: string
   </section>;
 }
 
-export function InsightChart({ children, label, testId, points = 0, chronological = true, pointSpacing }: {
-  children: ReactElement; label: string; testId: string; points?: number; chronological?: boolean; pointSpacing?: number;
+export function InsightChart({ children, label, testId, points = 0, chronological = true, pointSpacing, timelineKey }: {
+  children: ReactElement; label: string; testId: string; points?: number; chronological?: boolean; pointSpacing?: number; timelineKey?: string;
 }) {
   const description = useId();
   const minimumWidth = pointSpacing ? Math.max(0, points - 1) * pointSpacing + 110 : points > 14 ? points * 30 : null;
   const wide = minimumWidth !== null;
+  const scroll = useRef<HTMLDivElement>(null);
+  const [overflow,setOverflow] = useState(false);
+  const latest = () => { const el=scroll.current; if(el) el.scrollLeft=-(el.scrollWidth-el.clientWidth); };
+  useLayoutEffect(() => {
+    const el=scroll.current;
+    if (!el) return;
+    if (chronological && wide) el.scrollLeft=-(el.scrollWidth-el.clientWidth);
+  },[chronological,wide,timelineKey]);
+  useLayoutEffect(() => {
+    const el=scroll.current;
+    if(!el) return;
+    const check=()=>setOverflow(el.scrollWidth>el.clientWidth+1);
+    check();
+    const observer=new ResizeObserver(check);
+    observer.observe(el);
+    if(el.firstElementChild) observer.observe(el.firstElementChild);
+    return ()=>observer.disconnect();
+  },[minimumWidth]);
   return <figure className="insights-chart" data-testid={testId} aria-label={label} aria-describedby={description}>
-    <div className={`insights-chart-scroll${wide ? " insights-chart-wide" : ""}`} dir="rtl"
+    <div ref={scroll} className={`insights-chart-scroll${wide ? " insights-chart-wide" : ""}`} dir="rtl"
       tabIndex={wide ? 0 : undefined} role={wide ? "region" : undefined} aria-label={wide ? `${label}, אפשר לגלול לכל התקופה` : undefined}>
       <div className="insights-chart-canvas" dir="ltr" style={minimumWidth !== null ? { minWidth: `${minimumWidth}px` } : undefined}>
         <ResponsiveContainer width="100%" height="100%">{namedChart(children, label)}</ResponsiveContainer>
       </div>
     </div>
+    {chronological && overflow && <button type="button" className="insights-chart-latest" onClick={latest}>לנתונים האחרונים</button>}
     <figcaption id={description} className="sr-only">{label}. {chronological ? "תחילת התקופה מימין. " : ""}הנתונים המלאים מופיעים גם בטבלה שמתחת לגרף.</figcaption>
   </figure>;
 }

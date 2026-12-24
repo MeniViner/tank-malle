@@ -1354,7 +1354,8 @@ function FillupEditor({
       <p className="sr-only">{vehicleShort(activeVehicle)}</p>
     </div>
     <footer className="fillup-bottom-bar">
-      <Button full onClick={() => void save()} loading={saving} data-testid="fillup-save">
+      {!canSave&&!saving && <p className="fillup-error" id="fillup-save-reason" data-testid="fillup-save-reason">{!dateConfirmed ? "בחרו תאריך ושעה" : blockMessage || fieldErrors[0]?.message || (!Number.isFinite(odometerValue)||odometerValue<=0 ? "הזינו קילומטראז׳" : !Number.isFinite(litersValue)||litersValue<=0 ? "הזינו כמות" : "השלימו פרטי תדלוק תקינים")}</p>}
+      <Button full onClick={() => void save()} loading={saving} aria-describedby={!canSave&&!saving ? "fillup-save-reason" : undefined} data-testid="fillup-save">
         {operation ? "שמירה ושליחה מחדש" : isEdit ? "שמירת שינויים" : electric ? "שמירת טעינה" : "שמירת תדלוק"}
       </Button>
     </footer>

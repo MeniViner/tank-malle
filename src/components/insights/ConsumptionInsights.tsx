@@ -39,7 +39,7 @@ export function ConsumptionInsights({ stats, summary, vehicle, units, range, his
       <InsightCard label={<>{historyReady ? "צריכה ממוצעת" : "צריכה בתדלוקים הזמינים"} · לפי המרחק והדלק שנמדדו · <NumericText>{range.compactLabel}</NumericText></>}
         title={<span data-testid="insights-consumption-average">{units === "kmPerLiter" ? "אתה נוסע " : "אתה צורך "}
           <ConsumptionValue kmPerLiter={summary.average} units={units} long /></span>}>
-        <InsightChart label={`צריכה · ${unit}`} testId="insights-consumption-chart" points={points.length} pointSpacing={44}>
+        <InsightChart label={`צריכה · ${unit}`} testId="insights-consumption-chart" points={points.length} pointSpacing={44} timelineKey={range.label}>
           <LineChart data={points} margin={{ ...CHART_MARGIN, top: 26, left: 24, right: 24 }} accessibilityLayer={false}>
             {/* v3 quiet chart (D6): straight segments, no value axis; the average is labelled on its dashed line. */}
             <XAxis {...TIME_AXIS} /><YAxis {...QUIET_VALUE_AXIS} />

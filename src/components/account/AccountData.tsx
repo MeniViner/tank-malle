@@ -100,8 +100,8 @@ export function AccountData({ onImported }: { onImported?: () => void } = {}) {
       <h2 id="account-data-heading" className="account-section-title">ייבוא וגיבוי</h2>
       <div className="tm-group">
         <GroupRow testId="account-import" icon={<UploadIcon />} title="ייבוא נתונים" subtitle="CSV או Excel" onClick={() => navigate('/settings/import')} />
-        <GroupRow testId="account-export" icon={<DownloadIcon />} title="ייצוא נתונים" subtitle="בחירת רכב או כל החשבון" onClick={() => setSheet('export')} />
-        <GroupRow testId="account-backup" icon={<ArchiveIcon />} title="גיבוי ושחזור" subtitle="שמירת עותק של כל הנתונים" onClick={() => setSheet('backup')} />
+        <GroupRow testId="account-export" icon={<DownloadIcon />} title="ייצוא נתונים" subtitle="CSV לניתוח · רכב או כל החשבון" onClick={() => setSheet('export')} />
+        <GroupRow testId="account-backup" icon={<ArchiveIcon />} title="גיבוי ושחזור" subtitle="JSON לשחזור נתונים והעדפות (ללא תמונות)" onClick={() => setSheet('backup')} />
       </div>
     </section>
     {activeVehicle && <section className="account-section"><h2 className="account-section-title">דוחות</h2><div className="tm-group">

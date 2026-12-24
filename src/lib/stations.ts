@@ -224,6 +224,18 @@ export function stationKey(station: Station): string {
   ]);
 }
 
+/** Partition only exact stable identities (legacy names never merge with IDs). */
+export function stationHistoryOutsideNearby(history: readonly Station[], nearby: readonly Station[]): Station[] {
+  const visible = new Set(nearby.map(stationKey));
+  const seen = new Set<string>();
+  return history.filter(entry => {
+    const key=stationKey(entry);
+    if (visible.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Personal stations stay searchable even offline or absent from the registry. */
 export function searchStationOptions(
   catalog: Catalog | null,

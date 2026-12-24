@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {eligible, operational, toSampleRow, type ScanSampleRow} from './sampleStats';
+import {eligible, operational, offeredReading, toSampleRow, type ScanSampleRow} from './sampleStats';
 
 const evidence={v:2,build:'abcdef012345',threshold:.45,capture:'live',response:'auto',decision:'deliver',
   reason:'none',stage:'off',protected:0,local:'174200',raw:.71,recognition:'read',offered:'174200',delivery:'local'} as const;
@@ -41,4 +41,14 @@ it('reconciles every terminal failure and legacy unknown without counting diagno
   const t=terminalCounts([...rows,row,{...row,evidence:undefined}]);
   expect(t).toMatchObject({worker:1,timeout:1,invalid:1,empty:1,weak:1,unknown:1,auto:1,legacy:1});
   expect(Object.values(t).reduce((a,b)=>a+b)).toBe(8);
+});
+
+it('reports the confirmed offer without treating the human choice as a training guess',()=>{
+  const assisted:ScanSampleRow={...row,outcome:'unreadable',guess:null,result:'manual',
+    evidence:{...evidence,response:'confirmed',delivery:'cloud'},
+    provenance:{...provenance,odometer:'cloudConfirmed'}};
+  expect(offeredReading(assisted)).toBe('174200');
+  expect(operational([assisted])).toMatchObject({assisted:1,automatic:0,cloud:1,corrected:0});
+  expect(eligible(assisted,'car',proof)).toBe(false);
+  expect(operational([{...assisted,final:'174201',provenance:{...provenance,odometer:'manual'}}])).toMatchObject({corrected:1});
 });

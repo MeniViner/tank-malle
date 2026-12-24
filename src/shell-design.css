@@ -12,9 +12,7 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: end;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--bg);
 }
 .tm-tab-link {
   display: grid;
@@ -157,7 +155,7 @@
 .tm-screen-header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; min-height: 68px; padding: 10px 20px 12px; }
 .tm-screen-header-spacer { width: 44px; height: 44px; flex: none; }
 .tm-screen-title-wrap { min-width: 0; flex: 1; text-align: center; }
-.tm-screen-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 34px/1 var(--font-display); color: var(--ink); }
+.tm-screen-title { overflow-wrap: anywhere; font: 400 clamp(25px, 8vw, 34px)/1.16 var(--font-display); color: var(--ink); }
 .tm-screen-trailing { display: flex; align-items: center; justify-content: flex-end; min-width: 44px; max-width: 34%; flex: none; }
 .tm-car-switch { display: flex; flex-direction: column; gap: 16px; }
 .tm-car-choices { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }

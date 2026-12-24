@@ -74,7 +74,7 @@ export function CareEditor({ stop, uid, vehicleId, collection, record: currentRe
   const [notes,setNotes] = useState(() => restore('notes', record?.notes ? (record && 'category' in record && record.category === 'parking' ? parkingNotesBody(record.notes) : record.notes) : stopLocationNote(stop)));
   const [garage,setGarage] = useState(() => restore('garage', service?.garage ?? completionDefaults?.garage ?? ''));
   const [jobs,setJobs] = useState<Job[]>(() => restore('jobs', service?.jobs ?? (completePlan ? [completePlan.job] : [])));
-  const [completed,setCompleted] = useState(() => restore('completed', service?.completedPlanIds ?? (completePlan ? [completePlan.id] : [])));
+  const [completed,setCompleted] = useState(() => restore('completed', completePlan ? [...new Set([...(service?.completedPlanIds ?? []),completePlan.id])].slice(0,8) : service?.completedPlanIds ?? []));
   const [job,setJob] = useState<Job>(() => restore('job', plan?.job ?? initialJob ?? 'periodic'));
   const [dueDay,setDueDay] = useState(() => {
     const draft = restore('dueDay', plan?.dueDay ?? planDefaults?.dueDay ?? '');

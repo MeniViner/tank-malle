@@ -397,7 +397,7 @@ public class CarHomeScreenTest {
                 json.put("lastPricePerLiter",n==null ? JSONObject.NULL : n);
                 var station=CarStations.history(entries).get(0);
                 assertEquals(n,station.lastPricePerLiter());
-                assertEquals(n==null ? "3" : n==0 ? "0.00₪*" : "7.52₪*",FuelMapSurface.pinLabel(station,3));
+                assertEquals(n==null ? "3" : n==0 ? "0.00\u202f₪*" : "7.52\u202f₪*",FuelMapSurface.pinLabel(station,3));
                 if(n!=null) assertEquals("7 בדצמ׳",station.lastPriceDate());
             }
         }
@@ -445,6 +445,37 @@ public class CarHomeScreenTest {
             assertEquals(Float.valueOf(48),readings.fuel);
             assertNull(readings.rangeMeters);
         }
+    }
+
+    @Test public void grantedPermissionsRetryReadingsOnlyWhileVisible() {
+        context.updateHandshakeInfo(new HandshakeInfo("test.host",9));
+        var screen=screen(StationCarScreen.Page.RANGE);
+        ReflectionHelpers.setField(screen,"visible",true);
+        CarReadings readings=ReflectionHelpers.getField(screen,"readings");
+        int before=ReflectionHelpers.getField(readings,"generation");
+        screen.onCarPermissionsResult(List.of());
+        assertEquals(before,(int)ReflectionHelpers.getField(readings,"generation"));
+        screen.onCarPermissionsResult(List.of("com.google.android.gms.permission.CAR_FUEL"));
+        int restarted=ReflectionHelpers.getField(readings,"generation");
+        assertTrue(restarted>before);
+        ReflectionHelpers.setField(screen,"visible",false);
+        screen.onCarPermissionsResult(List.of("com.google.android.gms.permission.CAR_MILEAGE"));
+        assertEquals(restarted,(int)ReflectionHelpers.getField(readings,"generation"));
+    }
+
+    @Test public void projectedFuelHistoryUsesOnlyDedicatedFuelSnapshotAndParkedLink() throws Exception {
+        context.updateHandshakeInfo(new HandshakeInfo("host",6));
+        data.put("fuelSummary",new JSONObject().put("consumption","12.0 ק״מ לליטר")
+                .put("history",new JSONArray().put(new JSONObject().put("title","תחנת בדיקה")
+                        .put("body","35 ליטר").put("paid","7.20\u202f₪ לליטר"))));
+        CarDashboardPlugin.state(app).edit().putString("dashboard",data.toString()).commit();
+        var parked=(ListTemplate)screen(StationCarScreen.Page.PARKED).onGetTemplate();
+        var history=(Row)parked.getSingleList().getItems().get(1);
+        assertTrue(history.getOnClickDelegate().isParkedOnly());
+        var page=(ListTemplate)screen(StationCarScreen.Page.FUEL_HISTORY).onGetTemplate();
+        assertEquals(1,page.getSingleList().getItems().size());
+        assertEquals("תחנת בדיקה",((Row)page.getSingleList().getItems().get(0)).getTitle().toString());
+        assertEquals("7.20\u202f₪ לליטר",((Row)page.getSingleList().getItems().get(0)).getTexts().get(1).toString());
     }
 
     @Test public void failedTilesChooseHostMapOrStationList() {

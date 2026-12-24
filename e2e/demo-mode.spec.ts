@@ -105,3 +105,18 @@ test("adding a real car from the demo leaves the demo and saves the car to the a
   expect(vehicles.map(vehicle => vehicle.data.make)).toEqual(["מאזדה"]);
   expect(await listDocuments(`users/${uid}/vehicles/${vehicles[0].id}/fillups`)).toHaveLength(0);
 });
+
+test("wide consumption chart starts at the most recent reading and can return to it", async ({ page }) => {
+  await resetEmulators();
+  await signIn(page, ALICE);
+  await page.getByTestId("demo-start").click();
+  await page.getByTestId("demo-start-fuel").click();
+  await page.goto("/stats?period=all");
+  const chart=page.getByTestId("insights-consumption-chart");
+  const scroller=chart.locator(".insights-chart-scroll");
+  await expect(chart).toBeVisible();
+  await expect.poll(()=>scroller.evaluate(el=>el.scrollWidth-el.clientWidth-Math.abs(el.scrollLeft))).toBeLessThanOrEqual(2);
+  await scroller.evaluate(el=>{el.scrollLeft=0;});
+  await chart.getByRole("button",{name:"לנתונים האחרונים"}).click();
+  await expect.poll(()=>scroller.evaluate(el=>el.scrollWidth-el.clientWidth-Math.abs(el.scrollLeft))).toBeLessThanOrEqual(2);
+});

@@ -193,6 +193,9 @@ export function terminalCounts(rows:readonly ScanSampleRow[]){
   return counts;
 }
 
+/** The presented value belongs to reporting, not to the legacy training guess. */
+export const offeredReading = (row: ScanSampleRow) => row.evidence?.offered ?? row.guess;
+
 export function operational(rows:readonly ScanSampleRow[]){
   const counts={attempts:rows.length,tasks:triesToRead(rows).tasks,legacy:0,automatic:0,assisted:0,local:0,cloud:0,
     cancelled:0,failed:0,invalid:0,manual:0,derived:0,unknown:0,missing:0,corrected:0,eligible:null as number|null};
@@ -210,8 +213,9 @@ export function operational(rows:readonly ScanSampleRow[]){
     if(e.recognition==='invalid')counts.invalid++;
     if(e.response==='failed')counts.failed++;
     if(p&&keys.some(k=>p[k]==='derived'))counts.derived++;
-    if(p&&r.final&&r.guess&&keys.some((k,i)=>p[k]==='manual'&&(p.applied&bits[k])&&
-      r.final!.split('|')[i]!==r.guess!.split('|')[i]))counts.corrected++;
+    const offered=offeredReading(r);
+    if(p&&r.final&&offered&&keys.some((k,i)=>p[k]==='manual'&&(p.applied&bits[k])&&
+      r.final!.split('|')[i]!==offered.split('|')[i]))counts.corrected++;
 
   }
   return counts;

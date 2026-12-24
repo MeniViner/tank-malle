@@ -1,7 +1,7 @@
 .insights-page { flex: 1; min-width: 0; color: var(--ink); }
 .insights-shell { display: grid; gap: 16px; padding: 14px 20px 28px; min-width: 0; }
 .insights-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
-.insights-heading h1 { margin: 0; font: 400 62px/.9 var(--font-display); letter-spacing: -.01em; }
+.insights-heading h1 { margin: 0; font: 400 clamp(44px, 14vw, 62px)/1.1 var(--font-display); letter-spacing: -.01em; }
 .insights-heading .period-trigger { max-width: 55%; min-height: 44px; border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; font-size: 13px; color: var(--ink); }
 .insights-heading .period-trigger > svg:first-child { display: none; }
 .insights-heading .period-trigger > span { border: 0; padding: 0; white-space: normal; }
@@ -130,3 +130,5 @@ button.insights-kpi { cursor: pointer; }
 .charge-bar i { display: block; border-radius: inherit; background: var(--ink-2); }
 .charge-series li:first-child .charge-bar i { background: var(--accent); }
 .charge-series bdi { text-align: end; font-variant-numeric: tabular-nums; }
+
+.insights-chart-latest { display: block; margin-inline-start: auto; min-height: 44px; font-size: 13px; text-decoration: underline; color: var(--ink); }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { carRange, carReceipts, carStations } from './carDashboard';
+import { carFuelSummary, carRange, carReceipts, carStations } from './carDashboard';
 import { estimateTank } from '../tank';
 import { DEFAULT_TANK_PREFERENCES } from '../tank/types';
 import type { Fillup } from '../stats';
@@ -87,4 +87,15 @@ it('publishes structured price and date including a confirmed free fill',()=>{
   const rows=carStations([visit('b',2,0)],'95',new Map([['b',true]]),5);
   expect(rows[0]).toMatchObject({lastPricePerLiter:0,lastPriceDate:expect.any(String)});
   expect(carStations([visit('b',2,0)],'95',new Map(),5)[0].lastPricePerLiter).toBeUndefined();
+});
+
+it('projects only bounded, past fuel data, not EV receipts or private notes',()=>{
+  const first={...visit('a',1,7.35),odometer:100};
+  const last={...visit('b',2,7.52),odometer:500,liters:40,notes:'secret'};
+  const data=carFuelSummary([first,last,{...visit('future',5,8),odometer:600},
+    {...visit('ev',3,1), energyUnit:'kWh'}],4,new Map());
+  expect(data.history).toHaveLength(2);
+  expect(data.history[0].paid).toBe('7.52 ₪ לליטר');
+  expect(data.consumption).toBe('10.0 ק״מ לליטר');
+  expect(JSON.stringify(data)).not.toContain('secret');
 });

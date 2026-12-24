@@ -33,7 +33,7 @@ final class FuelMapSurface implements SurfaceCallback {
         """;
     static String pinLabel(CarStations.Station station, int ordinal) {
         Double price=station.lastPricePerLiter();
-        return price==null ? Integer.toString(ordinal) : String.format(Locale.ROOT,"%.2f₪*",price);
+        return price==null ? Integer.toString(ordinal) : CarMoney.price(price)+"*";
     }
     private final Context context;
     private final Consumer<CarStations.Station> select;

@@ -1,6 +1,6 @@
 import { unitPrice } from './carBriefs';
 import { int, price, dayMonthShort, fullDate, num, shekel } from '../format';
-import type { Fillup, FuelType } from '../stats';
+import { buildSegments, sortFillups, type Fillup, type FuelType } from '../stats';
 import type { TankEstimate } from '../tank';
 import { addLocalDays, localWeekday, startOfLocalDay } from '../tank/calendar';
 import { DEFAULT_TIME_ZONE } from '../tank/config';
@@ -43,6 +43,24 @@ export function carReceipts(fillups: readonly Fillup[], now: number, known: Read
       return {id: fill.id, stationKey: fill.energyUnit !== 'kWh' ? fill.station?.stationId : undefined, rows,
         title: fill.station?.name || (fill.energyUnit === 'kWh' ? 'טעינה' : 'תדלוק'), body: parts.join(' · ')};
     });
+}
+
+
+/** Only fuel-related evidence for the POI projection, never general receipts, expenses or reminders. */
+export function carFuelSummary(fillups: readonly Fillup[], now: number, known: ReadonlyMap<string, boolean>) {
+  const past = fillups.filter(fill => fill.energyUnit !== 'kWh' && Number.isFinite(fill.date) && fill.date <= now);
+  const segments = buildSegments(sortFillups([...past]));
+  const last = segments.at(-1);
+  const km = segments.reduce((sum, segment) => sum + segment.km, 0);
+  const liters = segments.reduce((sum, segment) => sum + segment.liters, 0);
+  const consumption = km > 0 && liters > 0 ? num(km / liters, 1) + ' ק״מ לליטר' : null;
+  const lastConsumption = last && last.km > 0 && last.liters > 0
+    ? num(last.km / last.liters, 1) + ' ק״מ לליטר · ' + dayMonthShort(last.endDate) : null;
+  // Keep just the presentation fields on the vehicle-bound local snapshot.
+  const history = carReceipts(past, now, known).map(({title,body,rows}) => ({
+    title, body, paid: rows.find(row => row.title === 'מחיר ששילמתי')?.body ?? '',
+  }));
+  return { consumption, lastConsumption, history };
 }
 
 /** Enough to update today's estimate on the host even while the phone WebView is suspended. */

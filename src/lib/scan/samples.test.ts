@@ -152,13 +152,13 @@ function deferred(){
   return {promise,resolve};
 }
 
-it('deduplicates repeated completion callbacks and keeps production-shaped writes legacy',async()=>{
+it('deduplicates repeated completion callbacks and persists production evidence',async()=>{
   const event={...attempt,trace:{threshold:.2,response:'failed' as const}};
   const first=recordScanSample(meta,event);
   expect(recordScanSample(meta,event)).toEqual(first);
   expect(recordScanSample({...meta,session:'different'},event)).toBeNull();
   expect(commit).toHaveBeenCalledOnce();
-  expect(set.mock.calls[0][1]).not.toHaveProperty('evidence');
+  expect(set.mock.calls[0][1]).toMatchObject({evidence:{v:2,response:'failed',capture:'gallery'}});
   await vi.advanceTimersByTimeAsync(0);
 });
 
@@ -171,4 +171,19 @@ it('distinguishes held suspicion from presentation and preserves threshold preci
     expect(extract(event)).toMatchObject({offered:null,local:'574000',raw:confidence,delivery:'none'});
     expect(extract({...event,trace:{...event.trace,presented:true}}).offered).toBe('574000');
   }
+});
+
+it('records assisted OCR evidence without exposing human-confirmed guesses to automatic learning',async()=>{
+  const event={kind:'odometer' as const,source:'file' as const,frames:1,seconds:1,journal:true,
+    confirmed:true,trace:{threshold:.45,response:'confirmed' as const,presented:true},
+    result:{status:'read' as const,values:{odometer:'574000'},confidence:.71}};
+  const entry=recordScanSample(meta,event)!;
+  expect(entry).toMatchObject({outcome:'unreadable',guess:null,origin:'localConfirmed'});
+  expect(set.mock.calls[0][1]).toMatchObject({guess:null,outcome:'unreadable',confidence:null,
+    evidence:{response:'confirmed',local:'574000',offered:'574000',delivery:'local'}});
+  const provenance={total:'manual' as const,liters:'manual' as const,price:'manual' as const,
+    odometer:'localConfirmed' as const,applied:4,multiple:false};
+  scheduleScanLabels('alice',[{...entry,provenance}],{odometer:'574000'});
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(updates[0].data).toMatchObject({final:'574000',result:'manual',provenance});
 });

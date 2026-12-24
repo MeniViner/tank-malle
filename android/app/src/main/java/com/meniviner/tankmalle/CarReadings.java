@@ -31,6 +31,7 @@ final class CarReadings {
         rangeMeters=meters!=null && meters>0 ? meters : null;
     }
     void start(CarContext context,Runnable refresh) {
+        stop(); // Retrying after a permission grant must not duplicate subscriptions.
         int current=++generation;
         var executor=ContextCompat.getMainExecutor(context);
         try { info=context.getCarService(CarHardwareManager.class).getCarInfo(); }

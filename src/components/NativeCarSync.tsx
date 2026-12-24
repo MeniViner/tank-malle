@@ -8,7 +8,7 @@ import { useToast } from '../context/ToastContext';
 import { parkedStops } from '../lib/native/parkedStops';
 import { isEv } from '../lib/vehicle/v3Fields';
 import { useTankEstimate } from '../hooks/useTankEstimate';
-import { carRange, carStations } from '../lib/native/carDashboard';
+import { carFuelSummary, carRange, carStations } from '../lib/native/carDashboard';
 import { useTripSnapshot } from '../lib/native/trips';
 import { measurementEnabled, trackUsage } from '../lib/monitoring/usage';
 import { carReminderDays } from '../lib/native/carReminders';
@@ -49,6 +49,7 @@ export function NativeCarSync() {
     const incomplete = data.loadingFillups || !!data.fillupsError || data.malformedFillups.length > 0;
     const payload = {scope, dashboard:{scope,asOf:vehicle.now, day:vehicle.today,metrics:measurementEnabled(),name:car.nickname || [car.make,car.model].join(' '),
       stations, remindersByDay, electric,
+      fuelSummary: electric || incomplete ? null : carFuelSummary(data.fillups,vehicle.now,data.fillupPriceKnown),
       range: electric || incomplete ? null : carRange(estimate,trips.trips)}};
     void CarDashboard.publish(payload).then(events => {
       if (events.entryReminder) trackUsage('car_entry_reminder_shown');

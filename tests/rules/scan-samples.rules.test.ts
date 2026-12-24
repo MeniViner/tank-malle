@@ -131,3 +131,14 @@ it('permits provenance alone for the unprotected half of a pair and locks it onc
   await assertSucceeds(updateDoc(ref,{provenance}));
   await assertFails(updateDoc(ref,{provenance}));
 });
+
+it('accepts production confirmed evidence and labels without a training guess',async()=>{
+  const ref=doc(alice(),'scanSamples/confirmed');
+  const evidence={v:2,build:'abc',threshold:.45,capture:'live',response:'confirmed',decision:'suggest',reason:'history',
+    stage:'off',protected:0,local:'168053',raw:.71,recognition:'read',offered:'168053',delivery:'local'};
+  await assertSucceeds(setDoc(ref,{...sample,outcome:'unreadable',guess:null,confidence:null,evidence}));
+  const provenance={total:'manual',price:'manual',liters:'manual',odometer:'localConfirmed',applied:4,multiple:false};
+  await assertSucceeds(updateDoc(ref,{final:'168053',result:'manual',labeledAt:1794000050000,provenance}));
+  await assertFails(updateDoc(ref,{final:'168054',result:'manual',labeledAt:1794000050000,provenance}));
+  await assertFails(getDoc(doc(bob(),'scanSamples/confirmed')));
+});

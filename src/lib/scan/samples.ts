@@ -50,8 +50,8 @@ const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 *
 const unit = (n: number) => Number.isFinite(n) ? round(Math.min(1, Math.max(0, n)), 3) : 0;
 const size = (n: number | undefined) => Number.isFinite(n) ? Math.min(20_000, Math.max(0, Math.round(n!))) : 0;
 
-const v2=import.meta.env.MODE==='e2e' && import.meta.env.VITE_USE_EMULATORS==='1' &&
-  import.meta.env.VITE_FIREBASE_PROJECT_ID?.startsWith('demo-');
+// The optional v2 fields are accepted by the matching Firestore rules. Deploy
+// those rules before this client; legacy clients remain compatible.
 export const deliveryCounts={pending:0,ack:0,permission:0,missing:0,permanent:0,exhausted:0,encoding:0,storage:0,expired:0,account:0};
 const terminal=(error:unknown,n:number)=>{
   const code=(error as {code?:string})?.code;
@@ -80,12 +80,12 @@ async function send(uid:string,write:()=>Promise<void>){
 export function describe(a:ScanAttempt):AttemptEvidence {
   const t=a.trace!,r=a.result,s=r?.sample,raw=s?.confidence??(r?.status==='read'?r.confidence:null);
   const response=t.response??'abandoned';
-  return {v:2,build:String(BUILD_COMMIT??'unknown').slice(0,40),threshold:t.threshold,capture:t.capture??'live',
+  return {v:2,build:String(BUILD_COMMIT??'unknown').slice(0,40),threshold:t.threshold,capture:t.capture??(a.source==='camera'?'live':'gallery'),
     response,decision:t.decision??'reset',reason:t.reason??'none',stage:t.stage??'off',protected:a.protected??0,
     local:readingKey(a.kind,r?.status==='read'?r.values:s?.guess??null),
     raw:raw!=null&&Number.isFinite(raw)&&raw>=0&&raw<=1?raw:null,
     recognition:r?.status==='read'?'read':r?.failure??(r?.candidates?'weak':r?.candidates===0?'empty':'unknown'),
-    offered:t.presented||response==='auto'?readingKey(a.kind,a.cloudReading??(r?.status==='read'?r.values:null)):null,
+    offered:t.presented||response==='auto'||response==='confirmed'?readingKey(a.kind,a.cloudReading??(r?.status==='read'?r.values:null)):null,
     delivery:response==='auto'||response==='confirmed'?a.cloudReading?'cloud':'local':'none'};
 }
 export function recordScanSample(meta: ScanSampleMeta, attempt: ScanAttempt): ScanSampleEntry | null {
@@ -95,12 +95,12 @@ export function recordScanSample(meta: ScanSampleMeta, attempt: ScanAttempt): Sc
     if(prior)return prior.uid===meta.uid&&prior.session===meta.session?prior.entry:null;
     const evidence=attempt.trace?describe(attempt):undefined;
     const ref = doc(collection(db, 'scanSamples')), sample = attempt.result?.sample, now = Date.now();
-    const withheld=attempt.confirmed||!!evidence&&evidence.response!=='auto'&&evidence.response!=='failed';
-    const outcome = !withheld&&(attempt.cloudReading || attempt.result?.status === 'read') ? 'read' as const : 'unreadable' as const;
-    const guess = withheld&&!v2?null:readingKey(attempt.kind, attempt.cloudReading ?? (attempt.result?.status === 'read' ? attempt.result.values : sample?.guess ?? null));
+    const withheld=!!attempt.confirmed||!!evidence&&evidence.response!=='auto'&&evidence.response!=='failed';
+    const outcome = !withheld&&(!evidence||evidence.response==='auto')&&(attempt.cloudReading || attempt.result?.status === 'read') ? 'read' as const : 'unreadable' as const;
+    const guess = withheld?null:readingKey(attempt.kind, attempt.cloudReading ?? (attempt.result?.status === 'read' ? attempt.result.values : sample?.guess ?? null));
     const confidence = withheld||attempt.cloudReading ? null : attempt.result?.status === 'read' ? attempt.result.confidence : sample?.confidence ?? null;
     const payload = {
-      ...(v2&&evidence?{evidence}:{}),
+      ...(evidence?{evidence}:{}),
       uid: meta.uid, createdAt: now, day: new Date(now).toISOString().slice(0, 10), appVersion: APP_VERSION, engine: ENGINE_VERSION,
       kind: attempt.kind, source: attempt.source, session: meta.session, attempt: Math.min(99, Math.max(1, Math.round(meta.attempt))),
       ...(!withheld&&attempt.cloudReading !== undefined ? { fallback: attempt.cloudReading ? 'read' : 'miss' } : {}),
@@ -131,9 +131,9 @@ export function recordScanSample(meta: ScanSampleMeta, attempt: ScanAttempt): Sc
         });
       });
     }catch{deliveryCounts.encoding++;}
-    const origin=evidence?.delivery==='cloud'?attempt.confirmed?'cloudConfirmed':'cloud':attempt.confirmed?'localConfirmed':'local';
+    const origin=evidence?.delivery==='cloud'?evidence?.response==='confirmed'?'cloudConfirmed':'cloud':evidence?.response==='confirmed'?'localConfirmed':'local';
     const entry:ScanSampleEntry={id:ref.id,kind:attempt.kind,outcome,guess:withheld?null:guess,
-      ...(v2&&evidence?{applied:0,...(evidence.delivery!=='none'?{origin}:{})}:{})};
+      ...(evidence?{applied:0,...(evidence.delivery!=='none'?{origin}:{})}:{})};
     recorded.set(attempt,{uid:meta.uid,session:meta.session,entry});
     return entry;
   }catch{deliveryCounts.permanent++;return null;}
@@ -202,8 +202,8 @@ async function deliverJob(id:string){
         }
       }
       if(!current()||auth.currentUser?.uid!==job.uid)return;
-      const provenance=v2&&entry.provenance?{provenance:entry.provenance}:{};
-      if(entry.partial&&!v2){deliveryCounts.permanent++;remove();continue;}
+      const provenance=entry.provenance?{provenance:entry.provenance}:{};
+      if(entry.partial&&!entry.provenance){deliveryCounts.permanent++;remove();continue;}
       await updateDoc(ref,entry.partial?provenance:{final,result:labelOf(entry.outcome,entry.guess,final!),labeledAt:Date.now(),...provenance});
       deliveryCounts.ack++;
       remove();
