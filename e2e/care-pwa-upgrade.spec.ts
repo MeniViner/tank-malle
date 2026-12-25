@@ -6,7 +6,9 @@ import { getDocument, listDocuments } from './helpers/emulator';
 import { startCareEditor, setCareTitle } from './helpers/care';
 import { outboxCount, waitForServiceWorkerControl, expectNetworkCut } from './helpers/pwa';
 
-const version=readFileSync('src/lib/version.ts','utf8').match(/APP_VERSION = "([^"]+)"/)![1];
+// This rig serves two web builds, not the independently versioned Android app.
+const version=readFileSync('src/lib/version.ts','utf8').match(/^export const WEB_APP_VERSION = "([^"]+)";$/m)?.[1];
+if (!version) throw new Error('Cannot find the web build version in src/lib/version.ts');
 const liters=(page:Page)=>page.getByLabel('ליטרים',{exact:true});
 const storedDraft=(page:Page,scope:ReadyAccount)=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)??'null'),fillupDraftKey(scope.uid,scope.vehicleId,'new'));
 const documentId=(page:Page)=>page.evaluate(()=>{
