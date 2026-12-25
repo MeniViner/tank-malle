@@ -52,7 +52,8 @@ export default defineConfig(({ mode, command }) => {
   }
   if (command==='build' && mode==='production' && (env.VITE_LOCAL_CARE==='1' || env.VITE_USE_EMULATORS==='1' || env.VITE_CARE_DEVICE_ORIGIN || env.VITE_FIREBASE_PROJECT_ID?.startsWith('demo-'))) throw new Error('Production builds must exclude emulator/demo configuration');
   const commit=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
-  const version=readFileSync('src/lib/version.ts','utf8').match(/APP_VERSION = "([^"]+)"/)?.[1];
+  const versions=readFileSync('src/lib/version.ts','utf8');
+  const version=versions.match(native ? /NATIVE_APP_VERSION = "([^"]+)"/ : /WEB_APP_VERSION = "([^"]+)"/)?.[1];
   if (!version) throw new Error('App version is missing');
   const dirty=execFileSync("git",["status","--porcelain","--untracked-files=normal"],{encoding:"utf8"}).trim().length>0;
   return ({

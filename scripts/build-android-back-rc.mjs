@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const appId = "com.meniviner.tankmalle.backtest";
 const sourceVersion = readFileSync(join(repo, "src/lib/version.ts"), "utf8");
-const version = sourceVersion.match(/APP_VERSION = "(\d+\.\d+\.\d+)"/)?.[1];
+const version = sourceVersion.match(/NATIVE_APP_VERSION = "(\d+\.\d+\.\d+)"/)?.[1];
 if (!version) throw new Error("Missing app version");
 
 const versionName = `${version}-rc.1`;

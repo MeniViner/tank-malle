@@ -5,7 +5,7 @@ import { consumption, num, price } from "../../lib/format";
 import { consumptionComparison } from "../../lib/consumptionPresentation";
 import { Button } from "../Button";
 import { NumericInput } from "../NumericInput";
-import { CloseIcon, CheckIcon } from "../icons";
+import { CloseIcon, CheckIcon, GaugeIcon, ChevronEnd } from "../icons";
 import { ConsumptionValue, Distance, Money, NumRun, NumericText, Percent, Quantity } from "../Fmt";
 
 export interface SavedFillupResult {
@@ -43,13 +43,14 @@ export interface FillupSavedProps {
   pumpError: string | null;
   pumpScopeKind: "catalog" | "name" | "receipt" | null;
   ruleStatus: "loading" | "ready" | "unavailable";
+  tireAirSetup?: { configured: boolean; onOpen: () => void };
 }
 
 /** All mutations and their lifetime locks belong to the controller. */
 export function FillupSaved({ result, units, deadline, secondsLeft, writeState, undoBusy,
   onUndo, onDone, onReviewWrite, canConfirm, pumpDifferent, pumpPrice, onPumpPrice,
   onSamePrice, onDifferentPrice, onSavePumpPrice, pumpWriteState, pumpError, pumpScopeKind,
-  ruleStatus,
+  ruleStatus, tireAirSetup,
 }: FillupSavedProps) {
   const segment = result.historyComplete ? result.segment : null;
   const comparison = consumptionComparison(segment?.kmPerLiter ?? null, result.average);
@@ -146,6 +147,9 @@ export function FillupSaved({ result, units, deadline, secondsLeft, writeState, 
         </p> : <p ref={pumpResultRef} tabIndex={-1} className="fillup-pump-result" role="status" data-testid="fillup-pump-attention">הבקשה שמורה במכשיר ודורשת בדיקה. <button type="button" onClick={onReviewWrite}>לבדיקה</button></p>}
         {pumpError ? <p id="fillup-pump-error" className="fillup-pump-error" role="alert"><NumericText>{pumpError}</NumericText></p> : null}
       </section> : null}
+      {tireAirSetup && <button type="button" className="tire-air-entry" onClick={tireAirSetup.onOpen}>
+        <GaugeIcon size={20} /> <span>{tireAirSetup.configured ? "עריכת תזכורת לניפוח צמיגים" : "הגדרת תזכורת לניפוח צמיגים"}</span><ChevronEnd size={17} />
+      </button>}
     </div>
     <footer ref={footerRef} className="fillup-bottom-bar fillup-saved-bottom">
       <Button variant="ink" full onClick={onDone} data-testid="fillup-saved-done">סיום</Button>

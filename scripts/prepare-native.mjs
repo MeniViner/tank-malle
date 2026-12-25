@@ -24,7 +24,7 @@ if (!required.every(key => settings['VITE_FIREBASE_' + key]) ||
   throw new Error('The selected profile requires matching Firebase web and Google OAuth client configuration.');
 }
 
-const version = readFileSync('src/lib/version.ts', 'utf8').match(/APP_VERSION = "(\d+\.\d+\.\d+)"/)?.[1];
+const version = readFileSync('src/lib/version.ts', 'utf8').match(/NATIVE_APP_VERSION = "(\d+\.\d+\.\d+)"/)?.[1];
 if (!version) throw new Error('Missing application version.');
 const buildNumber = process.env.TANK_MALLE_BUILD_NUMBER || '1';
 if (!/^[1-9]\d{0,8}$/.test(buildNumber)) throw new Error('TANK_MALLE_BUILD_NUMBER must be a positive integer.');
