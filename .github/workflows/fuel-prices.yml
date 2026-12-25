@@ -1,6 +1,6 @@
 name: Fuel price
 
-# The regulated 95 price and confirmed upcoming notices, refreshed every two hours.
+# The regulated 95 price and confirmed upcoming notices, refreshed twice daily and more often at month-end.
 # A published change can arrive within a month. GitHub schedules may be delayed;
 # the browser also checks public notices while the app is in use.
 #
@@ -17,8 +17,11 @@ name: Fuel price
 
 on:
   schedule:
-    # UTC; actual price activation is derived from the notice in Asia/Jerusalem.
-    - cron: "17 */2 * * *"
+    - cron: '17 8,21 * * *'
+      timezone: Asia/Jerusalem
+    # The preflight below skips dates outside the last three local days.
+    - cron: '17 16,19,23 26-31 * *'
+      timezone: Asia/Jerusalem
   push:
     branches: [main]
     paths:
@@ -38,18 +41,41 @@ jobs:
     name: Read gov.il and write appConfig/fuelPrices
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      check: ${{ steps.preflight.outputs.check }}
 
     steps:
+      - name: Check the Israel calendar for extra runs
+        id: preflight
+        env:
+          EXTRA_RUN: ${{ github.event_name == 'schedule' && github.event.schedule == '17 16,19,23 26-31 * *' }}
+          TZ: Asia/Jerusalem
+        run: |
+          today=$(date +%F)
+          if [[ "$EXTRA_RUN" == true && "$(date -d "$today +3 days" +%Y-%m)" == "${today:0:7}" ]]; then
+            echo "Extra checks run only in the last three days of the month."
+            echo 'check=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'check=true' >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.preflight.outputs.check == 'true'
 
       - uses: actions/setup-node@v4
+        if: steps.preflight.outputs.check == 'true'
         with:
           node-version: 22
 
       # Install outside the app package, so npm does not also install the
       # browser tests, Firebase CLI and frontend toolchain.
-      - name: Install the Admin SDK
+      - name: Install official PDF reader and Admin SDK
+        if: steps.preflight.outputs.check == 'true'
         run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
           runtime_dir="$RUNNER_TEMP/tank-fuel"
           mkdir -p "$runtime_dir/scripts" "$runtime_dir/src/lib/prices"
           cp scripts/updateFuelPrices.mjs "$runtime_dir/scripts/"
@@ -57,12 +83,14 @@ jobs:
           npm install --prefix "$runtime_dir" --no-save --no-audit --no-fund firebase-admin@14
 
       - name: Update the regulated price
+        if: steps.preflight.outputs.check == 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node "$RUNNER_TEMP/tank-fuel/scripts/updateFuelPrices.mjs"
 
   notify:
     needs: update
+    if: needs.update.outputs.check == 'true'
     uses: ./.github/workflows/push-notifications.yml
     with:
       prices: true

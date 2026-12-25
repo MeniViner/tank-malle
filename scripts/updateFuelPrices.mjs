@@ -19,7 +19,9 @@
  * 98 and diesel are not, and this script never invents one for them.
  *
  * The page is behind Cloudflare, which refuses some datacentre IPs outright,
- * so a direct read is tried first and a public text-extraction proxy second.
+ * so a direct read and a public text-extraction proxy are tried first. The
+ * scheduled job also reads the Ministry's official PDF when neither can provide
+ * a dated notice (requires pdftotext, provided by the GitHub workflow).
  *
  * MANUAL VS SCHEDULED — THE POLICY (docs/PRICE-SOURCE-AND-CONFIDENCE-MODEL.md §9)
  *
@@ -48,6 +50,8 @@
  * plan it would have written.
  */
 
+import { execFile } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
@@ -60,10 +64,75 @@ export function parseAnnouncement(raw) {
   const p = parsePublicAnnouncement(raw);
   return p ? { selfService: p.price, fullService: p.fullService } : null;
 }
+/** The Ministry publishes the attachment under the same notice slug. */
+export function officialPdfUrl(noticeUrl) {
+  const match = /^https:\/\/www\.gov\.il\/he\/pages\/(fuel-[a-z]+(?:-\d{1,2})?-\d{4})$/.exec(noticeUrl);
+  return match ? `https://www.gov.il/BlobFolder/news/${match[1]}/he/${match[1]}.pdf` : null;
+}
+
+export function normalizePdfNotice(text) {
+  // Poppler sometimes extracts a right-to-left parenthesized date as
+  // "( )01.12.2026". Correct the delimiters; never infer or rewrite the date.
+  return text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\(\s*\)(\d{1,2}[./]\d{1,2}[./]\d{4})(?![\d./–—-])/g, '($1) ')
+    .replace(/\.(?=תוספת בעד שירות מלא)/g, '. ')
+    .replace(/(\d)(?=אגורות)/g, '$1 ');
+}
+
+async function readOfficialPdf(noticeUrl) {
+  const url = officialPdfUrl(noticeUrl);
+  if (!url) return null;
+  const maxBytes = 4 * 1024 * 1024;
+  try {
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
+    if (!response.ok || !response.body || !/^application\/pdf(?:;|$)/i.test(response.headers.get('content-type') ?? '')
+        || Number(response.headers.get('content-length')) > maxBytes) {
+      await response.body?.cancel();
+      return null;
+    }
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > maxBytes) return null;
+      chunks.push(chunk);
+    }
+    const bytes = Buffer.concat(chunks);
+    if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return null;
+    const text = await new Promise((resolve, reject) => {
+      const child = execFile('pdftotext', ['-f', '1', '-l', '1', '-enc', 'UTF-8', '-', '-'],
+        { timeout: 5_000, maxBuffer: 128 * 1024 }, (error, stdout) => error ? reject(error) : resolve(stdout));
+      child.stdin.on('error', reject);
+      child.stdin.end(bytes);
+    });
+    return normalizePdfNotice(text);
+  } catch (error) {
+    // No attachment can establish a price if it could not be fetched/read.
+    // Make a missing local PDF reader visible without logging remote contents.
+    if (error.code === 'ENOENT') console.warn('Official PDF fallback needs pdftotext (poppler-utils).');
+    return null;
+  }
+}
+
 export async function readCurrentPrice(now = new Date()) {
-  const snapshot = await readPublicPrices(now.getTime());
+  const snapshot = await readPublicPrices(now.getTime(), fetch, readOfficialPdf);
   const current = snapshot.notices.filter(p => p.effectiveFrom <= now.getTime()).at(-1);
   return { ...snapshot, ...current, selfService: current?.price };
+}
+
+/** Retry the source read only. Firestore and notifications are outside this loop. */
+export async function readPriceWithRetries(readPrice = readCurrentPrice, wait = delay) {
+  const retryDelays = [25_000, 60_000];
+  for (let attempt = 0; ; attempt++) {
+    const now = new Date();
+    try {
+      return { now, reading: { ok: true, ...(await readPrice(now)) } };
+    } catch (error) {
+      if (attempt === retryDelays.length) return { now, reading: { ok: false, error: error.message } };
+      console.warn(`Official fuel notice read failed (attempt ${attempt + 1}); retrying in ${retryDelays[attempt] / 1000}s.`);
+      await wait(retryDelays[attempt]);
+    }
+  }
 }
 
 async function credentials() {
@@ -254,8 +323,6 @@ function planSnapshot(existing, snapshot, now, projectId) {
 }
 
 async function main() {
-  const now = new Date();
-
   // Credentials FIRST, so a failed read can still be reported to the document
   // the admin console watches. In a dry run they are optional.
   let account = null;
@@ -267,18 +334,14 @@ async function main() {
   const projectId = account?.project_id ?? null;
   console.log(`target project: ${projectId ?? "(none — dry run without credentials)"}`);
 
-  let reading;
-  try {
-    reading = { ok: true, ...(await readCurrentPrice(now)) };
+  const { now, reading } = await readPriceWithRetries();
+  if (reading.ok) {
     console.log(`read ${reading.notices.length} official dated notice(s)`);
     console.log(`active source: ${reading.url ?? "not read; existing active price retained"}`);
     if (reading.selfService != null) console.log(`  95 self-service : ₪${reading.selfService} (${reading.month})`);
-    console.log(
-      `  95 full service : ${reading.fullService ? `₪${reading.fullService}` : "not stated"}`,
-    );
-  } catch (error) {
-    reading = { ok: false, error: error.message };
-    console.error(error.message);
+    console.log(`  95 full service : ${reading.fullService ? `₪${reading.fullService}` : "not stated"}`);
+  } else {
+    console.error(reading.error);
   }
 
   if (DRY_RUN) {
