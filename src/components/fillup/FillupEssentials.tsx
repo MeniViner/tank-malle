@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { PumpDisplay, PumpDisplayRow } from "../DesignPrimitives";
 import { Segmented, Toggle } from "../Segmented";
 import { ConsumptionValue, NumRun, NumericText, Quantity } from "../Fmt";
@@ -47,17 +47,40 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
   warnings, evaluation, units, endChoice, onEndChoice, shaking, totalRef, autoFocus,
   historyComplete, tankFields = true, continuityBreak, onContinuityChange, onReviewCapacity,
 }: FillupEssentialsProps) {
-  const [offerPrefix, setOfferPrefix] = useState(false);
+  const meter = useRef<HTMLInputElement>(null);
+  // null = manual entry, empty = awaiting history, digits = the prefix being completed.
+  // The suggested digits live only in the input until the driver actually types.
+  const [editingPrefix, setEditingPrefix] = useState<string | null>(null);
   const previous = bounds.min;
-  const prefix = historyComplete && bounds.max === null && previous !== null &&
-    Number.isSafeInteger(previous) && previous >= 1000 && previous % 1000 < 800
-    ? String(previous).slice(0, -3) : "";
-  // Keep the suggestion out of the editable value: typing, paste and autofill
-  // must always replace the complete reading, never append to the prefix.
-  function finishSuffix(raw: string) {
-    if (!offerPrefix || !prefix || !/^\d{3}$/.test(raw)) return;
-    const candidate = Number(prefix + raw);
-    if (previous !== null && candidate >= previous) onOdometerChange(String(candidate));
+  const suggested = historyComplete && bounds.max === null && previous !== null &&
+    Number.isSafeInteger(previous) && previous >= 1000 ? String(previous).slice(0, -3) : "";
+  const prefix = editingPrefix === null ? "" : editingPrefix || suggested;
+  const displayed = odometer || prefix;
+  const completing = !!prefix && displayed.startsWith(prefix) && displayed.length < prefix.length + 3;
+  useLayoutEffect(() => {
+    const input = meter.current;
+    if (!input || !prefix || odometer || document.activeElement !== input) return;
+    input.setSelectionRange(prefix.length, prefix.length);
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === input && input.value === prefix && input.selectionStart === input.selectionEnd)
+        input.setSelectionRange(prefix.length, prefix.length);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [prefix, odometer]);
+
+  function editOdometer(next: string) {
+    if (!prefix || !next.startsWith(prefix) || (!next.startsWith(displayed) && !displayed.startsWith(next))) {
+      // A replacement, a manual prefix edit or typing before history arrives wins.
+      setEditingPrefix(null);
+    } else if (next.slice(prefix.length).replace(/[^0-9٠-٩۰-۹]/g, "").length > 3) {
+      // A fourth appended digit indicates a complete reading, including grouped paste.
+      next = next.slice(prefix.length);
+      setEditingPrefix(null);
+    } else {
+      setEditingPrefix(prefix);
+      if (next === prefix) next = "";
+    }
+    onOdometerChange(next);
   }
   // A long odometer jump or an implausible consumption is what an unrecorded refuel looks like.
   const suggestsMissed = warnings.some(warning => warning.field === "odometer" || warning.field === "consumption");
@@ -101,18 +124,12 @@ export function FillupEssentials({ receipt, onReceiptChange, odometer, odometerV
             ? `המחיר לליטר חייב להיות עד ${price(FILLUP_LIMITS.pricePerLiterMax)}` : errors.pricePerLiter}</NumericText> : undefined}
           caption={priceDerived ? "חושב מהסכום ומהליטרים" : authored.has("pricePerLiter") ? "המחיר שהקלדתם" : priceCaption} />
         <PumpDisplayRow id="fillup-odometer" data-testid="fillup-odometer" label="קילומטראז׳" unit="ק״מ"
-          inputMode="numeric" value={odometer} placeholder={offerPrefix && prefix ? prefix + "···" : bounds.min !== null ? String(bounds.min) : "0"}
-          onFocus={() => { if (!odometer) setOfferPrefix(true); }}
-          onBlur={event => { finishSuffix(event.currentTarget.value); setOfferPrefix(false); }}
-          onKeyDown={event => {
-            if (event.key === "Enter" && offerPrefix && prefix && /^\d{3}$/.test(event.currentTarget.value)) {
-              event.preventDefault();
-              event.currentTarget.blur();
-            }
-          }}
-          onChange={event => onOdometerChange(event.currentTarget.value)}
-          error={rangeCaption ?? (errors.odometer ? <NumericText>{errors.odometer}</NumericText> : undefined)}
-          caption={offerPrefix && prefix && !odometer ? <>הקלידו 3 ספרות אחרונות או את הקריאה המלאה · {previousCaption}</> : previousCaption} />
+          ref={meter} inputMode="numeric" value={displayed} placeholder={previous !== null ? String(previous) : "0"}
+          onFocus={() => { if (!odometer) setEditingPrefix(""); }}
+          onBlur={() => setEditingPrefix(null)}
+          onChange={event => editOdometer(event.currentTarget.value)}
+          error={completing ? undefined : rangeCaption ?? (errors.odometer ? <NumericText>{errors.odometer}</NumericText> : undefined)}
+          caption={completing ? <>השלימו את 3 הספרות האחרונות · {previousCaption}</> : previousCaption} />
       </PumpDisplay>
     </div>
 

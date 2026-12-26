@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { seedFillups } from './helpers/emulator';
+import { fillupFixture, newServerFillup } from './helpers/design-v2-fillup';
+import { setFillupEndState } from './helpers/fillup';
 import { signedInWithData } from './helpers/app';
 
 test('camera zoom crops the scanned pixels with the preview and closes its stream', async ({ page, browserName }) => {
@@ -98,20 +101,36 @@ test('manual entry opens the field for each scan step on a small phone', async (
   }
 });
 
+test('manual odometer saves exactly the full reading after just three keystrokes', async ({page}) => {
+  const scope = await fillupFixture(page, {history:'baseline'});
+  await page.goto('/fillup/new');
+  await page.getByTestId('fillup-liters').fill('25');
+  await page.getByTestId('fillup-price').fill('7');
+  await setFillupEndState(page, 'full');
+  const field = page.getByTestId('fillup-odometer');
+  await field.click();
+  await expect(field).toHaveValue('100');
+  await page.keyboard.type('450');
+  await expect(field).toHaveValue('100450');
+  await page.getByTestId('fillup-save').click();
+  await expect(page.getByTestId('fillup-saved')).toBeVisible();
+  expect((await newServerFillup(scope, 100450)).data).toMatchObject({odometer:100450, liters:25});
+});
+
 test('manual odometer starts with a safe prefix without recording it or overriding a complete value', async ({ page }) => {
   await signedInWithData(page, { fillups: [{ id:'prior',date:new Date(Date.now()-86400000),odometer:128100,liters:40 }] });
   await page.goto('/fillup/new');
   const field=page.getByTestId('fillup-odometer');
   await expect(field).toHaveValue('');
   await field.click();
-  await expect(field).toHaveValue('');
-  await expect(field).toHaveAttribute('placeholder','128···');
+  await expect(field).toHaveValue('128');
+  expect(await field.evaluate(input => (input as HTMLInputElement).selectionStart)).toBe(3);
   await page.getByTestId('fillup-total').click();
   await expect(field).toHaveValue('');
   await field.click();
-  await page.keyboard.press('End');
+  await expect(field).toHaveValue('128');
   await page.keyboard.type('450');
-  await expect(field).toHaveValue('450');
+  await expect(field).toHaveValue('128450');
   await page.getByTestId('fillup-total').click();
   await expect(field).toHaveValue('128450');
 });
@@ -138,10 +157,42 @@ test('manual odometer leaves the whole input editable near a thousand boundary',
   await page.goto('/fillup/new');
   const field=page.getByTestId('fillup-odometer');
   await field.click();
-  await expect(field).toHaveAttribute('placeholder','128980');
-  await expect(field).toHaveValue('');
-  await field.fill('129020');
+  await expect(field).toHaveValue('128');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('9020');
   await expect(field).toHaveValue('129020');
+});
+
+for (const typed of [false, true]) test('manual odometer with delayed history, manual entry already started: '+typed, async ({page}) => {
+  const scope = await signedInWithData(page, {fillups: []});
+  await page.goto('/fillup/new');
+  const field = page.getByTestId('fillup-odometer');
+  await field.focus();
+  await expect(field).toHaveValue('');
+  if (typed) await page.keyboard.type('19');
+  await seedFillups(scope.uid, scope.vehicleId, [{id:'prior', date:new Date(Date.now()-86400000), odometer:173420, liters:40}]);
+  await expect(field).toHaveAttribute('placeholder','173420');
+  await expect(field).toHaveValue(typed ? '19' : '173');
+  await page.keyboard.type(typed ? '0050' : '695');
+  await expect(field).toHaveValue(typed ? '190050' : '173695');
+});
+
+test('manual odometer accepts grouped full paste and explicit clearing of prefilled digits', async ({page}) => {
+  await signedInWithData(page, {fillups: [{id:'prior', date:new Date(Date.now()-86400000), odometer:173420, liters:40}]});
+  await page.goto('/fillup/new');
+  const field = page.getByTestId('fillup-odometer');
+  await field.focus();
+  await expect(field).toHaveValue('173');
+  await page.keyboard.insertText('174,009');
+  await expect(field).toHaveValue('174,009');
+  await field.fill('');
+  await field.blur();
+  await field.focus();
+  await expect(field).toHaveValue('173');
+  await field.fill('');
+  await expect(field).toHaveValue('');
+  await page.keyboard.type('174120');
+  await expect(field).toHaveValue('174120');
 });
 
 for (const choose of [true,false]) test('weak odometer alternatives require a deliberate '+(choose?'choice':'rejection'), async ({ page }) => {
