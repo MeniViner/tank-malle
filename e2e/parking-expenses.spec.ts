@@ -1,8 +1,17 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { DEFAULT_ACCENT, findAccent } from '../src/lib/accents';
 import { homeAppearance, homeFixture } from './helpers/design-v2-home';
 import { composeParkingNotes } from '../src/lib/maintenance/parking';
 import { AUTH_HOST, getDocument, listDocuments, resetEmulators, seedVehicle, setActiveVehicle, setDocument } from './helpers/emulator';
+// Read the rendered positions after the group transform. SVG path names
+// describe their starting positions only.
+async function expectArrowColors(swap: Locator, upper: string, lower: string) {
+  await expect.poll(() => swap.locator('path').evaluateAll(paths => paths
+    .map(path => ({ top: path.getBoundingClientRect().top, fill: getComputedStyle(path).fill }))
+    .sort((a,b) => a.top - b.top)
+    .map(path => path.fill))).toEqual([upper, lower]);
+}
+
 test.use({viewport:{width:390,height:844},colorScheme:'dark',isMobile:true,hasTouch:true});
 test('parking shares the refuel position, saves in the ledger and suggests previous places', async({page},testInfo)=>{
   test.setTimeout(120000);
@@ -74,8 +83,7 @@ test('parking shares the refuel position, saves in the ledger and suggests previ
   await page.setViewportSize({width:320,height:680});
   const dragStart=(await refuel.boundingBox())!;
   const touch = await page.context().newCDPSession(page);
-  await expect(swap.locator('.tm-entry-arrow-top')).toHaveCSS('fill','rgb(17, 17, 17)');
-  await expect(swap.locator('.tm-entry-arrow-bottom')).toHaveCSS('fill','rgb(230, 180, 23)');
+  await expectArrowColors(swap, 'rgb(230, 180, 23)', 'rgb(17, 17, 17)');
   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:dragStart.x+57,y:dragStart.y+31}]});
   await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:dragStart.x+18,y:dragStart.y+33}]});
   await expect(switcher).toHaveAttribute('data-dragging','true');
@@ -99,8 +107,7 @@ test('parking shares the refuel position, saves in the ledger and suggests previ
   await page.setViewportSize({width:390,height:844});
   await expect(parking).toBeVisible();
   await expect.poll(()=>parking.boundingBox()).toEqual(f);
-  await expect(swap.locator('.tm-entry-arrow-bottom')).toHaveCSS('fill','rgb(17, 17, 17)');
-  await expect(swap.locator('.tm-entry-arrow-top')).toHaveCSS('fill','rgb(230, 180, 23)');
+  await expectArrowColors(swap, 'rgb(17, 17, 17)', 'rgb(230, 180, 23)');
   await expect(page.getByRole('button',{name:'הצגת חניתי'})).toHaveAttribute('aria-pressed','true');
   await checkPager();
   for(const [width,height] of [[320,680],[360,690]]) {
@@ -265,16 +272,17 @@ test('full-frame switcher arrows follow the selected primary color in both theme
       await homeAppearance(page,uid,theme,palette.id as 'plate'|'mint');
       const accent=rgb(palette[theme]), neutral=rgb(theme==='dark'?palette.contrastDark:palette.contrastLight);
       await expect(switcher).toHaveAttribute('data-selected','refuel');
-      await expect(top).toHaveCSS('fill',neutral);
-      await expect(bottom).toHaveCSS('fill',accent);
+      await expectArrowColors(swap,accent,neutral);
       const edge=theme==='dark'?'rgb(138, 131, 118)':'rgb(110, 104, 91)';
       await expect(top).toHaveCSS('stroke',edge);
       await expect(bottom).toHaveCSS('stroke',edge);
       await page.screenshot({path:testInfo.outputPath(`whole-swipe-${theme}-${palette.id}-320.png`),animations:'disabled'});
       await swap.click();
       await expect(switcher).toHaveAttribute('data-selected','parking');
-      await expect(top).toHaveCSS('fill',accent);
-      await expect(bottom).toHaveCSS('fill',neutral);
+      await expectArrowColors(swap,neutral,accent);
+      await swap.click();
+      await expect(switcher).toHaveAttribute('data-selected','refuel');
+      await expectArrowColors(swap,accent,neutral);
     }
   }
 });

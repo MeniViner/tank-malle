@@ -97,8 +97,10 @@
 .tm-entry-swap svg { width:20px; height:14px; pointer-events:none; transform:translateY(-3.25px); }
 .tm-entry-swap g { transform-origin:11px 8px; transform:rotate(calc(180deg * var(--entry-progress))); }
 .tm-entry-swap path { stroke:var(--ink-3); stroke-width:.85; stroke-linejoin:round; transition:fill 180ms ease,stroke 180ms ease; }
-.tm-entry-swap .tm-entry-arrow-top, .tm-entry-slot[data-selected="parking"] .tm-entry-arrow-bottom { fill:var(--accent-contrast); }
-.tm-entry-swap .tm-entry-arrow-bottom, .tm-entry-slot[data-selected="parking"] .tm-entry-arrow-top { fill:var(--accent); }
+/* The 180° rotation exchanges the two paths on screen. Swapping their
+   fills as well would leave the same colour at the top in both states. */
+.tm-entry-swap .tm-entry-arrow-top { fill:var(--accent); }
+.tm-entry-swap .tm-entry-arrow-bottom { fill:var(--accent-contrast); }
 .tm-entry-swap:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
 .tm-home-header {
   display: flex;
