@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
-import { clearNativeReminders, enableNativeReminders, reconcileNativeReminders, reminderCleanupPending } from './reminders';
+import { clearNativeReminders, enableNativeReminders, reconcileNativeReminders, reminderCleanupPending, syncTireSnooze } from './reminders';
 
 vi.mock('@capacitor/local-notifications', () => ({
   LocalNotifications: {
@@ -40,6 +40,36 @@ beforeEach(() => {
 });
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
+
+it('keeps the tire alarm separate from recurring reminders and replaces it on snooze', async () => {
+  const at = Date.now() + 300_000;
+  await enableNativeReminders('alice', () => true);
+  await syncTireSnooze(at, true, () => true);
+  await reconcileNativeReminders('alice', [], () => true);
+  await syncTireSnooze(at, false, () => true);
+  expect(LocalNotifications.schedule).toHaveBeenCalledTimes(1);
+  expect(pending[0].schedule?.at).toEqual(new Date(at));
+  await syncTireSnooze(at + 5000, true, () => true);
+  expect(pending).toHaveLength(1);
+  expect(pending[0].schedule?.at).toEqual(new Date(at + 5000));
+  await syncTireSnooze(null, false, () => true);
+  expect(pending).toEqual([]);
+});
+
+it('asks only on explicit snooze and never schedules after a denied or stale request', async () => {
+  const at = Date.now() + 300_000;
+  vi.mocked(LocalNotifications.checkPermissions).mockResolvedValue({display:'prompt'});
+  await syncTireSnooze(at, false, () => true);
+  expect(LocalNotifications.requestPermissions).not.toHaveBeenCalled();
+  vi.mocked(LocalNotifications.requestPermissions).mockResolvedValueOnce({display:'denied'});
+  expect(await syncTireSnooze(at, true, () => true)).toBe(false);
+  let active = true;
+  vi.mocked(LocalNotifications.requestPermissions).mockImplementationOnce(async () => {
+    active = false; return {display:'granted' as const};
+  });
+  await syncTireSnooze(at, true, () => active);
+  expect(pending).toEqual([]);
+});
 
 it('schedules once, replaces an edited deadline and cancels on logout', async () => {
   await enableNativeReminders('alice', () => true);

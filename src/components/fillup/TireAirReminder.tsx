@@ -29,7 +29,7 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
   const { user, signingOut } = useAuth();
   const { ready, activeVehicle, accountDeletionPending, sharedSelectionPending, fillups, loadingFillups, fillupsFromCache, pendingFillupIds } = useData();
   const { showToast } = useToast();
-  const key = !nativeBuild && ready && !signingOut && !accountDeletionPending && !sharedSelectionPending && user && activeVehicle && !activeVehicle.sharedAccess && !isEv(activeVehicle)
+  const key = ready && !signingOut && !accountDeletionPending && !sharedSelectionPending && user && activeVehicle && !activeVehicle.sharedAccess && !isEv(activeVehicle)
     ? tireAirKey(user.uid, activeVehicle.id) : null;
   const rawPlan = useSyncExternalStore(subscribe, () => storageData(key));
   const plan = useMemo(() => readTireAirPlan(rawPlan), [rawPlan]);
@@ -41,6 +41,21 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
   const promptHere = key && prompt?.key === key && plan ? prompt : null;
   const audio = useRef<AudioContext | null>(null);
   const announcedSnooze = useRef<string | null>(null);
+  const requested = useRef<string | null>(null);
+  const deadline = plan?.snoozedUntil ?? null;
+  useEffect(() => {
+    if (!nativeBuild || (!ready && !signingOut && !accountDeletionPending)) return;
+    let active = true;
+    const ask = !!deadline && requested.current === `${key}:${deadline}`;
+    void import('../../lib/native/reminders').then(({syncTireSnooze}) =>
+      syncTireSnooze(deadline, ask, () => active)
+    ).catch(() => false).then(scheduled => {
+      if (!active || !ask) return;
+      requested.current = null;
+      if (!scheduled) showToast({tone:'info',title:'התזכורת תופיע באפליקציה',detail:'לא ניתן לתזמן התראה במכשיר. בדקו את הרשאות ההתראות.'});
+    });
+    return () => { active = false; };
+  }, [key, deadline, ready, signingOut, accountDeletionPending, showToast]);
   const [previousKey, setPreviousKey] = useState(key);
   if (key !== previousKey) { setPreviousKey(key); setSetup(null); setPrompt(null); setFinishPending(null); }
   useEffect(() => () => { void audio.current?.close().catch(() => {}); audio.current = null; }, []);
@@ -52,7 +67,7 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
       window.dispatchEvent(new Event(changeEvent));
       return true;
     } catch {
-      showToast({ tone: 'error', title: 'התזכורת לא נשמרה', detail: 'בדקו שאפשר לשמור נתונים בדפדפן הזה.' });
+      showToast({ tone: 'error', title: 'התזכורת לא נשמרה', detail: 'בדקו שאפשר לשמור נתונים במכשיר הזה.' });
       return false;
     }
   }
@@ -107,13 +122,15 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
 
   function respond(choice: 'done' | 'snooze' | 'next') {
     if (!plan || !promptHere) return;
-    if (choice === 'snooze') {
+    if (choice === 'snooze' && !nativeBuild) {
       try {
         if (!audio.current && typeof AudioContext === 'function') audio.current = new AudioContext();
         void audio.current?.resume().catch(() => {});
       } catch { /* Use the visual reminder if audio is unavailable. */ }
     }
-    if (!save(respondToTireAir(plan, choice, { now: Date.now(), count, currentId: promptHere.currentId }))) return;
+    const next = respondToTireAir(plan, choice, { now: Date.now(), count, currentId: promptHere.currentId });
+    requested.current = next.snoozedUntil ? `${key}:${next.snoozedUntil}` : null;
+    if (!save(next)) return;
     trackUsage(choice === 'done' ? 'tire_air_done' : choice === 'snooze' ? 'tire_air_snoozed' : 'tire_air_next_refuel');
     setPrompt(null);
     promptHere.continue?.();

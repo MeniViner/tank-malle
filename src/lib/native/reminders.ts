@@ -7,6 +7,8 @@ const OWNER = 'tm.native.reminders.owner';
 const STATE = 'tm.native.reminders.state';
 const CLEANUP = 'tm.native.reminders.cleanup';
 const MAX_PENDING = 32;
+// One active vehicle in the shell. Keep this ID outside the maintenance allocator.
+const TIRE_AIR_ID = 2_100_000_001;
 export const REMINDERS_CHANGED = 'tank-malle-reminders-changed';
 
 interface ScheduledReminder extends ReminderCandidate { id: number }
@@ -17,6 +19,29 @@ function serialize<T>(run: () => Promise<T>): Promise<T> {
   const result = queue.then(run);
   queue = result.then(() => {}, () => {});
   return result;
+}
+
+export function syncTireSnooze(deadline: number | null, ask: boolean, current: () => boolean) {
+  return serialize(async () => {
+    if (!current()) return false;
+    const { notifications } = await LocalNotifications.getPending();
+    if (!current()) return false;
+    const old = notifications.find(item => item.id === TIRE_AIR_ID);
+    if (old && deadline && deadline > Date.now() && old.extra?.deadline === deadline) return true;
+    if (old) await LocalNotifications.cancel({ notifications: [{ id: TIRE_AIR_ID }] });
+    if (!deadline || deadline <= Date.now() || !current()) return false;
+    let { display } = await LocalNotifications.checkPermissions();
+    if (ask && current() && display.startsWith('prompt')) {
+      display = (await LocalNotifications.requestPermissions()).display;
+    }
+    if (!current() || display !== 'granted' || deadline <= Date.now()) return false;
+    await LocalNotifications.schedule({ notifications: [{
+      id: TIRE_AIR_ID, title: 'תזכורת לניפוח צמיגים', body: 'מילאת אוויר בצמיגים?',
+      schedule: { at: new Date(deadline), allowWhileIdle: true },
+      isExactNotification: false, extra: { deadline },
+    }] });
+    return true;
+  });
 }
 
 export function reminderOwner(): string | null {
@@ -71,7 +96,8 @@ export function reconcileNativeReminders(uid: string, candidates: ReminderCandid
     const allowed = () => current() && reminderOwner() === uid;
     if (!allowed() || (await LocalNotifications.checkPermissions()).display !== 'granted' || !allowed()) return;
 
-    const { notifications: pending } = await LocalNotifications.getPending();
+    const { notifications } = await LocalNotifications.getPending();
+    const pending = notifications.filter(item => item.id !== TIRE_AIR_ID);
     if (!allowed()) return;
     const state = readState(uid);
     const previous = new Map(state.items.map(item => [item.key, item]));
