@@ -2,7 +2,7 @@ import { SETTINGS_SURFACE_STATE } from "../lib/accountRoutes";
 import { type ComponentType } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { GroupRow } from '../components/DesignPrimitives';
-import { ArchiveIcon, BellIcon, CarIcon, ChevronEnd, ChevronStart, DeviceIcon, InfoIcon, PumpIcon, ShieldIcon, TabPumpIcon, UserIcon, GaugeIcon } from '../components/icons';
+import { AndroidAutoIcon, ArchiveIcon, BellIcon, CarIcon, ChevronEnd, ChevronStart, DeviceIcon, InfoIcon, PumpIcon, ShieldIcon, TabPumpIcon, UserIcon, GaugeIcon } from '../components/icons';
 import { AccountActions } from '../components/account/AccountActions';
 import { AccountData } from '../components/account/AccountData';
 import { TripMeasurement } from '../components/TripMeasurement';
@@ -26,7 +26,7 @@ import '../account-design.css';
 import '../settings-hub.css';
 
 const ICONS: Record<SettingsCategory, ComponentType<{size?: number}>> = {
-  profile: UserIcon, display: DeviceIcon, vehicle: PumpIcon, 'android-auto': CarIcon, notifications: BellIcon,
+  profile: UserIcon, display: DeviceIcon, vehicle: PumpIcon, 'android-auto': AndroidAutoIcon, notifications: BellIcon,
   data: ArchiveIcon, privacy: ShieldIcon, about: InfoIcon,
 };
 

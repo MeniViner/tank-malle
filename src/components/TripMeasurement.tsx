@@ -7,7 +7,7 @@ import { trackUsage } from '../lib/monitoring/usage';
 import { num, vehicleLabel } from '../lib/format';
 import { useAccountScope } from './account/useAccountScope';
 import { GroupRow } from './DesignPrimitives';
-import { CarIcon, GaugeIcon, InfoIcon } from './icons';
+import { AndroidAutoIcon, GaugeIcon, InfoIcon } from './icons';
 import { Toggle } from './Segmented';
 import { Button } from './Button';
 import { ConfirmDialog, Sheet } from './Sheet';
@@ -44,7 +44,7 @@ export function TripMeasurement() {
   };
   return <>
     <div className="settings-car-card">
-      <span className="settings-tile" aria-hidden="true"><CarIcon size={23}/></span><div><strong>{vehicleLabel(car)}</strong><small>הרכב הפעיל</small></div>
+      <span className="settings-tile" aria-hidden="true"><AndroidAutoIcon size={23}/></span><div><strong>{vehicleLabel(car)}</strong><small>הרכב הפעיל</small></div>
       <span className="settings-car-state" role="status">{capturedAt ? labels[status] : 'בודקים את מצב המדידה'}</span>
       <p>להגדרה כשהרכב עומד.</p>
     </div>
