@@ -4,16 +4,9 @@ name: Fuel price
 # A published change can arrive within a month. GitHub schedules may be delayed;
 # the browser also checks public notices while the app is in use.
 #
-# ONE-TIME SETUP
-#   1. Firebase console → Project settings → Service accounts → Generate new
-#      private key. A JSON file downloads.
-#   2. GitHub → repository → Settings → Secrets and variables → Actions →
-#      New repository secret, named FIREBASE_SERVICE_ACCOUNT, whose value is
-#      the whole contents of that JSON file.
-#   3. Actions → Fuel price → Run workflow, to prove it end to end.
-#
-# The key is a Firestore-writing credential: keep it in the secret only, never
-# in the repo, and rotate it in the console if it is ever exposed.
+# ONE-TIME SETUP: Workload Identity Federation, no long-lived key.
+# Repository variables vars.WIF_PROVIDER and
+# vars.WIF_SERVICE_ACCOUNT_FUEL_PRICES (see PR 2 description for gcloud setup).
 
 on:
   schedule:
@@ -35,6 +28,7 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   update:
@@ -61,6 +55,11 @@ jobs:
 
       - uses: actions/checkout@v4
         if: steps.preflight.outputs.check == 'true'
+      - uses: google-github-actions/auth@v3
+        if: steps.preflight.outputs.check == 'true'
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT_FUEL_PRICES }}
 
       - uses: actions/setup-node@v4
         if: steps.preflight.outputs.check == 'true'
@@ -84,16 +83,16 @@ jobs:
 
       - name: Update the regulated price
         if: steps.preflight.outputs.check == 'true'
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node "$RUNNER_TEMP/tank-fuel/scripts/updateFuelPrices.mjs"
 
   notify:
     needs: update
     if: needs.update.outputs.check == 'true'
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/push-notifications.yml
     with:
       prices: true
     secrets:
-      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}
