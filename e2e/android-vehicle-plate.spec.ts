@@ -36,6 +36,7 @@ for (const platform of ['Web', 'Android']) test(platform + ' vehicle plate shrin
       requestAnimationFrame(() => requestAnimationFrame(() => done()));
     }), y);
     const row = (await header.boundingBox())!, box = (await plate.boundingBox())!;
+    expect(row.height).toBe(60);
     expect(row.y).toBeCloseTo(26, 0);
     expect(await manage.evaluate(link => {
       const {x, y, width, height} = link.getBoundingClientRect();

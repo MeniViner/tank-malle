@@ -175,12 +175,21 @@ a.v-vehicle-choice > span { min-width: 0; overflow: hidden; text-overflow: ellip
   .tm-tab-link:active .tm-tab-icon-pill, .tm-refuel-fab:active { transform: none; }
 }
 
-/* Pinned top rows stay in flow so route restoration, settings transitions and
-   the tablet rail still use the same scroll container and column width. */
-/* The QA and sample-data notices already include the Android status inset. */
+/* Keep system icons over a solid theme surface, including in wide layouts. */
+.android-status-inset {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--tm-safe-top);
+  pointer-events: none;
+  z-index: 50;
+  background: var(--bg);
+}
+
+/* All five destinations start at the same inset, even before the first scroll.
+   Keep the row in flow for route restoration and the tablet rail. */
 .native-qa-label { position: sticky; top: 0; z-index: 40; line-height: 1rem; }
 .native-qa-label ~ .app-shell[data-pinned-headers] {
-  --qa-height: calc(1rem + env(safe-area-inset-top, 0px));
+  --qa-height: calc(1rem + var(--tm-safe-top));
   --bar-safe: 0px;
 }
 .native-qa-label ~ .app-shell[data-pinned-headers] .demo-banner {
@@ -188,42 +197,55 @@ a.v-vehicle-choice > span { min-width: 0; overflow: hidden; text-overflow: ellip
   padding-top: 8px;
 }
 .app-shell[data-pinned-headers] {
-  --bar-safe: env(safe-area-inset-top, 0px);
+  --bar-height: 60px;
+  --bar-safe: var(--tm-safe-top);
   --bar-top: calc(var(--qa-height, 0px) + var(--demo-banner-height, var(--bar-safe)));
 }
 .app-shell[data-pinned-headers]:has(> .demo-banner) { --bar-safe: 0px; }
-.app-shell[data-pinned-headers] > :is(.home-page, .insights-page, .settings-account:has(.settings-brand)) {
+.app-shell[data-pinned-headers] > :is(.home-page, .insights-page, .settings-account, .journal-page) {
   padding-top: var(--bar-safe);
 }
-.app-shell[data-pinned-headers] .journal-page { padding-top: calc(var(--car-gap, 24px) + var(--bar-safe)); }
-.app-shell[data-pinned-headers] :is(.journal-heading, .insights-heading, .settings-nav:has(.settings-brand)) {
+.app-shell[data-pinned-headers] .insights-shell { padding-top: 0; }
+.app-shell[data-pinned-headers] :is(.home-heading-sticky, .journal-heading, .insights-heading, .settings-nav, .vehicle-sticky-header) {
   position: sticky;
-  top: calc(var(--bar-top) + var(--bar-gap, 0px));
+  top: var(--bar-top);
+  height: var(--bar-height);
+  min-height: var(--bar-height);
+  flex-shrink: 0;
   z-index: 30;
   isolation: isolate;
 }
-.app-shell[data-pinned-headers] :is(.journal-heading, .insights-heading, .settings-nav:has(.settings-brand))::before {
+.app-shell[data-pinned-headers] :is(.home-heading-sticky, .journal-heading, .insights-heading, .settings-nav, .vehicle-sticky-header)::before {
   content: "";
   position: absolute;
-  inset: calc(0px - var(--bar-gap, 0px) - env(safe-area-inset-top, 0px)) var(--bar-edge, 0px) var(--bar-end, 0px);
+  inset: calc(0px - var(--bar-safe)) var(--bar-edge, 0px) 0;
   background: var(--bg);
   box-shadow: 0 1px 0 var(--line);
   z-index: -1;
   pointer-events: none;
 }
-.app-shell[data-pinned-headers] :is(.journal-heading, .insights-heading) {
+.app-shell[data-pinned-headers] :is(.journal-heading, .insights-heading, .vehicle-sticky-header) {
   --bar-edge: calc(0px - var(--tablet-pad, 20px));
-  --bar-end: -5px;
 }
-.app-shell[data-pinned-headers] .journal-heading { --bar-gap: var(--car-gap, 24px); }
-.app-shell[data-pinned-headers] .insights-heading { --bar-gap: var(--car-gap, 14px); }
-.app-shell[data-pinned-headers] .settings-category-link { scroll-margin-top: calc(var(--bar-top) + 64px); }
+.app-shell[data-pinned-headers] :is(.journal-heading, .insights-heading) h1 {
+  font-size: clamp(32px, 10vw, 42px);
+  line-height: 1.1;
+}
+.app-shell[data-pinned-headers] :is(.home-heading-sticky, .settings-nav) { border-bottom: 0; }
+.app-shell[data-pinned-headers] .tm-home-header { min-height: var(--bar-height); }
+.app-shell[data-pinned-headers] .settings-category-link { scroll-margin-top: calc(var(--bar-top) + var(--bar-height) + 4px); }
+@media (max-width: 640px) {
+  .tablet-shell[data-pinned-headers] .home-heading-sticky { padding-top: 0; flex-wrap: nowrap; }
+  .tablet-shell[data-pinned-headers] .tablet-home-title { position: absolute; clip-path: inset(50%); }
+}
 /* On wide tablets the insights tabs occupy the centre of the very same row. */
 @media (min-width: 721px), (min-width: 641px) and (min-height: 541px) {
   .tablet-shell[data-pinned-headers] .insights-tabs {
     position: sticky;
-    top: calc(var(--bar-top) + var(--car-gap));
+    top: var(--bar-top);
     align-self: stretch;
+    align-items: center;
     z-index: 31;
   }
+  .tablet-shell[data-pinned-headers] .insights-heading h1 { font-size: clamp(26px, 4vw, 42px); }
 }

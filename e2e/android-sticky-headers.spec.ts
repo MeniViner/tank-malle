@@ -21,16 +21,30 @@ for (const platform of ['Web', 'Android']) test(platform + ' keeps the four prim
   await page.reload();
   await expect(page.locator('.app-shell[data-pinned-headers]')).toBeVisible();
 
-  async function pin(header: Locator, control: Locator) {
+  const safeTop = platform === 'Android' ? 34 : 22;
+  if (platform === 'Android') {
+    await page.evaluate(() => document.documentElement.style.setProperty('--safe-area-inset-top', '34px'));
+    const strip = page.locator('.android-status-inset');
+    await expect(strip).toHaveCSS('height', '34px');
+    await expect(strip).toHaveCSS('position', 'fixed');
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({colorScheme});
+      await expect(strip).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(30, 28, 24)' : 'rgb(249, 247, 242)');
+    }
+  }
+  async function pin(header: Locator, control: Locator, notice = false) {
     await expect(header).toBeVisible();
     await page.evaluate(() => scrollTo(0, 0));
     const original = await header.boundingBox();
-    expect(original!.y).toBeGreaterThanOrEqual(22);
+    if (!notice) expect(original!.y).toBe(safeTop);
+    else expect(original!.y).toBeGreaterThanOrEqual(safeTop);
+    expect(original!.height).toBe(60);
     for (const fraction of [0.5, 1, 0.25]) {
       await page.evaluate(ratio => scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * ratio), fraction);
       await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(5);
       await expect(header).toBeInViewport({ratio: 1});
       expect((await header.boundingBox())!.y).toBeCloseTo(original!.y, 0);
+      await expect(control).toBeInViewport({ratio:1});
       expect(await control.evaluate(node => {
         const {x, y, width, height} = node.getBoundingClientRect();
         return node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
@@ -53,7 +67,18 @@ for (const platform of ['Web', 'Android']) test(platform + ' keeps the four prim
     await expect(home).toBeInViewport({ratio:1});
     await home.click();
     await tab('יומן').click();
-    await pin(page.locator('.journal-heading'), page.getByTestId('journal-add'));
+    const journal = page.locator('.journal-heading');
+    const choice = journal.locator('.period-trigger');
+    await expect(page.getByTestId('journal-add')).toBeVisible();
+    await pin(journal, choice);
+    await expect(choice).toHaveText('כל התקופה');
+    await choice.click();
+    await page.getByRole('dialog').getByRole('button', {name:'3 חודשים'}).click();
+    await expect(page).toHaveURL(/period=3m/);
+    await page.evaluate(() => scrollTo(0, 350));
+    await expect(choice).toHaveText('3 חודשים');
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(page.getByTestId('journal-add')).toBeInViewport({ratio:1});
     await tab('תובנות').click();
     await pin(page.locator('.insights-heading'), page.locator('.insights-heading .period-trigger'));
     if (viewport.width > 721) await pin(page.locator('.insights-tabs'), page.getByTestId('insights-tab-price'));
@@ -66,11 +91,11 @@ for (const platform of ['Web', 'Android']) test(platform + ' keeps the four prim
     qa.textContent = 'סביבת בדיקה';
     document.querySelector('.app-shell')!.before(qa);
   });
-  await pin(page.getByTestId('home-header'), account);
+  await pin(page.getByTestId('home-header'), account, true);
   await page.evaluate(async owner => {
     const path = '/src/lib/demo/demo.ts';
     (await import(path)).startDemo(owner, 'fuel');
   }, uid);
   await expect(page.getByTestId('demo-banner')).toBeVisible();
-  await pin(page.getByTestId('home-header'), account);
+  await pin(page.getByTestId('home-header'), account, true);
 });

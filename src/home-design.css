@@ -1,20 +1,4 @@
 .home-page { flex: 1; padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
-/* Keep vehicle and account controls reachable during scrolling. */
-.home-heading-sticky {
-  position: sticky;
-  top: var(--bar-top, env(safe-area-inset-top, 0px));
-  z-index: 30;
-  isolation: isolate;
-}
-.home-heading-sticky::before {
-  content: "";
-  position: absolute;
-  inset: calc(0px - env(safe-area-inset-top, 0px)) 0 0;
-  background: var(--bg);
-  box-shadow: 0 1px 0 var(--line);
-  z-index: -1;
-  pointer-events: none;
-}
 .app-shell:not(.tablet-shell) .home-heading-sticky > .tm-home-header { padding-block: 6px 8px; }
 .app-shell:not(.tablet-shell) .home-heading-sticky .tm-header-unread { top: 8px; left: auto; inset-inline-end: 8px; }
 

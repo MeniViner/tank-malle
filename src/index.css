@@ -8,6 +8,8 @@
 
 /* Plate v2. Muted body copy uses ink-2 to retain AA contrast on all surfaces. */
 :root {
+  /* Older and newer WebViews expose different inset sources. They describe the same space. */
+  --tm-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --bg: #F9F7F2;
   --surface: #FFFFFF;
   --surface-2: #F0ECE3;
@@ -360,7 +362,7 @@
 }
 
 @utility pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--tm-safe-top);
 }
 
 @utility no-scrollbar {

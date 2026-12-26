@@ -77,6 +77,7 @@ export default function App() {
   return (
     <>
       <AppAtmosphere />
+      {androidBuild && <div className="android-status-inset" aria-hidden="true" />}
       <AndroidBackNavigation />
       {import.meta.env.VITE_LOCAL_CARE === "1" ? <div className="mx-auto max-w-[430px] bg-warning-soft px-3 py-1.5 text-center text-xs text-warning-ink">תצוגה מקומית · נתוני הדגמה</div> : null}
       {import.meta.env.MODE === 'native-qa' ? <div className={`${androidBuild ? 'native-qa-label ' : ''}pt-safe bg-warning-soft text-center text-xs text-warning-ink`}>סביבת בדיקה</div> : null}

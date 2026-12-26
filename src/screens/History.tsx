@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useData, type FillupSubmission, type RecordDeletionSubmission } from "../context/DataContext";
 import { useVehicleData } from "../context/VehicleDataContext";
@@ -15,6 +15,7 @@ import { SegmentSheet } from "../components/home/SegmentSheet";
 import { Button } from "../components/Button";
 import { GroupRow } from "../components/DesignPrimitives";
 import { NumericText, NumRun } from "../components/Fmt";
+import { pinnedHeaders } from "../lib/native/platform";
 import { PeriodPicker } from "../components/PeriodPicker";
 import { ConfirmDialog, Sheet } from "../components/Sheet";
 import { ChevronEnd, CoinIcon, GaugeIcon, InfoIcon, PlusIcon, PumpIcon, SearchIcon, WarningIcon, WrenchIcon } from "../components/icons";
@@ -42,6 +43,39 @@ const ROUTED_KINDS = new Map([["issue", "תקלות"], ["tank", "סימוני מ
 export function History() {
   const vehicle = useVehicleData();
   return <HistorySession key={vehicle.scope} />;
+}
+
+function JournalHeading({ filters, addOpen, onAdd, picker }: {
+  filters: RefObject<HTMLDivElement>;
+  addOpen: boolean;
+  onAdd: () => void;
+  picker: { value: string; options: { value: string; label: string }[]; onChange: (value: string) => void };
+}) {
+  const header = useRef<HTMLElement>(null);
+  const [showPeriod, setShowPeriod] = useState(false);
+  useLayoutEffect(() => {
+    const bar = header.current, row = filters.current;
+    if (!pinnedHeaders || !bar || !row) return;
+    // The search and filters share a row on tablets. Use their actual position
+    // so the period takes over exactly as its chip goes behind the header.
+    const update = () => setShowPeriod(row.getBoundingClientRect().top < bar.getBoundingClientRect().bottom);
+    update();
+    const resize = new ResizeObserver(update);
+    resize.observe(row);
+    resize.observe(bar);
+    window.addEventListener("scroll", update, { passive: true });
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("scroll", update);
+    };
+  }, [filters]);
+  return <header className="journal-heading" ref={header}>
+    <h1>יומן</h1>
+    {showPeriod
+      ? <PeriodPicker {...picker} variant="chip" label="תקופת היומן" ariaLabel="שינוי תקופת היומן" />
+      : <button type="button" className="journal-add" data-testid="journal-add" aria-label="הוספה ליומן"
+          aria-haspopup="dialog" aria-expanded={addOpen} onClick={onAdd}><PlusIcon size={18} />הוספה</button>}
+  </header>;
 }
 
 function HistorySession() {
@@ -169,26 +203,32 @@ function HistorySession() {
   const openCare = (collection: "serviceEvents" | "vehicleExpenses" | "odometerReadings") => {
     setAddOpen(false); vehicle.edit({ collection });
   };
+  const filters = useRef<HTMLDivElement>(null);
+  const periodOptions = [
+    { value: "all", label: "כל התקופה" }, { value: "month", label: "החודש" }, { value: "year", label: "השנה" },
+    { value: "3m", label: "3 חודשים" }, { value: "6m", label: "6 חודשים" }, { value: "1y", label: "12 חודשים" },
+    ...(year ? [{ value: "selected-year", label: "שנת " + year }] : []),
+  ];
+  const picker = {
+    value: explicitRange ? "selected-range" : year ? "selected-year" : period,
+    onChange: (value: string) => change("period", value),
+    options: explicitRange ? [...periodOptions, { value: "selected-range", label: "התקופה שנבחרה" }] : periodOptions,
+  };
+  const shortDate = (day: string) => day.split("-").reverse().join(".");
+  const headerPicker = explicitRange ? { ...picker, options: [...periodOptions, {
+    value: "selected-range", label: from === "1900-01-01" ? "עד " + shortDate(to) : shortDate(from) + " – " + shortDate(to),
+  }] } : picker;
   return <main className="journal-page" data-testid="journal-page">
+    <JournalHeading filters={filters} addOpen={addOpen} onAdd={() => setAddOpen(true)} picker={headerPicker} />
     {backToActivity ? <div className="activity-destination-bar"><button type="button" className="activity-destination-back" onClick={backToActivity}><ChevronEnd size={17}/>{ACTIVITY_BACK_LABEL}</button>
       {data.activeVehicle ? <span>הרכב הפעיל · <NumericText>{vehicleLabel(data.activeVehicle)}</NumericText></span> : null}</div> : null}
-    <header className="journal-heading">
-      <h1>יומן</h1>
-      <button type="button" className="journal-add" data-testid="journal-add" aria-label="הוספה ליומן"
-        aria-haspopup="dialog" aria-expanded={addOpen} onClick={() => setAddOpen(true)}><PlusIcon size={18} />הוספה</button>
-    </header>
     <div className="journal-search">
       <SearchIcon size={20} />
       <input type="search" dir="rtl" aria-label="חיפוש ביומן" data-testid="journal-search" placeholder="חיפוש תחנה, טיפול או הערה"
         value={query} onChange={event => { setQuery(event.target.value); setLimit(50); }} />
     </div>
-    <div className="journal-filters v3-fade-x" aria-label="סוג רשומה">
-      <PeriodPicker variant="chip" value={explicitRange ? "selected-range" : year ? "selected-year" : period}
-        onChange={value => change("period", value)} label="תקופת היומן" ariaLabel="תקופת היומן"
-        options={[{ value: "all", label: "כל התקופה" }, { value: "month", label: "החודש" }, { value: "year", label: "השנה" },
-          { value: "3m", label: "3 חודשים" }, { value: "6m", label: "6 חודשים" }, { value: "1y", label: "12 חודשים" },
-          ...(year ? [{ value: "selected-year", label: "שנת " + year }] : []),
-          ...(explicitRange ? [{ value: "selected-range", label: "התקופה שנבחרה" }] : [])]} />
+    <div className="journal-filters v3-fade-x" aria-label="סוג רשומה" ref={filters}>
+      <PeriodPicker {...picker} variant="chip" label="תקופת היומן" ariaLabel="תקופת היומן" />
       {KINDS.map(([value, label]) => <button type="button" key={value} data-testid={"journal-filter-" + value}
         className={"tm-chip" + (kind === value ? " tm-chip-selected" : "")} aria-pressed={kind === value}
         onClick={() => change("kind", value)}>{label}</button>)}
