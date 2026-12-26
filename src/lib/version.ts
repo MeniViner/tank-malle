@@ -1,7 +1,7 @@
 import { nativeBuild } from './native/platform';
 
 /** Hosting and native distribution can release independently. */
-export const NATIVE_APP_VERSION = "1.12.2";
+export const NATIVE_APP_VERSION = "1.12.3";
 export const WEB_APP_VERSION = "1.12.2";
 export const APP_VERSION = nativeBuild ? NATIVE_APP_VERSION : WEB_APP_VERSION;
 
