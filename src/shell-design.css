@@ -225,13 +225,8 @@ a.v-vehicle-choice > span { min-width: 0; overflow: hidden; text-overflow: ellip
   pointer-events: none;
 }
 .app-shell[data-pinned-headers] :is(.journal-heading, .insights-heading, .vehicle-sticky-header) {
-  --bar-edge: calc(0px - var(--tablet-pad, 20px));
-}
-/* Journal and Insights switch to a 16px phone gutter below 360px. */
-@media (max-width: 359px) {
-  .app-shell[data-pinned-headers] :is(.journal-heading, .insights-heading) {
-    --bar-edge: calc(0px - var(--tablet-pad, 16px));
-  }
+  /* Each page owns its gutter, so a narrower layout also narrows the backdrop. */
+  --bar-edge: calc(0px - var(--tablet-pad, var(--page-inline-gutter, 20px)));
 }
 .app-shell[data-pinned-headers] :is(.journal-heading, .insights-heading) h1 {
   font-size: clamp(32px, 10vw, 42px);

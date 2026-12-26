@@ -1,5 +1,5 @@
 .insights-page { flex: 1; min-width: 0; color: var(--ink); }
-.insights-shell { display: grid; gap: 16px; padding: 14px 20px 28px; min-width: 0; }
+.insights-shell { --page-inline-gutter: 20px; display: grid; gap: 16px; padding: 14px var(--page-inline-gutter) 28px; min-width: 0; }
 .insights-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 .insights-heading h1 { margin: 0; font: 400 clamp(44px, 14vw, 62px)/1.1 var(--font-display); letter-spacing: -.01em; }
 .insights-heading .period-trigger { max-width: 55%; min-height: 44px; border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; font-size: 13px; color: var(--ink); }
@@ -110,7 +110,7 @@ button.insights-kpi { cursor: pointer; }
 :is(.insights-tabs > button,.insights-vehicle,.insights-heading .period-trigger,.insights-kpi,.insights-table-action,.insights-text-action,.insights-journal-links > a,.insights-vehicle-choices > button,.insights-data > summary,.insights-details > summary,.insights-chart-wide,.insights-table-scroll):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
 .insights-period-summary, .insights-source-status, .insights-basis, .insights-kpi > span, .insights-kpi > small { text-shadow: var(--tm-atmosphere-text-shadow); }
 @media (max-width: 370px) {
-  .insights-shell { padding-inline: 16px; }
+  .insights-shell { --page-inline-gutter: 16px; }
   .insights-tabs { gap: 6px; }
   .insights-tabs > button { padding-inline: 5px; font-size: 13px; }
   .insights-card { padding: 16px; }
