@@ -6,7 +6,6 @@ import android.media.ImageReader;
 import android.os.*;
 import androidx.car.app.*;
 import androidx.car.app.model.*;
-import androidx.car.app.navigation.model.MapWithContentTemplate;
 import androidx.car.app.serialization.Bundleable;
 import androidx.car.app.testing.TestCarContext;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -44,58 +43,36 @@ public class CarProjectionTest {
         runner.runOnMainSync(() -> {
             try {
                 var app=runner.getTargetContext();
-                var prefs=CarDashboardPlugin.state(app);
-                var previous=prefs.getString("dashboard",null);
-                var scope=prefs.getString("scope",null);
-                try {
-                    prefs.edit().putString("scope","test/car").putString("dashboard","""
-                            {"scope":"test/car","name":"Sample","split":[300,100,50],
-                             "briefs":{"ownership":{"value":"450 ₪"}},"stations":[{"name":"פז","lat":32.1,"lng":34.8,"paid":"7.25 ₪"}]}
-                            """).commit();
-                    for(int api=6;api<=9;api++){
-                        var context=TestCarContext.createCarContext(app);
-                        context.updateHandshakeInfo(new HandshakeInfo("test.host",api));
-                        var root=new StationCarScreen(context,StationCarScreen.Page.HOME);
-                        for(String id:List.of("HOME","STATIONS","FUEL","QUICK")){
-                            var tabs=(TabTemplate)root.onGetTemplate();
-                            tabs.getTabCallbackDelegate().sendTabSelected(id,new OnDoneCallback(){});
-                            var restored=(TabTemplate)roundTrip(root.onGetTemplate());
-                            assertEquals(4,restored.getTabs().size());
-                            assertEquals(id,restored.getActiveTabContentId());
-                            Template content=restored.getTabContents().getTemplate();
-                            assertTrue(api>=8 ? content instanceof SectionedItemTemplate : content instanceof ListTemplate);
-                            if(content instanceof SectionedItemTemplate modern){
-                                for(var section:modern.getSections()) load(section);
-                                if(id.equals("HOME")) {
-                                    assertEquals(1,modern.getSections().size());
-                                    assertEquals(3,load(modern.getSections().get(0)).size());
-                                }
-                                if(id.equals("STATIONS") && api==9) {
-                                    assertTrue(modern.getSections().get(0) instanceof ChipSection);
-                                    assertEquals(3,load(modern.getSections().get(0)).size());
-                                }
-                                if(id.equals("FUEL")) {
-                                    var first=(Row)load(modern.getSections().get(0)).get(0);
-                                    assertEquals("טווח נסיעה",first.getTitle().toString());
-                                }
-                                if(id.equals("QUICK")) {
-                                    assertEquals(1,modern.getSections().size());
-                                    var only=(Row)load(modern.getSections().get(0)).get(0);
-                                    assertEquals("אין תחנה מזוהה",only.getTitle().toString());
-                                    assertNull(only.getOnClickDelegate());
-                                }
-                            }
-                        }
-                        var screen=new StationCarScreen(context,StationCarScreen.Page.MAP);
-                        Template result=roundTrip(screen.onGetTemplate());
-                        if(api>=7){
-                            Template list=((MapWithContentTemplate)result).getContentTemplate();
-                            if(api==7) assertTrue(list instanceof ListTemplate);
-                            else assertEquals(api==9,((SectionedItemTemplate)list).getSearchHeader()!=null);
-                        } else assertTrue(result instanceof MessageTemplate);
-                        screen.onStop(screen);
-                    }
-                } finally { prefs.edit().putString("scope",scope).putString("dashboard",previous).commit(); }
+                for(int api=1; api<=9; api++) {
+                    var context=TestCarContext.createCarContext(app);
+                    context.updateHandshakeInfo(new HandshakeInfo("test.host",api));
+                    var session=new StationSession();
+                    session.catalog=List.of(new CarStations.Station("2594","Test station",32,34,"",false));
+                    var root=new StationCarScreen(context,StationCarScreen.Page.LIST,session);
+                    var restored=roundTrip(root.onGetTemplate());
+                    if (api >= 8) {
+                        var modern=(SectionedItemTemplate)restored;
+                        assertNull(modern.getSearchHeader());
+                        assertNotNull(modern.getHeader());
+                        if (api >= 9) assertTrue(modern.getSections().get(0) instanceof ChipSection);
+                        for (var section:modern.getSections()) load(section);
+                    } else assertTrue(restored instanceof ListTemplate);
+                    var search=new StationCarScreen(context,StationCarScreen.Page.SEARCH,session);
+                    var results=roundTrip(search.onGetTemplate());
+                    if (api >= 9) {
+                        var modern=(SectionedItemTemplate)results;
+                        assertNull(modern.getHeader());
+                        assertNotNull(modern.getSearchHeader());
+                        assertFalse(modern.getSearchHeader().isShowKeyboardByDefault());
+                    } else assertFalse(((SearchTemplate)results).isShowKeyboardByDefault());
+                    session.selection="2594";
+                    var detail=new StationCarScreen(context,StationCarScreen.Page.DETAIL,session);
+                    var pane=(PaneTemplate)roundTrip(detail.onGetTemplate());
+                    assertFalse(pane.getPane().getActions().isEmpty());
+                    assertNotNull(pane.getPane().getActions().get(0).getOnClickDelegate());
+                    var map=new StationCarScreen(context,StationCarScreen.Page.MAP,session);
+                    assertTrue(roundTrip(map.onGetTemplate()) instanceof MessageTemplate);
+                }
             } catch(Exception e){ throw new AssertionError(e); }
         });
     }

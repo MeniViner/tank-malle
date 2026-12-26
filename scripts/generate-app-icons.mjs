@@ -65,7 +65,7 @@ for (const v of variants) await write(resolve(catalog, v.filename), await icon(1
 await write(resolve(catalog, 'Contents.json'), JSON.stringify({ images: variants.map(v => ({ filename: v.filename, idiom: 'universal', platform: 'ios', size: '1024x1024', ...(v.value ? { appearances: [{ appearance: 'luminosity', value: v.value }] } : {}) })), info: { author: 'xcode', version: 1 } }, null, 2) + '\n');
 const strings = resolve(android, 'values/strings.xml');
 let text = await readFile(strings, 'utf8');
-for (const name of ['app_name', 'title_activity_main']) text = text.replace(new RegExp(`(<string name="${name}">)[^<]*(</string>)`), `$1${identity.displayName}$2`);
+for (const name of ['app_name', 'title_activity_main']) text = text.replace(new RegExp(`(<string name="${name}"[^>]*>)[^<]*(</string>)`), `$1${identity.displayName}$2`);
 await writeFile(strings, text);
 const iosConfig = resolve(root, 'ios/App/App/TankMalle.xcconfig');
 await writeFile(iosConfig, (await readFile(iosConfig, 'utf8')).replace(/^TANK_MALLE_DISPLAY_NAME = .*$/m, 'TANK_MALLE_DISPLAY_NAME = ' + identity.displayName));

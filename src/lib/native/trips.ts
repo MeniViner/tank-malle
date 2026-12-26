@@ -4,9 +4,10 @@ import type { TripDistance } from '../tank/tripEvidence';
 import { nativeBuild } from './platform';
 
 type Status = 'off' | 'waiting' | 'recording' | 'no_gps';
-interface Snapshot { status: Status; trips: TripDistance[]; capturedAt: number }
+interface Binding { binding?: number; privateFuel?: boolean; fictional?: boolean }
+interface Snapshot extends Binding { status: Status; trips: TripDistance[]; capturedAt: number }
 interface Plugin {
-  bind(args: {owner: string; vehicle: string}): Promise<void>;
+  bind(args: {owner: string; vehicle: string}): Promise<Binding | void>;
   start(args: {scope: string}): Promise<void>;
   stop(args: {scope: string}): Promise<void>;
   clear(args: {scope: string}): Promise<void>;
@@ -18,6 +19,7 @@ export const canOfferCarEntryReminder = () => canCaptureTrips() && Capacitor.isP
 const empty: Snapshot = { status: 'off', trips: [], capturedAt: 0 };
 let current = '', snapshot = empty;
 let generation = 0;
+let carBinding: Binding = {};
 let queue = Promise.resolve();
 const listeners = new Set<() => void>();
 function publish(next: Snapshot) { snapshot = next; listeners.forEach(fn => fn()); }
@@ -34,16 +36,21 @@ export function bindTrips(owner: string, vehicle: string) {
   const scope = owner && vehicle ? owner + '/' + vehicle : '';
   const binding = ++generation;
   current = scope;
+  carBinding = {};
   publish(empty);
   return serialize(async () => {
-    await plugin.bind({owner, vehicle});
-    if (scope && binding === generation) await refresh(scope, binding);
+    const bound = await plugin.bind({owner, vehicle});
+    if (scope && binding === generation) {
+      carBinding = bound || {};
+      publish({...empty, ...carBinding});
+      await refresh(scope, binding);
+    }
   });
 }
 async function refresh(scope: string, binding = generation) {
   if (!scope || scope !== current || binding !== generation) return;
   const result = await plugin.read({scope});
-  if (binding === generation && scope === current) publish({...result, capturedAt: Date.now()});
+  if (binding === generation && scope === current) publish({...result, ...carBinding, capturedAt: Date.now()});
 }
 export function refreshTrips() { const scope = current; return serialize(() => refresh(scope)); }
 export async function controlTrips(scope: string, action: 'start' | 'stop' | 'clear') {

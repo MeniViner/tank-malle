@@ -1,32 +1,29 @@
 import { unitPrice } from './carBriefs';
-import { int, price, dayMonthShort, fullDate, num, shekel } from '../format';
+import { int, dayMonthShort, fullDate, num, shekel } from '../format';
 import { buildSegments, sortFillups, type Fillup, type FuelType } from '../stats';
 import type { TankEstimate } from '../tank';
-import { addLocalDays, localWeekday, startOfLocalDay } from '../tank/calendar';
+import { localDayKey, addLocalDays, localWeekday, startOfLocalDay } from '../tank/calendar';
 import { DEFAULT_TIME_ZONE } from '../tank/config';
 import { expectedKmOnWeekday } from '../tank/mobility';
 import { distanceForDay, prepareTripEvidence, type TripDistance } from '../tank/tripEvidence';
 
 export function carStations(fillups: readonly Fillup[], fuel: FuelType, known: ReadonlyMap<string,boolean>, now: number) {
-  const stations = new Map<string,{id:string;name:string;lat?:number;lng?:number;paid:string;estimate?:string;lastPricePerLiter?:number;lastPriceDate?:string}>();
+  const stations = new Map<string,{id:string;lastPricePerLiter?:number;lastPriceDate?:string}>();
   for (const fill of [...fillups].sort((a,b)=>b.date-a.date)) {
-    const s = fill.station;
-    if (fill.energyUnit === "kWh" || !s?.name || fill.date > now) continue;
-    const id = s.stationId || '';
-    const located = Number.isFinite(s.lat) && Number.isFinite(s.lng) && Math.abs(s.lat!) <= 90 && Math.abs(s.lng!) <= 180;
-    if (!id && !located) continue;
-    const key = id || [s.name,s.lat,s.lng].join('|');
-    const entry = stations.get(key) ?? {id, name:s.name, ...(located ? {lat:s.lat,lng:s.lng} : {}), paid:''};
-    if (!entry.paid && (fill.fuelType ?? fuel) === fuel && Number.isFinite(fill.pricePerLiter) &&
+    const id = fill.station?.stationId;
+    if (!id || !/^[0-9]{1,12}$/.test(id) || fill.energyUnit === 'kWh' ||
+        !Number.isFinite(fill.date) || fill.date <= 0 || fill.date > now) continue;
+    if (!stations.has(id) && stations.size === 100) continue;
+    const entry = stations.get(id) ?? { id };
+    if (entry.lastPricePerLiter === undefined && fill.fuelType === fuel &&
+        Number.isFinite(fill.pricePerLiter) && fill.pricePerLiter <= 1000 &&
         (fill.pricePerLiter > 0 || (fill.pricePerLiter === 0 && known.get(fill.id)))) {
       entry.lastPricePerLiter = fill.pricePerLiter;
-      entry.lastPriceDate = dayMonthShort(fill.date);
-      entry.estimate = '40 ליטר · ' + shekel(40 * fill.pricePerLiter);
-      entry.paid = 'שילמת ' + price(fill.pricePerLiter) + ' לליטר · ' + dayMonthShort(fill.date);
+      entry.lastPriceDate = localDayKey(fill.date,DEFAULT_TIME_ZONE);
     }
-    stations.set(key, entry);
+    stations.set(id, entry);
   }
-  return [...stations.values()].slice(0,100);
+  return [...stations.values()];
 }
 
 /** Short, read-only receipts for the parked car screen. Keep unknown amounts distinct from zero. */

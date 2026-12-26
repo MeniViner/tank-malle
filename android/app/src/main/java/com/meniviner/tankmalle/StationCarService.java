@@ -16,33 +16,28 @@ public final class StationCarService extends CarAppService {
     }
     @NonNull @Override public Session onCreateSession() { return new CarSession(); }
 
-    static final class AlertGate {
-        private long nextAlert;
-        boolean claim(long now) {
-            if (now < nextAlert) return false;
-            nextAlert = now + 600_000;
-            return true;
-        }
-    }
-
     static final class CarSession extends Session {
-        private final AlertGate alerts = new AlertGate();
         private StationCarScreen root;
         @NonNull @Override public Screen onCreateScreen(@NonNull Intent intent) {
-            root = new StationCarScreen(getCarContext(), StationCarScreen.Page.HOME,null,alerts);
+            root = new StationCarScreen(getCarContext());
+            CarQa.event(getCarContext(), "session_created");
+            if (!CarSnapshot.fictional()) CarEntryReminders.onEntry(getCarContext());
             return root;
         }
-        // The launcher and the window belong to the host. Reuse its existing stack
-        // when it delivers a launch intent or resizes the projection.
+        // A fresh launcher intent always returns to the same station session.
+        // Window changes alone preserve the open task.
         @Override public void onNewIntent(@NonNull Intent intent) {
-            if (root != null && Intent.ACTION_MAIN.equals(intent.getAction())) refresh(null);
+            if (root == null) return;
+            CarProfile.onReconnect(getCarContext());
+            var screens = getCarContext().getCarService(ScreenManager.class);
+            if (screens.getStackSize()>1) screens.popToRoot();
+            refresh();
         }
         @Override public void onCarConfigurationChanged(@NonNull Configuration configuration) {
-            if (root != null) refresh(configuration);
+            if (root != null) refresh();
         }
-        private void refresh(Configuration configuration) {
+        private void refresh() {
             ScreenManager screens = getCarContext().getCarService(ScreenManager.class);
-            if (configuration != null) root.setWindow(configuration);
             if (screens.getStackSize() > 0 && screens.getTop() instanceof StationCarScreen active) active.hostResumed();
         }
     }

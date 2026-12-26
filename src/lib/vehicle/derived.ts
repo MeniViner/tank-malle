@@ -28,6 +28,32 @@ export function buildLedger(fillups: Fillup[], observations: TankObservation[], 
   for(const r of extra.vehicleIssues) rows.push({key:`vehicleIssues/${r.id}`,id:r.id,collection:'vehicleIssues',kind:'issue',day:r.day,at:null,title:r.title,notes:r.symptoms+' '+r.notes,amountAgorot:null,financial:false,odometer:r.odometer,record:r});
   return rows.sort((a,b)=>b.day.localeCompare(a.day) || (a.at!==null&&b.at!==null?b.at-a.at:0) || a.key.localeCompare(b.key));
 }
+/** Signed sums over the *covered interval*, never over the whole selected period.
+ * An unrecorded category is different from an explicitly free entry. */
+function measuredCosts(rows: LedgerRow[], distance: number) {
+  if (!rows.length) return null;
+  const parts: Partial<Record<'fuel'|'insurance'|'service'|'parking'|'other'|'refund', number>> = {};
+  let netAgorot = 0;
+  for (const row of rows) {
+    const amount = row.amountAgorot;
+    if (amount === null || !Number.isSafeInteger(amount)) return null;
+    const category = 'category' in row.record ? row.record.category : null;
+    const key = row.kind === 'fuel' || row.kind === 'service' ? row.kind
+      : category === 'insurance' || category === 'refund' ? category
+      : category === 'parking' || category === 'toll' ? 'parking' : 'other';
+    if (key === 'refund' ? amount > 0 : amount < 0) return null;
+    parts[key] = (parts[key] ?? 0) + amount;
+    netAgorot += amount;
+    if (!Number.isSafeInteger(netAgorot) || !Number.isSafeInteger(parts[key])) return null;
+  }
+  const rate = (value?: number) => value === undefined ? null : value / 100 / distance;
+  return {
+    netAgorot, perKm: rate(netAgorot), fuelPerKm: rate(parts.fuel), insurancePerKm: rate(parts.insurance),
+    servicePerKm: rate(parts.service), parkingPerKm: rate(parts.parking), otherPerKm: rate(parts.other),
+    refundPerKm: rate(parts.refund),
+  };
+}
+
 export function periodSummary(rows: LedgerRow[], evidence: MileageEvidence[], from:string,to:string,incomplete=false) {
   const inPeriod=rows.filter(r=>r.day>=from && r.day<=to);
   // Ownership figures (totals, per-km): an excluded expense is reported only as excludedAgorot/excludedCount.
@@ -36,19 +62,25 @@ export function periodSummary(rows: LedgerRow[], evidence: MileageEvidence[], fr
   const totals={...financialTotals(selected),excludedAgorot,excludedCount};
   const points=evidence.filter(r=>r.day>=from && r.day<=to);const firstDay=points[0]?.day,lastDay=points.at(-1)?.day;
   const first=points.filter(r=>r.day===firstDay),last=points.filter(r=>r.day===lastDay);
-  const ambiguous=first.some(r=>r.at===null)&&new Set(first.map(r=>r.odometer)).size>1 || last.some(r=>r.at===null)&&new Set(last.map(r=>r.odometer)).size>1;
+  const duplicateConflict=points.some((p,i)=>i>0 && p.at!==null && p.at===points[i-1].at && p.odometer!==points[i-1].odometer);
+  const ambiguous=duplicateConflict || first.some(r=>r.at===null)&&new Set(first.map(r=>r.odometer)).size>1 || last.some(r=>r.at===null)&&new Set(last.map(r=>r.odometer)).size>1;
   const start=first.filter(r=>r.at!==null).sort((a,b)=>a.at!-b.at!)[0]??first[0];const end=last.filter(r=>r.at!==null).sort((a,b)=>b.at!-a.at!)[0]??last.at(-1);
   const mileageInconsistent=points.some((p,i)=>i>0&&(p.day>points[i-1].day || p.at!==null&&points[i-1].at!==null&&p.at>points[i-1].at!)&&p.odometer<points[i-1].odometer);
   const distance=start&&end&&start.day<end.day&&!ambiguous&&!mileageInconsistent&&end.odometer>start.odometer ? end.odometer-start.odometer : null;
   // Ratios use ONLY costs inside the measured interval, with exact-time boundaries when available.
   const covered=distance!==null ? financial.filter(r=>r.day>=start.day&&r.day<=end.day && (r.day!==start.day || start.at===null || r.at!==null&&r.at>=start.at) && (r.day!==end.day || end.at===null || r.at!==null&&r.at<=end.at)) : [];
-  const boundaryUnknown=financial.some(r=>(r.day===start?.day||r.day===end?.day)&&r.at===null) && (start?.at!==null || end?.at!==null);
+  // Only a service bill that supplied the boundary reading is tied to that point.
+  // Other day-only bills could precede the first reading or follow the last.
+  const unanchored = (row: LedgerRow, point: MileageEvidence | undefined) =>
+    point && row.day === point.day && row.at === null
+      && (row.collection !== point.source || row.id !== point.id);
+  const boundaryUnknown = financial.some(row => unanchored(row, start) || unanchored(row, end));
 
-  const continuityMissing=!!start&&!!end&&selected.some(r=>r.kind==='fuel'&&r.id!==start.id&&(r.record as Fillup).continuityBreakBefore&&r.day>=start.day&&r.day<=end.day);
-  const ratiosKnown=distance!==null&&!incomplete&&!boundaryUnknown&&!continuityMissing&&covered.every(r=>r.amountAgorot!==null);
+  const continuityMissing=!!start&&!!end&&selected.some(r=>r.kind==='fuel'&&(start.source!=='fillups'||r.id!==start.id)&&(r.record as Fillup).continuityBreakBefore&&r.day>=start.day&&r.day<=end.day);
+  const coveredCosts=distance!==null && !incomplete && !boundaryUnknown && !continuityMissing
+    ? measuredCosts(covered,distance) : null;
   return {...totals,incomplete,count:inPeriod.length,financialCount:financial.length,distance,fromDay:start?.day??null,toDay:end?.day??null,ambiguous,mileageInconsistent,boundaryUnknown,continuityMissing,
-    costPerKm:ratiosKnown?covered.reduce((s,r)=>s+r.amountAgorot!,0)/100/distance!:null,
-    fuelPerKm:ratiosKnown?covered.filter(r=>r.kind==='fuel').reduce((s,r)=>s+r.amountAgorot!,0)/100/distance!:null,
+    coveredCosts, costPerKm:coveredCosts?.perKm??null, fuelPerKm:coveredCosts?.fuelPerKm??null,
 };
 }
 export function reminderRows(care: CareData, evidence: MileageEvidence[], today: string, lead?:{days:number;km:number}) {

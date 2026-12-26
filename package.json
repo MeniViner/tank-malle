@@ -21,6 +21,7 @@
     "test:care:pwa": "playwright test --config playwright.care-pwa.config.ts",
     "dev:care:device": "node scripts/care-device.mjs",
     "test:unified": "playwright test --config playwright.unified.config.ts",
+    "car:demo": "node scripts/generate-car-demo.mjs",
     "native:prepare": "node scripts/prepare-native.mjs",
     "native:android": "node scripts/build-android.mjs",
     "native:ota:pack": "node scripts/android-ota.mjs",

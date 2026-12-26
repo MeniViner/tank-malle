@@ -1,0 +1,35 @@
+<resources>
+    <string name="poi_stations">תחנות דלק</string>
+    <string name="poi_search">חיפוש תחנה</string>
+    <string name="poi_hint">שם, רשת או כתובת</string>
+    <string name="poi_map">מפת תחנות</string>
+    <string name="poi_range">דלק וטווח</string>
+    <string name="poi_list">רשימת התחנות</string>
+    <string name="poi_clear">ניקוי סינון</string>
+    <string name="poi_filter">סינון</string>
+    <string name="poi_all">הכול</string>
+    <string name="poi_visited">מהיומן</string>
+    <string name="poi_prices">מחיר מתועד</string>
+    <string name="poi_loading">טוען תחנות…</string>
+    <string name="poi_empty">לא נמצאו תחנות מתאימות</string>
+    <string name="poi_failed">טעינת הקטלוג נכשלה</string>
+    <string name="poi_retry">ניסיון חוזר</string>
+    <string name="poi_no_fix">אין מיקום עדכני</string>
+    <string name="poi_map_fix">המפה דורשת מיקום מדויק ועדכני. אפשר לחפש ברשימה גם בלי מיקום.</string>
+    <string name="poi_map_unavailable">המפה אינה זמינה. אפשר להמשיך ברשימת התחנות.</string>
+    <string name="poi_selected">נבחרה</string>
+    <string name="poi_details">פרטי תחנה</string>
+    <string name="poi_changed">הבחירה כבר אינה בתוקף. יש לבחור תחנה מחדש.</string>
+    <string name="poi_unknown">אין מחיר מתועד</string>
+    <string name="poi_navigate">ניווט לתחנה</string>
+    <string name="poi_no_handler">אין יישום ניווט זמין</string>
+    <string name="poi_no_coords">אין נקודת ניווט</string>
+    <string name="poi_paid">שילמת %1$s · %2$s</string>
+    <string name="poi_liter">ל׳</string>
+    <string name="poi_air">%1$s בקו אווירי</string>
+    <string name="poi_meter">מ׳</string>
+    <string name="poi_km">ק״מ</string>
+    <string name="poi_compare">השוואת מחירים ששולמו</string>
+    <string name="poi_estimate">אומדן עבור %1$s · %2$s</string>
+    <string name="poi_history">לפי תשלומי עבר</string>
+</resources>

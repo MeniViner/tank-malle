@@ -25,7 +25,7 @@ public class CarEntryDeviceTest {
         app=RuntimeEnvironment.getApplication();
         manager=app.getSystemService(NotificationManager.class);
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
-        CarDashboardPlugin.state(app).edit().putString("scope",scope).commit();
+        CarDashboardPlugin.state(app).edit().putString("scope",scope).putString("owner","owner").putLong("carBinding",1).putLong("carGeneration",1).commit();
     }
     private JSONObject row(String id,String car) throws Exception {
         return new JSONObject().put("category","maintenance").put("title","טיפול "+id).put("body","הגיע מועד הטיפול")
@@ -34,9 +34,9 @@ public class CarEntryDeviceTest {
     private void snapshot(long asOf, JSONObject... rows) throws Exception {
         JSONArray items=new JSONArray();
         for(JSONObject r: rows) items.put(r);
-        JSONObject data=new JSONObject().put("scope",scope).put("asOf",asOf).put("remindersByDay",new JSONObject()
+        JSONObject data=new JSONObject().put("scope",scope).put("schemaVersion",2).put("binding",1).put("generation",1).put("asOf",asOf).put("remindersByDay",new JSONObject()
                 .put(CarEntryReminders.day(System.currentTimeMillis()),items));
-        CarDashboardPlugin.state(app).edit().putString("dashboard",data.toString()).commit();
+        CarDashboardPlugin.state(app).edit().putString("phoneCalendar",data.toString()).commit();
     }
     @Test public void postsWithConsentAndMatchingVehicleThenRetractsTheSnoozedOccurrence() throws Exception {
         long now=System.currentTimeMillis();

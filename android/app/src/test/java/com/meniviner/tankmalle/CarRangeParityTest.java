@@ -25,6 +25,11 @@ public class CarRangeParityTest {
         assertEquals(45,CarRange.project(47,45,.1,4,0,10,0,0,false,0,0,1000,100).liters(),0);
         assertNull(CarRange.project(-5,45,.1,4,0,0,0,0,false,0,0,1000,100));
     }
+    @Test public void unusableEvidenceNeverBecomesAZeroEstimate() {
+        assertNull(CarRange.project(10,50,0,4,0,0,0,0,false,0,0,1000,100));
+        assertNull(CarRange.project(10,50,.1,4,0,0,0,0,false,0,0,1000,1001));
+        assertNull(CarRange.project(10,50,.1,4,0,0,0,0,false,0,0,0,0));
+    }
     @Test public void recentVisitOrderAndOfficialCoordinatesSurviveStaleHistory() {
         var a = new CarStations.Station("a","A",31,35,"",false);
         var b = new CarStations.Station("b","B",31.01,35,"",false);

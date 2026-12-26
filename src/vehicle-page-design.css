@@ -162,3 +162,74 @@ button.tm-vehicle-link { border: 0; background: none; font: inherit; cursor: poi
   .vehicle-tank-preferences :is(.tm-group-row, .tm-tank-preference-toggle) { padding-inline: 12px; gap: 8px; }
   .vehicle-tank-preferences .tm-group-row-title { font-size: 14px; }
 }
+
+/* Native Vehicle. The header spans the page, including the two-column tablet
+   layout, rather than ending when the overview card scrolls off screen. */
+.app-shell[data-native] .vehicle-v2-page:has(.vehicle-sticky-header) {
+  padding-block-start: var(--bar-safe);
+}
+.app-shell[data-native] .vehicle-v2-page > .tm-page:has(.vehicle-sticky-header) {
+  padding-block-start: 0;
+  min-width: 0;
+}
+.vehicle-sticky-header {
+  position: sticky;
+  top: var(--bar-top, env(safe-area-inset-top, 0px));
+  z-index: 30;
+  isolation: isolate;
+  min-height: 60px;
+  gap: 8px;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.vehicle-sticky-header::before {
+  content: "";
+  position: absolute;
+  inset: calc(0px - env(safe-area-inset-top, 0px)) calc(0px - var(--tablet-pad, 20px)) 0;
+  background: var(--bg);
+  box-shadow: 0 1px 0 var(--line);
+  pointer-events: none;
+  z-index: -1;
+}
+.vehicle-sticky-header .tm-home-car-name { margin-inline-start: var(--name-inset, 0px); }
+.vehicle-sticky-header .tm-vehicle-chip { flex: none; white-space: nowrap; }
+.vehicle-plate-slot { width: 100%; max-width: 430px; height: 84px; }
+.vehicle-sticky-header .tm-plate-xl {
+  position: absolute;
+  /* The plate itself is LTR, while this destination is the RTL row's right edge. */
+  right: 0;
+  top: 50%;
+  transform: translate(var(--plate-x), calc(var(--plate-y) - 50%));
+  width: var(--plate-width);
+  height: var(--plate-height);
+  container-type: inline-size;
+  pointer-events: none;
+  border-width: calc(1.5px + 1.5px * var(--plate-size));
+  border-radius: calc(4px + 8px * var(--plate-size));
+}
+.vehicle-sticky-header .tm-plate-il {
+  width: calc(7px + 27px * var(--plate-size));
+  font-size: calc(12px * var(--plate-size));
+  padding-bottom: calc(9px * var(--plate-size));
+}
+.vehicle-sticky-header .tm-plate-number {
+  font-size: min(44px, calc((100cqi - 16px - 27px * var(--plate-size)) / 6.6));
+  white-space: nowrap;
+}
+.vehicle-v2-page:has(.vehicle-sticky-header) :is(a, button, summary, input) {
+  scroll-margin-block-start: calc(var(--bar-top) + 66px);
+}
+@media (max-width: 350px) {
+  .vehicle-sticky-header .tm-vehicle-chip { padding-inline: 8px; }
+  .vehicle-sticky-header .tm-home-car-name { font-size: 14px; }
+}
+@media (min-width: 641px) {
+  .tablet-shell .tm-page:has(.vehicle-sticky-header) > .tm-vehicle-overview { grid-row: 2 / span 2; }
+  .tablet-shell .tm-page:has(.vehicle-sticky-header) > .tm-vehicle-links { grid-row: 4 / span 2; }
+}
+@media (max-height: 510px) {
+  .tablet-shell .vehicle-plate-slot { height: clamp(52px, 14vh, 68px); }
+}

@@ -1,8 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">טנק מלא</string>
-    <string name="title_activity_main">טנק מלא</string>
-    <string name="package_name">com.meniviner.tankmalle</string>
-    <string name="custom_url_scheme">com.meniviner.tankmalle</string>
+    <string name="app_name" translatable="false">טנק מלא</string>
+    <string name="title_activity_main" translatable="false">טנק מלא</string>
+    <string name="package_name" translatable="false">com.meniviner.tankmalle</string>
+    <string name="custom_url_scheme" translatable="false">com.meniviner.tankmalle</string>
     <string name="fuel_map_attribution" translatable="false">© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles</string>
 </resources>

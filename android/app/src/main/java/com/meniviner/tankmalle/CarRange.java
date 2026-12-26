@@ -6,6 +6,9 @@ final class CarRange {
     static Projection project(double rawLiters, double capacity, double rate, double reserve, double dailyKm,
                               double dayKm, double coverage, double gps, boolean incomplete,
                               long from, long dayStart, long dayEnd, long now) {
+        if (!(capacity > 0 && rate > 0 && reserve >= 0 && reserve < capacity)
+                || !Double.isFinite(capacity + rate) || dayEnd <= dayStart || now < dayStart || now > dayEnd
+                || dailyKm < 0 || dayKm < 0 || gps < 0) return null;
         double routine = dailyKm * Math.max(0, now - from) / (dayEnd - dayStart);
         double km = routine;
         if (gps > 0) {

@@ -17,6 +17,7 @@ android {
             systemProperty 'robolectric.dependency.repo.url', rootProject.ext.robolectricRepository
         }
     }
+    buildFeatures { buildConfig = true }
     compileSdk = rootProject.ext.compileSdkVersion
     testBuildType project.hasProperty('playReleaseTest') ? 'release' : 'debug'
     defaultConfig {
@@ -78,9 +79,10 @@ repositories {
 
 dependencies {
     implementation "androidx.car.app:app:1.9.0-alpha03"
-    implementation "org.maplibre.gl:android-sdk:13.8.0"
+    debugImplementation "org.maplibre.gl:android-sdk:13.8.0"
     implementation "androidx.car.app:app-projected:1.9.0-alpha03"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "com.google.android.play:app-update:2.1.0"
     implementation "com.google.firebase:firebase-messaging:25.0.1"
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
@@ -102,3 +104,16 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 apply from: 'verify-play-bundle.gradle'
+
+// Only the local qaDebug variant can compile the synthetic vehicle or package its asset.
+def demoAssets = layout.buildDirectory.dir('generated/carDemo/assets')
+def generateCarDemo = tasks.register('generateCarDemo', Exec) {
+    workingDir rootProject.file('..')
+    commandLine 'npm', 'run', 'car:demo'
+    inputs.files rootProject.file('../scripts/generate-car-demo.mjs'), rootProject.file('../scripts/car-demo.ts')
+    inputs.files rootProject.fileTree('../src/lib') { include '**/*.ts' }
+    inputs.property('demoDay', new Date().format('yyyy-MM-dd'))
+    outputs.dir demoAssets
+}
+android.sourceSets.maybeCreate('qaDebug').assets.srcDir(demoAssets)
+tasks.matching { it.name == 'preQaDebugBuild' }.configureEach { dependsOn generateCarDemo }

@@ -1,0 +1,35 @@
+<resources>
+    <string name="poi_stations">Stations</string>
+    <string name="poi_search">Search stations</string>
+    <string name="poi_hint">Name, chain or address</string>
+    <string name="poi_map">Station map</string>
+    <string name="poi_range">Fuel &amp; range</string>
+    <string name="poi_list">Station list</string>
+    <string name="poi_clear">Clear filters</string>
+    <string name="poi_filter">Filter</string>
+    <string name="poi_all">All</string>
+    <string name="poi_visited">Visited</string>
+    <string name="poi_prices">Recorded price</string>
+    <string name="poi_loading">Loading stations…</string>
+    <string name="poi_empty">No matching stations</string>
+    <string name="poi_failed">Catalog unavailable</string>
+    <string name="poi_retry">Retry</string>
+    <string name="poi_no_fix">No current location</string>
+    <string name="poi_map_fix">The map needs a recent, precise location. You can still search the list.</string>
+    <string name="poi_map_unavailable">Map unavailable. The station list is still available.</string>
+    <string name="poi_selected">Selected</string>
+    <string name="poi_details">Station details</string>
+    <string name="poi_changed">Selection expired. Choose a station again.</string>
+    <string name="poi_unknown">No recorded price</string>
+    <string name="poi_navigate">Navigate</string>
+    <string name="poi_no_handler">No navigation app available</string>
+    <string name="poi_no_coords">Coordinates unavailable</string>
+    <string name="poi_paid">Paid %1$s · %2$s</string>
+    <string name="poi_liter">L</string>
+    <string name="poi_air">%1$s straight line</string>
+    <string name="poi_meter">m</string>
+    <string name="poi_km">km</string>
+    <string name="poi_compare">Compare paid prices</string>
+    <string name="poi_estimate">Estimate for %1$s · %2$s</string>
+    <string name="poi_history">Based on past payments</string>
+</resources>

@@ -14,7 +14,9 @@ import static org.junit.Assert.*;
 public class CarMapParcelTest {
     @Test public void stationDetailsSurviveAndroidParcelSerialization() throws Exception {
         var station = new CarStations.Station("1","תחנת בדיקה",32,34,"שילמת 7.25 ₪ לליטר",true);
-        var template = CarStationMap.build(List.of(new CarStations.Match(station,1250)),6,true,selected -> {});
+        var template = CarStationMap.build(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                .getTargetContext(),"Map",new CarStations.Result(List.of(new CarStations.Match(station,1250)),1),
+                "1",selected -> {},null);
         Parcel parcel = Parcel.obtain();
         try {
             var envelope = Bundleable.create(template);
@@ -23,6 +25,10 @@ public class CarMapParcelTest {
             var restored = (PlaceListMapTemplate)Bundleable.CREATOR.createFromParcel(parcel).get();
             var row = (Row)restored.getItemList().getItems().get(0);
             assertTrue(row.isBrowsable());
+            assertFalse(restored.isCurrentLocationEnabled());
+            assertEquals(Action.BACK,restored.getHeaderAction());
+            assertTrue(row.getTexts().get(0).toString().contains("\u20661.3 "));
+            assertEquals(2,row.getTexts().size());
             assertEquals("תחנת בדיקה",row.getTitle().toString());
             assertEquals(32,row.getMetadata().getPlace().getLocation().getLatitude(),0);
             assertNotNull(row.getOnClickDelegate());

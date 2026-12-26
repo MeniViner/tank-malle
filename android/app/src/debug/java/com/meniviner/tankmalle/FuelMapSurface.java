@@ -5,6 +5,9 @@ import android.content.Context;
 import android.graphics.*;
 import android.hardware.display.*;
 import android.location.Location;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.*;
 import android.widget.*;
 import androidx.car.app.SurfaceCallback;
@@ -39,9 +42,10 @@ final class FuelMapSurface implements SurfaceCallback {
     private final Consumer<CarStations.Station> select;
     private final Runnable failure;
     private final Runnable firstFrame;
-    private boolean frameReported;
-    private boolean tileParsed;
-    private int consecutiveTileErrors;
+    static final long SURFACE_MS = 2_000, FRAME_MS = 8_000;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private volatile Attempt attempt;
+    private final Set<Surface> retired = Collections.newSetFromMap(new WeakHashMap<>());
     private List<CarStations.Station> stations = Collections.emptyList();
     private LatLng here;
     private final Rect stable = new Rect();
@@ -53,15 +57,96 @@ final class FuelMapSurface implements SurfaceCallback {
     private TextView attribution;
     private int width,height,density;
     private boolean closed;
-    private final Runnable timeout = this::fail;
+    // A callback belongs to exactly one display, including after a same-Surface resize.
+    // The main Handler is independent of the MapView, which may never attach.
+    final class Attempt {
+        private boolean tileParsed, frameReported, styleReady;
+        int consecutiveTileErrors;
+        private final Runnable timeout;
+        private MapView.OnDidFailLoadingMapListener loadListener;
+        private MapView.OnTileActionListener tileListener;
+        private MapView.OnDidFinishRenderingFrameListener frameListener;
+
+        Attempt(boolean waiting) {
+            timeout = () -> fail(waiting ? "surface_timeout" : "frame_timeout");
+        }
+        void post(Runnable callback) {
+            if (attempt != this) return;
+            main.postAtTime(() -> {
+                if (attempt != this) return;
+                try { callback.run(); }
+                catch (RuntimeException | LinkageError unsupported) { fail("map_callback_error"); }
+            }, this, SystemClock.uptimeMillis());
+        }
+        void attach(MapView current) {
+            loadListener = ignored -> post(() -> fail("map_style_failure"));
+            tileListener = (op,x,y,z,wrap,overscaled,source) -> {
+                if ("planet".equals(source) && (op == TileOperation.Error || op == TileOperation.EndParse))
+                    post(() -> tile(op));
+            };
+            frameListener = (fullyRendered,encoding,rendering) -> {
+                if (fullyRendered) post(this::frame);
+            };
+            current.addOnDidFailLoadingMapListener(loadListener);
+            current.addOnTileActionListener(tileListener);
+            current.addOnDidFinishRenderingFrameListener(frameListener);
+        }
+        void detach(MapView previous) {
+            if (loadListener != null) cleanup(() -> previous.removeOnDidFailLoadingMapListener(loadListener));
+            if (tileListener != null) cleanup(() -> previous.removeOnTileActionListener(tileListener));
+            if (frameListener != null) cleanup(() -> previous.removeOnDidFinishRenderingFrameListener(frameListener));
+        }
+        void styleLoaded() {
+            if (attempt != this) return;
+            styleReady = true;
+            CarQa.event(context,"map_style_ready");
+        }
+        void tile(TileOperation op) {
+            if (attempt != this) return;
+            if (op == TileOperation.Error) {
+                CarQa.event(context,"map_tile_error");
+                if (++consecutiveTileErrors >= 3) fail("map_tile_failure");
+            } else if (op == TileOperation.EndParse) {
+                consecutiveTileErrors = 0;
+                if (!tileParsed) CarQa.event(context,"map_tile_parsed");
+                tileParsed = true;
+                if (map != null && !frameReported) map.triggerRepaint();
+            }
+        }
+        void frame() {
+            if (attempt != this || !styleReady || !tileParsed || frameReported) return;
+            frameReported = true;
+            main.removeCallbacks(timeout);
+            CarQa.event(context,"map_first_complete_frame");
+            firstFrame.run();
+        }
+        void fail(String label) {
+            if (attempt != this) return;
+            CarQa.event(context,label);
+            close();
+            failure.run();
+        }
+    }
+
+    Attempt begin(boolean waiting) {
+        release();
+        if (closed) return null;
+        var token = new Attempt(waiting);
+        attempt = token;
+        main.postAtTime(token.timeout,token,SystemClock.uptimeMillis() + (waiting ? SURFACE_MS : FRAME_MS));
+        return token;
+    }
 
     FuelMapSurface(Context context, Consumer<CarStations.Station> select, Runnable failure, Runnable firstFrame) {
         this.firstFrame=firstFrame;
         this.context=context;
         this.select=select;
         this.failure=failure;
+        begin(true);
+        CarQa.event(context,"map_waiting_for_surface");
     }
     void update(List<CarStations.Station> next, Location location) {
+        if (closed) return;
         LatLng point=location==null ? null : new LatLng(location);
         boolean changed=!stations.equals(next);
         if(!changed && Objects.equals(here,point)) return;
@@ -70,23 +155,31 @@ final class FuelMapSurface implements SurfaceCallback {
         render(changed);
     }
     @Override public void onSurfaceAvailable(SurfaceContainer container) {
-        if(activeSurface!=null && activeSurface==container.getSurface() && width==container.getWidth()
-                && height==container.getHeight() && density==container.getDpi()) return;
-        if(activeSurface==container.getSurface()) activeSurface=null; // keep the same Surface on resize
-        release();
-        activeSurface=container.getSurface();
-        density=container.getDpi();
-        tileParsed=false;
-        consecutiveTileErrors=0;
-        if(closed) { release(); return; }
-        if(activeSurface==null || !activeSurface.isValid()) { fail(); return; }
-        width=container.getWidth();
-        height=container.getHeight();
+        Surface next = container.getSurface();
+        if (next != null && retired.contains(next)) return;
+        if (closed) {
+            if (next != null) releaseSurface(next);
+            return;
+        }
+        if (activeSurface != null && activeSurface == next && next.isValid() && width == container.getWidth()
+                && height == container.getHeight() && density == container.getDpi()) return;
+        if (activeSurface == next) activeSurface = null; // keep the same Surface on resize
+        Attempt token = begin(false);
+        CarQa.event(context,"map_surface_available");
+        activeSurface = next;
+        density = container.getDpi();
+        width = container.getWidth();
+        height = container.getHeight();
+        if (next == null || !next.isValid() || width <= 0 || height <= 0 || density <= 0) {
+            token.fail("map_invalid_surface");
+            return;
+        }
         try {
             MapLibre.getInstance(context.getApplicationContext());
             display=context.getSystemService(DisplayManager.class).createVirtualDisplay("Fuel stations",width,height,
                     container.getDpi(),activeSurface,DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION);
-            if(display==null) { fail(); return; }
+            if(display==null) { token.fail("map_display_failure"); return; }
+            CarQa.event(context,"map_virtual_display_created");
             window=new Presentation(context,display.getDisplay());
             Context themed=window.getContext();
             MapView current=new MapView(themed,MapLibreMapOptions.createFromAttributes(themed)
@@ -105,51 +198,20 @@ final class FuelMapSurface implements SurfaceCallback {
             frame.addView(attribution,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START));
             window.setContentView(frame);
             window.show();
-            current.addOnDidFailLoadingMapListener(error -> current.post(() -> {
-                if(view==current) fail();
-            }));
-            current.addOnTileActionListener((op,x,y,z,wrap,overscaled,source) -> {
-                if("planet".equals(source)) current.post(() -> {
-                    if(view==current) tileEvent(op);
-                });
-            });
-            current.addOnDidFinishRenderingFrameListener((fullyRendered,encoding,rendering) -> {
-                if(view!=current || map==null || !fullyRendered || !tileParsed) return;
-                current.removeCallbacks(timeout);
-                if(!frameReported) {
-                    frameReported=true;
-                    firstFrame.run();
-                }
-            });
+            token.attach(current);
             current.onCreate(null);
             current.onStart();
             current.onResume();
-            current.postDelayed(timeout,15000);
-            current.getMapAsync(ready -> {
-                if(view!=current) return;
-                ready.setStyle(new Style.Builder().fromJson(STYLE), style -> {
-                    if(view!=current) return;
-                    map=ready;
-                    current.post(() -> { if(view==current) render(true); });
-                });
-            });
-        } catch(RuntimeException | LinkageError unsupported) { fail(); }
-    }
-    void tileEvent(TileOperation op) {
-        if(closed) return;
-        if(op==TileOperation.Error) {
-            // A cold start also gets three attempts. The startup timeout covers missing events.
-            if(++consecutiveTileErrors>=3) fail();
-        } else if(op==TileOperation.EndParse) {
-            consecutiveTileErrors=0;
-            tileParsed=true;
-            if(map!=null) map.triggerRepaint();
-        }
-    }
-    private void fail() {
-        if(closed) return;
-        close();
-        failure.run();
+            current.getMapAsync(ready -> token.post(() -> {
+                CarQa.event(context,"map_style_requested");
+                ready.setStyle(new Style.Builder().fromJson(STYLE), style -> token.post(() -> {
+                    map = ready;
+                    render(true);
+                    token.styleLoaded();
+                    ready.triggerRepaint();
+                }));
+            }));
+        } catch(RuntimeException | LinkageError unsupported) { token.fail("map_setup_failure"); }
     }
     private Bitmap pin(String label, boolean position) {
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -169,7 +231,10 @@ final class FuelMapSurface implements SurfaceCallback {
         }
         return b;
     }
-    void recenter() { consecutiveTileErrors=0; render(true); }
+    void recenter() {
+        if (attempt != null) attempt.consecutiveTileErrors = 0;
+        render(true);
+    }
     private void render(boolean fit) {
         if(map==null || width<=0 || height<=0) return;
         Rect area=new Rect(stable);
@@ -224,20 +289,51 @@ final class FuelMapSurface implements SurfaceCallback {
         if(selected!=null) select.accept(selected);
     }
     @Override public void onSurfaceDestroyed(SurfaceContainer container) {
-        Surface old=container.getSurface();
-        if(old!=null && old==activeSurface) release();
+        Surface old = container.getSurface();
+        if (closed || old == null || old != activeSurface) return;
+        // The host can destroy an old size after handing us the resized surface.
+        if (old.isValid() && container.getWidth() > 0 && container.getHeight() > 0
+                && (container.getWidth() != width || container.getHeight() != height)) return;
+        CarQa.event(context,"map_surface_destroyed");
+        begin(true); // A replacement is not guaranteed to arrive.
     }
-    void close() { closed=true; release(); }
+    void close() {
+        if (closed) return;
+        closed = true;
+        release();
+        stations = Collections.emptyList();
+        here = null;
+    }
+    private void cleanup(Runnable action) {
+        try { action.run(); }
+        catch (RuntimeException | LinkageError ignored) { CarQa.event(context,"map_cleanup_failure"); }
+    }
+    private void releaseSurface(Surface surface) {
+        retired.add(surface);
+        cleanup(surface::release);
+        CarQa.event(context,"map_surface_released");
+    }
     private void release() {
-        MapView previous=view;
-        view=null; map=null;
-        if(previous!=null) {
-            previous.removeCallbacks(timeout);
-            previous.onPause(); previous.onStop(); previous.onDestroy();
+        Attempt previousToken = attempt;
+        attempt = null;
+        if (previousToken != null) main.removeCallbacksAndMessages(previousToken);
+        MapView previous = view;
+        Presentation oldWindow = window;
+        VirtualDisplay oldDisplay = display;
+        Surface oldSurface = activeSurface;
+        view = null; map = null; window = null; display = null; activeSurface = null; attribution = null;
+        if (previous != null) {
+            if (previousToken != null) previousToken.detach(previous);
+            cleanup(previous::onPause);
+            cleanup(previous::onStop);
+            cleanup(previous::onDestroy);
         }
-        if(window!=null) window.dismiss();
-        if(display!=null) display.release();
-        if(activeSurface!=null) activeSurface.release();
-        window=null; display=null; activeSurface=null; attribution=null;
+        if (oldWindow != null) cleanup(oldWindow::dismiss);
+        if (oldDisplay != null) {
+            cleanup(oldDisplay::release);
+            CarQa.event(context,"map_virtual_display_released");
+        }
+        if (oldSurface != null) releaseSurface(oldSurface);
+        if (previousToken != null) CarQa.event(context,"map_teardown");
     }
 }

@@ -21,7 +21,7 @@ import { StationDirectory } from "./screens/StationDirectory";
 import { TabBar } from "./components/TabBar";
 import "./tablet-layout.css";
 import { UpdatePrompt } from "./components/UpdatePrompt";
-import { nativeBuild } from "./lib/native/platform";
+import { androidBuild, nativeBuild } from "./lib/native/platform";
 import { isDesktopConsole, subscribeDesktopConsole } from "./lib/ownerConsole";
 import { Skeleton } from "./components/Card";
 import OpenNotification from "./screens/OpenNotification";
@@ -79,7 +79,7 @@ export default function App() {
       <AppAtmosphere />
       <AndroidBackNavigation />
       {import.meta.env.VITE_LOCAL_CARE === "1" ? <div className="mx-auto max-w-[430px] bg-warning-soft px-3 py-1.5 text-center text-xs text-warning-ink">תצוגה מקומית · נתוני הדגמה</div> : null}
-      {import.meta.env.MODE === 'native-qa' ? <div className="pt-safe bg-warning-soft text-center text-xs text-warning-ink">סביבת בדיקה</div> : null}
+      {import.meta.env.MODE === 'native-qa' ? <div className={`${androidBuild ? 'native-qa-label ' : ''}pt-safe bg-warning-soft text-center text-xs text-warning-ink`}>סביבת בדיקה</div> : null}
       <RouteScroll />
       <TireAirReminderProvider><Suspense fallback={<Splash />}><Shell /></Suspense></TireAirReminderProvider>
       {/* Mounted unconditionally: this is what registers the service worker,
@@ -164,7 +164,7 @@ function Shell() {
   return (
     <div data-solid-settings={isSettingsSurface(location.pathname, location.search, location.state) || undefined}
       className={`app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col${tablet ? " tablet-shell" : ""}`}
-      data-rail={tablet && showTabBar ? true : undefined}>
+      data-native={androidBuild || undefined} data-rail={tablet && showTabBar ? true : undefined}>
       <DemoBanner />
       <Routes>
         <Route path="/" element={<Home tablet={tablet} />} />

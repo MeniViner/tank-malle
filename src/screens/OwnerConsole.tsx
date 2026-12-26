@@ -375,10 +375,14 @@ function ProductPulse({ journey, telemetry }: { journey?: Source<JourneySnapshot
       <Figure label="פעולות שנשמרו במכשיר" value={numeric(count(data?.operations,'write_local'))} />
       <Figure label="אישורי שרת" value={numeric(count(data?.operations,'write_synced'))} />
       <Figure label="אושרו לאחר דקה ומעלה" value={numeric(count(data?.operations,'write_synced_after_minute'))} />
+      <Figure label="פתיחות מסך הרכב שסונכרנו" value={numeric(count(data?.ota,'car_dashboard_seen'))} />
+      <Figure label="בקשות למפת תחנות שסונכרנו" value={numeric(count(data?.ota,'car_station_map_seen'))} />
+      <Figure label="בקשות ניווט שסונכרנו" value={numeric(count(data?.ota,'car_station_navigated'))} />
       <Figure label="ניסיונות OTA שנכשלו" value={numeric(count(data?.ota,'ota_failed'))} />
       <Figure label="פתיחות ללא ערוץ OTA תואם" value={numeric(count(data?.ota,'ota_channel_missing'))} />
     </div>
     <p className="oc-note">אלה אירועים ומשתמשים שנמדדו במשפך, לא מספר משתמשים/רכבים פעילים. {available ? 'אישור שרת עשוי להתקבל ביום אחר, ולכן ההפרש בין הספירות אינו מספר התקלות.' : 'אין דיווח זמין על סנכרון.'}{data?.operations.limited || data?.funnel.limited || data?.ota?.limited ? ' הדוח חלקי.' : ''}</p>
+    <p className="oc-note">דירוגים והתקנות דרך החנות מופיעים ב־<External href="https://play.google.com/console/">Google Play Console</External>. בדיקות זמינות העדכון נשארות במכשיר.</p>
     <p className="oc-note">ערוץ OTA חסר (404) אינו כשל בעדכון: ייתכן שטרם פורסם ערוץ למעטפת המותקנת. נספרים אירועים שנמדדו, לא מכשירים ייחודיים; מקף מציין שאין נתון זמין.</p>
     <p className="oc-note">מאגר החשבונות: {numeric(telemetry?.inventory.users)} פרופילים · {numeric(telemetry?.inventory.userSummaries)} סיכומי רכב שפורסמו{telemetry?.checkedAt ? ` · נאסף ${date(telemetry.checkedAt)}` : ''}. <Link className="oc-link" to={href('stats')}>סטטיסטיקות פעילות ורכב</Link></p>
   </section>;

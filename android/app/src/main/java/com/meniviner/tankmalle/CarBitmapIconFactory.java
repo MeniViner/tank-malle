@@ -11,26 +11,6 @@ final class CarBitmapIconFactory {
     private static CarIcon original(Bitmap bitmap) {
         return CarIcon.createOriginalIcon(IconCompat.createWithBitmap(bitmap));
     }
-    static CarIcon gauge(double percent) {
-        int level = (int)Math.round(Math.max(0,Math.min(100,percent)));
-        Bitmap bitmap = Bitmap.createBitmap(160,160,Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(bitmap);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xff121212);
-        c.drawCircle(80,80,80,p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(13);
-        p.setColor(0xff484848);
-        c.drawCircle(80,80,68,p);
-        p.setColor(GOLD);
-        c.drawArc(12,12,148,148,-90,level*3.6f,false,p);
-        p.setStyle(Paint.Style.FILL);
-        p.setTextAlign(Paint.Align.CENTER);
-        p.setTypeface(Typeface.DEFAULT_BOLD);
-        p.setTextSize(40);
-        c.drawText(level+"%",80,80-(p.ascent()+p.descent())/2,p);
-        return original(bitmap);
-    }
     static CarIcon logo(Context context, CarStations.Station s) {
         String name = (s.brand().isEmpty() ? s.name() : s.brand()).toLowerCase(Locale.ROOT);
         int id = name.contains("סונול") || name.contains("sonol") ? R.drawable.car_sonol :
@@ -41,10 +21,5 @@ final class CarBitmapIconFactory {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inScaled = false;
         return original(BitmapFactory.decodeResource(context.getResources(),id,options));
-    }
-    static CharSequence highlight(String text) {
-        // Plain numeric labels keep CarText serializable across old and new hosts.
-        // Branding remains in CarColor styles and the original gauge/logo bitmaps.
-        return text;
     }
 }

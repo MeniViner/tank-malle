@@ -17,17 +17,22 @@ public final class TankTripsPlugin extends Plugin {
         String owner = call.getString("owner", ""), vehicle = call.getString("vehicle", "");
         String scope = owner.isEmpty() || vehicle.isEmpty() ? "" : owner + "/" + vehicle;
         SharedPreferences p = prefs();
-        if (!scope.equals(p.getString("scope", "")) || !owner.equals(p.getString("owner", ""))) {
-            p.edit().putString("scope", scope).remove("entryReminder").remove("dashboard").remove("shown").remove("insightsShown").remove("receiptShown").remove("vehicleShown").remove("quickShown").remove("draftSaved").remove("mapShown").remove("navigated").apply();
-            CarEntryReminders.changeVehicle(getContext(), !owner.equals(p.getString("owner", "")));
+        boolean changedOwner = !owner.equals(p.getString("owner", ""));
+        boolean changed = changedOwner || !scope.equals(p.getString("scope", ""));
+        long binding = CarDashboardPlugin.bind(p,owner,scope);
+        if (changed || scope.isEmpty()) {
+            ParkedStops.clearAccount(getContext());
+            CarEntryReminders.changeVehicle(getContext(), changedOwner);
             getContext().stopService(intent());
-            if (!owner.equals(p.getString("owner", ""))) {
-                ParkedStops.clearAccount(getContext());
+            if (changedOwner) {
                 try (TripStore db = new TripStore(getContext())) { db.clear(null); }
             }
-            p.edit().putString("owner", owner).apply();
         }
-        call.resolve();
+        JSObject result = new JSObject();
+        result.put("binding",binding);
+        result.put("privateFuel",CarSnapshot.acceptsPrivate());
+        result.put("fictional",CarSnapshot.fictional());
+        call.resolve(result);
     }
     @PluginMethod public void start(PluginCall call) {
         String scope = call.getString("scope");

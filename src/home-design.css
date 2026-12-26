@@ -1,8 +1,8 @@
 .home-page { flex: 1; padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
-/* Stay usable while the rest of the web Home scrolls. */
+/* Keep vehicle and account controls reachable during scrolling. */
 .home-heading-sticky {
   position: sticky;
-  top: env(safe-area-inset-top, 0px);
+  top: var(--bar-top, env(safe-area-inset-top, 0px));
   z-index: 30;
   isolation: isolate;
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useData } from "../context/DataContext";
@@ -39,8 +39,19 @@ export function DemoBanner() {
   const { user } = useAuth();
   const { demo } = useData();
   const navigate = useNavigate();
+  const banner = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = banner.current, shell = node?.parentElement;
+    if (!node || !shell) return;
+    // The demo disclosure can wrap. Keep the pinned row immediately below it.
+    const update = () => shell.style.setProperty("--demo-banner-height", `${node.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => { observer.disconnect(); shell.style.removeProperty("--demo-banner-height"); };
+  }, [demo, user]);
   if (!demo || !user) return null;
-  return <div className="demo-banner" role="status" data-testid="demo-banner">
+  return <div ref={banner} className="demo-banner" role="status" data-testid="demo-banner">
     <div>
       <b>מוצגים נתוני דוגמה</b>
       <span>מה שתשנו כאן לא נשמר בחשבון, רק במכשיר הזה, ונמחק ביציאה מהדוגמה.</span>

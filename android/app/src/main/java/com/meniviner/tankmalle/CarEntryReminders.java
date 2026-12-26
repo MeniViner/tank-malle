@@ -81,7 +81,7 @@ final class CarEntryReminders {
     }
     static synchronized void reconcile(Context c) {
         long now = System.currentTimeMillis();
-        JSONObject data = CarDashboardPlugin.dashboard(c);
+        JSONObject data = CarDashboardPlugin.phoneReminders(c);
         String scope = data.optString("scope");
         int slash = scope.indexOf('/');
         NotificationManager manager = c.getSystemService(NotificationManager.class);
@@ -110,7 +110,7 @@ final class CarEntryReminders {
     }
     static synchronized void onEntry(Context c) {
         reconcile(c);
-        JSONObject data = CarDashboardPlugin.dashboard(c);
+        JSONObject data = CarDashboardPlugin.phoneReminders(c);
         String scope = data.optString("scope");
         int slash = scope.indexOf('/');
         if (slash <= 0 || !enabled(c, scope)) return;

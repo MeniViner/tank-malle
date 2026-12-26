@@ -57,7 +57,8 @@ export default defineConfig(({ mode, command }) => {
   if (!version) throw new Error('App version is missing');
   const dirty=execFileSync("git",["status","--porcelain","--untracked-files=normal"],{encoding:"utf8"}).trim().length>0;
   return ({
-  define: { __BUILD_COMMIT__: JSON.stringify(commit), __BUILD_DIRTY__: JSON.stringify(dirty), __TANK_MALLE_NATIVE__: JSON.stringify(native) },
+  define: { __BUILD_COMMIT__: JSON.stringify(commit), __BUILD_DIRTY__: JSON.stringify(dirty), __TANK_MALLE_NATIVE__: JSON.stringify(native),
+    __TANK_MALLE_ANDROID__: JSON.stringify(native && env.TANK_MALLE_NATIVE_PLATFORM === "android") },
   build: native ? { outDir: 'dist-native' } : undefined,
 
   // This preview only talks to local emulators. No production API, proxy or model service.

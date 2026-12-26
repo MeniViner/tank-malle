@@ -7,8 +7,8 @@ const visit = (id:string,date:number,pricePerLiter:number,fuelType:Fillup['fuelT
   ({id,date,pricePerLiter,fuelType,station:{name:'מרכז',stationId:'17'},odometer:100,liters:4,totalCost:30,isFullTank:true});
 it('uses the latest known personal price for the right fuel before publication',()=>{
   const rows=[visit('a',1,7.25),visit('b',2,0),visit('c',3,6.55,'diesel'),visit('d',100,9)];
-  expect(carStations(rows,'95',new Map(),5)[0].paid).toContain('7.25');
-  expect(carStations(rows,'95',new Map([['b',true]]),5)[0].paid).toContain('0.00');
+  expect(carStations(rows,'95',new Map(),5)[0].lastPricePerLiter).toBe(7.25);
+  expect(carStations(rows,'95',new Map([['b',true]]),5)[0].lastPricePerLiter).toBe(0);
 });
 it('does not use a legacy name as a guessed location',()=>{
   const fill=visit('a',2,7);
@@ -56,10 +56,10 @@ it('keeps the parked receipt list ordered, skips future entries and preserves un
 import { carBriefs } from './carBriefs';
 import { calculateTco } from '../tco';
 
-it('shares the recorded price and a 40-litre estimate, without inventing unknown zero prices', () => {
+it('requires explicit fuel identity and sends only public keys and dated evidence', () => {
   const old = {...visit('old', 1, 7.52), fuelType: null, notes: 'private'};
-  expect(carStations([old], '95', new Map(), 2)[0].estimate).toContain('301 ₪');
-  expect(carStations([visit('missing', 1, 0)], '95', new Map(), 2)[0].estimate).toBeUndefined();
+  expect(carStations([old], '95', new Map(), 2)[0]).toEqual({id:'17'});
+  expect(carStations([visit('missing', 1, 0)], '95', new Map(), 2)[0].lastPricePerLiter).toBeUndefined();
   expect(JSON.stringify(carReceipts([old], 2))).not.toContain('private');
 });
 
@@ -98,4 +98,14 @@ it('projects only bounded, past fuel data, not EV receipts or private notes',()=
   expect(data.history[0].paid).toBe('7.52 ₪ לליטר');
   expect(data.consumption).toBe('10.0 ק״מ לליטר');
   expect(JSON.stringify(data)).not.toContain('secret');
+});
+
+it('bounds station evidence, excludes coordinates, ignores bad timestamps and retains year',()=>{
+  const now = Date.parse('2026-12-26T12:00:00Z');
+  const fill = visit('ok',now,7.50);
+  const input = {...fill,station:{name:'secret',stationId:'19',lat:32,lng:34}};
+  expect(carStations([input,visit('bad',NaN,7)],'95',new Map(),now))
+    .toEqual([{id:'19',lastPricePerLiter:7.5,lastPriceDate:'2026-12-26'}]);
+  const many = Array.from({length:150},(_,i)=>({...fill,station:{name:'private',stationId:String(i)}}));
+  expect(carStations(many,'95',new Map(),now)).toHaveLength(100);
 });

@@ -10,6 +10,7 @@ import { nativeBuild } from "../../lib/native/platform";
 import { GroupRow } from "../DesignPrimitives";
 import { NumRun } from "../Fmt";
 import { Sheet } from "../Sheet";
+import { PlayStoreActions } from "./PlayStoreActions";
 import { UpdateCheckButton } from "../UpdateCheckButton";
 import { CheckIcon, CopyIcon, DownloadIcon, InfoIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
 
@@ -111,7 +112,7 @@ export function AccountMore() {
       <GroupRow icon={<ShareIcon />} title="שיתוף האפליקציה" testId="account-share"
         onClick={() => void share()} disabled={sharing} chevron={false} />
     </div></section>
-    {!nativeBuild && <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
+    {nativeBuild ? <PlayStoreActions /> : <section className="account-section"><h2 className="account-section-title">האפליקציה</h2><div className="tm-group">
       <GroupRow icon={<PhoneIcon />} testId="account-install"
         title="התקנה למסך הבית"
         value={installing ? "ממתינים…" : installState === "installed" ? "מותקנת" : undefined}

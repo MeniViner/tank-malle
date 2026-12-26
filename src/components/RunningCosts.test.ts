@@ -57,7 +57,11 @@ describe('vehicle running-cost display boundaries', () => {
       { id: 'start', schemaVersion: 1, version: 1, day: '2026-10-01', odometer: 1000, notes: '' },
       { id: 'end', schemaVersion: 1, version: 1, day: '2026-10-20', odometer: 1400, notes: '' },
     ] };
-    expect(value(render(care, []), 'running-cost-per-km')).toBe('0');
+    // Odometer evidence alone says nothing about costs. A documented free
+    // service inside the interval, on the other hand, has a genuine zero rate.
+    expect(value(render(care, []), 'running-cost-per-km')).toBe('—');
+    const free = { ...care, serviceEvents: [{ ...service, costAgorot: 0 }] };
+    expect(value(render(free, []), 'running-cost-per-km')).toBe('0');
     expect(value(render(EMPTY_CARE, []), 'running-cost-per-km')).toBe('—');
   });
 

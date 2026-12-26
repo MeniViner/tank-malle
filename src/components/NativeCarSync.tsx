@@ -8,11 +8,13 @@ import { useToast } from '../context/ToastContext';
 import { parkedStops } from '../lib/native/parkedStops';
 import { isEv } from '../lib/vehicle/v3Fields';
 import { useTankEstimate } from '../hooks/useTankEstimate';
-import { carFuelSummary, carRange, carStations } from '../lib/native/carDashboard';
+import { carRange, carStations } from '../lib/native/carDashboard';
 import { useTripSnapshot } from '../lib/native/trips';
 import { measurementEnabled, trackUsage } from '../lib/monitoring/usage';
 import { carReminderDays } from '../lib/native/carReminders';
 import { CarDashboard } from '../lib/native/carDashboardPlugin';
+
+let publication = 0;
 
 export function NativeCarSync() {
   const {user,signingOut} = useAuth();
@@ -36,10 +38,10 @@ export function NativeCarSync() {
     check(); document.addEventListener('visibilitychange',check); window.addEventListener('focus',check);
     return ()=>{active=false;document.removeEventListener('visibilitychange',check);window.removeEventListener('focus',check);};
   },[scope,signingOut,data.demo,data.accountDeletionPending,navigate,showToast]);
-  const stations = useMemo(()=>carStations(data.fillups,car?.fuelType ?? '95',data.fillupPriceKnown,vehicle.now),
-    [data.fillups,car?.fuelType,data.fillupPriceKnown,vehicle.now]);
+  const stations = useMemo(()=>trips.privateFuel ? carStations(data.fillups,car?.fuelType ?? '95',data.fillupPriceKnown,vehicle.now) : [],
+    [data.fillups,car?.fuelType,data.fillupPriceKnown,vehicle.now,trips.privateFuel]);
   useEffect(()=>{
-    if (!Capacitor.isPluginAvailable('CarDashboard') || !scope || !car || !data.ready || signingOut || data.accountDeletionPending || data.demo) return;
+    if (!trips.binding || trips.fictional || !Capacitor.isPluginAvailable('CarDashboard') || !scope || !car || !data.ready || signingOut || data.accountDeletionPending || data.demo) return;
     const remindersByDay = vehicle.incomplete ? {} : carReminderDays({
       vehicle: car, care: vehicle.care.data, states: vehicle.extra.notificationStates,
       fillups: data.fillups, observations: data.observations, settings: data.settings,
@@ -47,10 +49,13 @@ export function NativeCarSync() {
     }, trips.trips, vehicle.now);
     const electric = isEv(car);
     const incomplete = data.loadingFillups || !!data.fillupsError || data.malformedFillups.length > 0;
-    const payload = {scope, dashboard:{scope,asOf:vehicle.now, day:vehicle.today,metrics:measurementEnabled(),name:car.nickname || [car.make,car.model].join(' '),
-      stations, remindersByDay, electric,
-      fuelSummary: electric || incomplete ? null : carFuelSummary(data.fillups,vehicle.now,data.fillupPriceKnown),
-      range: electric || incomplete ? null : carRange(estimate,trips.trips)}};
+    const allowed = trips.privateFuel && !data.sharedOwnerVehicleIds?.has(car.id);
+    const payload = {scope, dashboard:{schemaVersion:2,scope,binding:trips.binding,
+      generation:++publication,asOf:vehicle.now,metrics:measurementEnabled(),
+      ...(allowed ? {electric,stations:electric || incomplete ? [] : stations,
+        range:electric || incomplete ? null : carRange(estimate,trips.trips)} : {})},
+      // Existing phone notifications stay separate from the projection cache.
+      remindersByDay};
     void CarDashboard.publish(payload).then(events => {
       if (events.entryReminder) trackUsage('car_entry_reminder_shown');
       if (events.shown) trackUsage('car_dashboard_seen');
@@ -62,7 +67,7 @@ export function NativeCarSync() {
       if (events.mapShown) trackUsage('car_station_map_seen');
       if (events.navigated) trackUsage('car_station_navigated');
     }).catch(()=>{});
-  },[scope,car,data.ready,data.accountDeletionPending,data.demo,data.loadingFillups,data.fillupsError,data.fillups,data.observations,
+  },[scope,car,data.sharedOwnerVehicleIds,data.ready,data.accountDeletionPending,data.demo,data.loadingFillups,data.fillupsError,data.fillups,data.observations,
     data.settings,signingOut,data.fillupPriceKnown,data.malformedFillups,vehicle.incomplete,vehicle.care.data,vehicle.extra.notificationStates,vehicle.today,vehicle.now,estimate,trips,stations]);
   return null;
 }
