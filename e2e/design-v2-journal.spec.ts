@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { captureJournal, journalAdd, journalEvidence, journalFixture, openJournalEntry } from "./helpers/design-v2-journal";
+import { captureJournal, journalAdd, journalEvidence, journalFixture, openJournalAdd, openJournalEntry } from "./helpers/design-v2-journal";
 import { homeAppearance } from "./helpers/design-v2-home";
 import { getDocument, listDocuments } from "./helpers/emulator";
 import { setCareTitle } from "./helpers/care";
@@ -232,7 +232,7 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
     await page.getByTestId("journal-entry-delete").click();
     await capture("journal-delete-confirm");
     await page.keyboard.press("Escape");
-    await page.getByTestId("journal-add").click();
+    await openJournalAdd(page);
     await capture("journal-add");
     for (const action of await page.getByTestId("journal-add-menu").getByRole("button").all()) await target44(action);
     await page.getByTestId("journal-add-service").click();

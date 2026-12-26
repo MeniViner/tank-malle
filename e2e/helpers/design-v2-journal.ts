@@ -77,9 +77,16 @@ export async function openJournalEntry(page: Page, key: string) {
   return sheet;
 }
 
-export async function journalAdd(page: Page, kind: "fuel" | "service" | "expense" | "odometer") {
+export async function openJournalAdd(page: Page) {
+  // When scrolled, the pinned journal heading shows the period instead of Add.
+  // Return to the top as a user would before opening a new-entry form.
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await page.getByTestId("journal-add").click();
   await expect(page.getByTestId("journal-add-menu")).toBeVisible();
+}
+
+export async function journalAdd(page: Page, kind: "fuel" | "service" | "expense" | "odometer") {
+  await openJournalAdd(page);
   await page.getByTestId(`journal-add-${kind}`).click();
   if (kind !== "fuel") await expect(page.getByTestId("care-entry")).toBeVisible();
 }
