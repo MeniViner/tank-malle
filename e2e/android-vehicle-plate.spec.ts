@@ -2,18 +2,20 @@ import { expect, test } from '@playwright/test';
 import { signedInWithData } from './helpers/app';
 import { getDocument, setDocument } from './helpers/emulator';
 
-test('vehicle plate shrinks into the native header, reverses and keeps management tappable', async ({page}) => {
+for (const platform of ['Web', 'Android']) test(platform + ' vehicle plate shrinks into the header, reverses and keeps management tappable', async ({page}) => {
   await page.setViewportSize({width: 390, height: 760});
   const { uid, vehicleId } = await signedInWithData(page);
   const path = `users/${uid}/vehicles/${vehicleId}`;
   const vehicle = await getDocument(path);
   await setDocument(path, { ...vehicle, plateNumber: '12345678', nickname: 'שמש' });
 
-  // Use the actual app route and emulator, without starting native background work.
-  await page.route(url => url.pathname === '/src/lib/native/platform.ts', route =>
-    route.fulfill({contentType: 'application/javascript', body: 'export const nativeBuild = true; export const androidBuild = true;'}));
-  await page.route(url => url.pathname === '/src/components/NativeShell.tsx', route =>
-    route.fulfill({contentType: 'application/javascript', body: 'export default function NativeShell() { return null; }'}));
+  if (platform === 'Android') {
+    // Use the actual app route and emulator, without starting native background work.
+    await page.route(url => url.pathname === '/src/lib/native/platform.ts', route =>
+      route.fulfill({contentType: 'application/javascript', body: 'export const nativeBuild = true; export const androidBuild = true; export const pinnedHeaders = true;'}));
+    await page.route(url => url.pathname === '/src/components/NativeShell.tsx', route =>
+      route.fulfill({contentType: 'application/javascript', body: 'export default function NativeShell() { return null; }'}));
+  }
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setSafeAreaInsetsOverride', {insets: {top: 26}});
   await page.goto('/vehicle');
@@ -26,7 +28,7 @@ test('vehicle plate shrinks into the native header, reverses and keeps managemen
   await page.evaluate(() => document.fonts.ready);
   const capture = async (state: string) => {
     const dir = process.env.VEHICLE_PLATE_EVIDENCE;
-    if (dir) await page.screenshot({path: `${dir}/auto19-vehicle-${state}.png`, animations:'disabled'});
+    if (dir && platform === 'Android') await page.screenshot({path: `${dir}/auto19-vehicle-${state}.png`, animations:'disabled'});
   };
   async function position(y: number) {
     await page.evaluate(top => new Promise<void>(done => {

@@ -165,10 +165,10 @@ button.tm-vehicle-link { border: 0; background: none; font: inherit; cursor: poi
 
 /* Native Vehicle. The header spans the page, including the two-column tablet
    layout, rather than ending when the overview card scrolls off screen. */
-.app-shell[data-native] .vehicle-v2-page:has(.vehicle-sticky-header) {
+.app-shell[data-pinned-headers] .vehicle-v2-page:has(.vehicle-sticky-header) {
   padding-block-start: var(--bar-safe);
 }
-.app-shell[data-native] .vehicle-v2-page > .tm-page:has(.vehicle-sticky-header) {
+.app-shell[data-pinned-headers] .vehicle-v2-page > .tm-page:has(.vehicle-sticky-header) {
   padding-block-start: 0;
   min-width: 0;
 }

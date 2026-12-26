@@ -12,7 +12,7 @@ import { NumRun } from "../Fmt";
 import { Sheet } from "../Sheet";
 import { PlayStoreActions } from "./PlayStoreActions";
 import { UpdateCheckButton } from "../UpdateCheckButton";
-import { CheckIcon, CopyIcon, DownloadIcon, InfoIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
+import { CheckIcon, CopyIcon, DownloadIcon, HeartIcon, InfoIcon, MessageIcon, PhoneIcon, ShareIcon } from "../icons";
 
 const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.meniviner.tankmalle";
 
@@ -122,6 +122,8 @@ export function AccountMore() {
       </GroupRow>
       <GroupRow icon={<DownloadIcon />} testId="account-play-store" href={GOOGLE_PLAY_URL}
         title="התקנה מחנות האפליקציות" value={<bdi>Google Play</bdi>} />
+      <GroupRow icon={<HeartIcon />} testId="account-play-rate" href={GOOGLE_PLAY_URL}
+        title="דירוג האפליקציה בחנות" value={<bdi>Google Play</bdi>} />
     </div>
     {installNote && installState !== "installed" && <p className="account-note" role="status">{installNote}</p>}
     </section>}

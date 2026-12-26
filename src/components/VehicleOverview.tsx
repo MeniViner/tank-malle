@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { androidBuild } from '../lib/native/platform';
+import { pinnedHeaders } from '../lib/native/platform';
 import { Link } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useVehicleData } from '../context/VehicleDataContext';
@@ -69,13 +69,13 @@ export function VehicleOverview() {
     : [activeVehicle.year, FUEL_TYPE_SHORT[activeVehicle.fuelType],
       activeVehicle.tankLiters ? `מיכל ${activeVehicle.tankLiters} ל׳${activeVehicle.tankLitersSource === 'estimate' ? ' · הערכה' : ''}` : null]).filter(Boolean).join(' · ');
   return <>
-    {androidBuild && <header key={plate} ref={header} className="tm-vehicle-topline vehicle-sticky-header">
+    {pinnedHeaders && <header key={plate} ref={header} className="tm-vehicle-topline vehicle-sticky-header">
       {plate && <PlateXL value={plate}/>}
       <span className="tm-home-car-name" title={name}><NumericText>{name}</NumericText></span>
       <Link className="tm-vehicle-chip" to="/settings/vehicles">ניהול רכבים</Link>
     </header>}
     <section className="tm-vehicle-overview" aria-label="הרכב שלי">
-      {androidBuild ? (plate && <div ref={slot} className="vehicle-plate-slot" aria-hidden="true"/>) : <>
+      {pinnedHeaders ? (plate && <div ref={slot} className="vehicle-plate-slot" aria-hidden="true"/>) : <>
         <div className="tm-vehicle-topline"><span className="tm-vehicle-eyebrow"><NumericText>{activeVehicle.nickname || 'הרכב שלי'}</NumericText></span><Link className="tm-vehicle-chip" to="/settings/vehicles">ניהול רכבים</Link></div>
         <PlateXL value={activeVehicle.plateNumber ?? ''}/>
       </>}

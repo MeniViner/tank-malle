@@ -21,7 +21,7 @@ import { StationDirectory } from "./screens/StationDirectory";
 import { TabBar } from "./components/TabBar";
 import "./tablet-layout.css";
 import { UpdatePrompt } from "./components/UpdatePrompt";
-import { androidBuild, nativeBuild } from "./lib/native/platform";
+import { androidBuild, nativeBuild, pinnedHeaders } from "./lib/native/platform";
 import { isDesktopConsole, subscribeDesktopConsole } from "./lib/ownerConsole";
 import { Skeleton } from "./components/Card";
 import OpenNotification from "./screens/OpenNotification";
@@ -164,7 +164,7 @@ function Shell() {
   return (
     <div data-solid-settings={isSettingsSurface(location.pathname, location.search, location.state) || undefined}
       className={`app-shell mx-auto flex min-h-dvh w-full max-w-[430px] flex-col${tablet ? " tablet-shell" : ""}`}
-      data-native={androidBuild || undefined} data-rail={tablet && showTabBar ? true : undefined}>
+      data-pinned-headers={pinnedHeaders || undefined} data-rail={tablet && showTabBar ? true : undefined}>
       <DemoBanner />
       <Routes>
         <Route path="/" element={<Home tablet={tablet} />} />

@@ -1,4 +1,4 @@
-import { androidBuild, nativeBuild } from "../lib/native/platform";
+import { pinnedHeaders } from "../lib/native/platform";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useData } from "../context/DataContext";
@@ -55,7 +55,7 @@ export function Home({ tablet = false }: { tablet?: boolean }) {
     ? data.loadingFillups || data.observationsStatus === "loading" ? null : displayTankLevel(tank.estimate)
     : undefined;
   return <main className="home-page pt-safe" data-testid="home-page">
-    <div className={nativeBuild && !androidBuild ? "home-heading" : "home-heading home-heading-sticky"}>
+    <div className={pinnedHeaders ? "home-heading home-heading-sticky" : "home-heading"}>
       <h1 className={tablet ? "tablet-home-title" : "sr-only"}>{tablet ? "בית הרכב" : "מצב הרכב"}</h1>
       <AppHeader tankLevel={fuelLevel} tankLow={isDisplayedTankLevelLow(fuelLevel ?? null, tank.estimate.reserveLevel)} />
     </div>

@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { signedInWithData } from './helpers/app';
 
-test('Android keeps the four primary header rows visible and actionable at every scroll depth', async ({page}) => {
+for (const platform of ['Web', 'Android']) test(platform + ' keeps the four primary header rows visible and actionable at every scroll depth', async ({page}) => {
   await page.setViewportSize({width: 360, height: 480});
   await page.emulateMedia({reducedMotion: 'reduce'});
   const {uid} = await signedInWithData(page, {fillups: Array.from({length: 12}, (_, i) => ({
@@ -9,15 +9,17 @@ test('Android keeps the four primary header rows visible and actionable at every
     odometer: 20000 + i * 320, liters: 28, isFullTank: true,
   }))});
 
-  // Exercise the native shell layout without launching background Android plugins.
-  await page.route(url => url.pathname === '/src/lib/native/platform.ts', route =>
-    route.fulfill({contentType: 'application/javascript', body: 'export const nativeBuild = true, androidBuild = true;'}));
-  await page.route(url => url.pathname === '/src/components/NativeShell.tsx', route =>
-    route.fulfill({contentType: 'application/javascript', body: 'export default function NativeShell() { return null; }'}));
+  if (platform === 'Android') {
+    // Exercise the native shell layout without launching background Android plugins.
+    await page.route(url => url.pathname === '/src/lib/native/platform.ts', route =>
+      route.fulfill({contentType: 'application/javascript', body: 'export const nativeBuild = true, androidBuild = true; export const pinnedHeaders = true;'}));
+    await page.route(url => url.pathname === '/src/components/NativeShell.tsx', route =>
+      route.fulfill({contentType: 'application/javascript', body: 'export default function NativeShell() { return null; }'}));
+  }
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setSafeAreaInsetsOverride', {insets: {top: 22}});
   await page.reload();
-  await expect(page.locator('.app-shell[data-native]')).toBeVisible();
+  await expect(page.locator('.app-shell[data-pinned-headers]')).toBeVisible();
 
   async function pin(header: Locator, control: Locator) {
     await expect(header).toBeVisible();
@@ -58,7 +60,7 @@ test('Android keeps the four primary header rows visible and actionable at every
     await tab('בית').click();
   }
   await page.setViewportSize({width: 320, height: 480});
-  await page.evaluate(() => {
+  if (platform === 'Android') await page.evaluate(() => {
     const qa = document.createElement('div');
     qa.className = 'native-qa-label pt-safe';
     qa.textContent = 'סביבת בדיקה';

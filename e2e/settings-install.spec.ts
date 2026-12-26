@@ -51,6 +51,9 @@ test.describe('About separate home-screen and Play Store actions', () => {
     await openAbout(page);
     await expect(page.getByText(/בתפריט הדפדפן/)).toHaveCount(0);
     expect(await installRow(page).evaluate(el => el.nextElementSibling?.getAttribute('data-testid'))).toBe('account-play-store');
+    await expect(page.getByTestId('account-play-rate')).toHaveAttribute('href', playUrl);
+    await expect(page.getByRole('button', { name: 'בדיקת עדכון', exact: true })).toBeVisible();
+    await expect(page.getByTestId('account-play-check')).toHaveCount(0);
     const proof = process.env.SETTINGS_EVIDENCE_DIR;
     if (proof) await page.screenshot({ path: `${proof}/tank-about-split-install-dark-320.png`, animations: 'disabled' });
     await installRow(page).tap();
