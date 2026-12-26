@@ -14,7 +14,7 @@ import { useAccountScope } from "../components/account/useAccountScope";
 import { useAppUpdateBlocker } from "../hooks/useAppUpdateBlocker";
 import { useBackGuard, useBackLayer } from "../lib/backNavigation";
 import { useStats } from "../hooks/useStats";
-import { fillupDraftKey, readFillupDraft, writeFillupDraft, removeFillupDraft } from "../lib/fillupDraft";
+import { type FillupDraft, fillupDraftKey, readFillupDraft, writeFillupDraft, removeFillupDraft } from "../lib/fillupDraft";
 import { decodeParkedStop, finishStop, odometerSuffix, type ParkedStop } from "../lib/native/parkedStops";
 import { RECEIPT_SOURCE, type ReceiptImport as ImportIdentity } from "../lib/import/receiptText";
 import { evaluateDraft, hardBlock, odometerBounds, softWarnings, type Fillup } from "../lib/stats";
@@ -282,10 +282,10 @@ interface SavedSession {
   result: SavedFillupResult;
   vehicleId: string;
   fuelType: FuelType;
-  deadline: number;
-  lock: { action: "idle" | "undo" | "pump"; transferred: boolean };
-  /** The scan labels waiting for the undo window to pass. */
-  labels: { cancel: () => void; flush: () => void };
+  lock: { action: "idle" | "undo" | "pump" };
+  draft: FillupDraft;
+  updated?: FillupSubmission;
+  labels: ReturnType<typeof scheduleScanLabels>;
 }
 
 function FillupEditor({
@@ -497,9 +497,6 @@ function FillupEditor({
   }, [user,activeVehicle?.sharedAccess]);
   const tireAir = useTireAir();
   const [saved, setSaved] = useState<SavedSession | null>(null);
-  const committedSaved = useRef<SavedSession | null>(null);
-  useLayoutEffect(() => { committedSaved.current = saved; }, [saved]);
-  const [undoExpired, setUndoExpired] = useState(false);
   const [writeState, setWriteState] = useState<SavedWriteState>("pending");
   const [undoBusy, setUndoBusy] = useState(false);
   const [pumpDifferent, setPumpDifferent] = useState(false);
@@ -518,7 +515,7 @@ function FillupEditor({
     continuityBreak !== initialDraft.current.continuityBreak ||
     (!stationAuto && JSON.stringify(station) !== JSON.stringify(initialDraft.current.station));
   const draftDirty = !!restoredDraft || (!!humanInput && JSON.stringify(draft) !== JSON.stringify(initialDraft.current));
-  useAppUpdateBlocker((draftStorageFailed && draftDirty && !saved) || saving || pumpWriteState === "journaling");
+  useAppUpdateBlocker(undoBusy || (draftStorageFailed && draftDirty && !saved) || saving || pumpWriteState === "journaling");
   useEffect(() => {
     if (draftCleared.current) return;
     if(activeVehicle?.sharedAccess){setDraftStorageFailed(Boolean(draftDirty));return;}
@@ -964,12 +961,11 @@ function FillupEditor({
   }, [shaking]);
   useEffect(() => {
     if (!saved) return;
-    const timer = setTimeout(() => setUndoExpired(true), Math.max(0, saved.deadline - Date.now()));
     const stillMounted = captureUi();
     void saved.submission.receipt.settled.then(accepted => {
       if (stillMounted() && saved.submission.isCurrent()) setWriteState(accepted ? "accepted" : "attention");
     });
-    return () => clearTimeout(timer);
+    return () => saved.labels.resume();
   }, [saved, captureUi]);
 
   function clearDraft() {
@@ -999,51 +995,57 @@ function FillupEditor({
     });
   }
 
-  const undoSaved = useCallback(async (session: SavedSession, leaveSaved: boolean) => {
-    if (Date.now() >= session.deadline || session.lock.action !== "idle" || !session.submission.isCurrent() || !session.submission.undoCreation) return;
+  async function undoSaved(session: SavedSession, keepDraft: boolean) {
+    const { submission } = session;
+    if (session.lock.action !== "idle" || !submission.isCurrent() || !submission.undoCreation || !user) return;
+    // A parked stop has already been closed. Restore into the next regular form.
+    const key = fillupDraftKey(user.uid, session.vehicleId, metered ? "new-charge" : "new");
+    if (keepDraft && readFillupDraft(key)) {
+      showToast({ tone: "error", title: "כבר יש טיוטה לרכב הזה", detail: "הרישום נשאר ביומן כדי לא לדרוס את הטיוטה." });
+      return;
+    }
+    if (keepDraft && !writeFillupDraft(key, session.draft)) {
+      showToast({ tone: "error", title: "הטיוטה לא נשמרה", detail: "הרישום נשאר ביומן. בדקו שיש מקום פנוי במכשיר." });
+      return;
+    }
     session.lock.action = "undo";
-    session.labels.cancel();
     const stillMounted = captureUi();
-    if (stillMounted()) setUndoBusy(true);
+    setUndoBusy(true);
     try {
-      const receipt = await session.submission.undoCreation();
-      if (!session.submission.isCurrent()) return;
+      // A confirmed pump price has its own write ID. Delete only the version
+      // we actually wrote and never a later edit from another device.
+      let receipt;
+      if (session.updated) {
+        const removed: { current: FillupSubmission | null } = { current: null };
+        await deleteFillup({ ...session.updated.written }, { vehicleId: session.vehicleId,
+          onSubmitted: entry => { removed.current = entry; } });
+        if (!removed.current) throw new Error("המחיקה לא נרשמה");
+        receipt = removed.current.receipt;
+      } else {
+        receipt = await submission.undoCreation();
+      }
+      session.labels.cancel();
+      if (!submission.isCurrent()) return;
+      if (keepDraft) showToast({ tone: "success", title: "הטיוטה נשמרה במכשיר" });
       void receipt.settled.then(accepted => {
-        if (!session.submission.isCurrent()) return;
-        showToast({ tone: accepted ? "success" : "info", title: accepted ? "התדלוק בוטל" : "בקשת הביטול דורשת בדיקה",
-          detail: accepted ? undefined : "הנתונים שמורים בשינויים שעוד לא עלו לענן" });
+        if (!submission.isCurrent()) return;
+        if (!accepted) showToast({ tone: "info", title: "המחיקה דורשת בדיקה", detail: "אפשר לבדוק בשינויים שעוד לא עלו לענן." });
+        else if (!keepDraft) showToast({ tone: "success", title: metered ? "הטעינה נמחקה" : "התדלוק נמחק" });
       });
-      if (leaveSaved && stillMounted()) navigate("/", { replace: true });
+      if (stillMounted()) navigate("/", { replace: true });
     } catch (error) {
-      if (!session.submission.isCurrent()) return;
+      if (!submission.isCurrent()) return;
       session.lock.action = "idle";
-      session.labels.flush();
       if (stillMounted()) setUndoBusy(false);
-      showToast({ tone: "error", title: error instanceof Error ? error.message : "הביטול לא נשמר", detail: "התדלוק נשאר כמו שנשמר" });
+      showToast({ tone: "error", title: error instanceof Error ? error.message : "המחיקה נכשלה",
+        detail: keepDraft ? "הטיוטה נשמרה, אבל הרישום נשאר ביומן." : "הרישום נשאר ביומן." });
     }
-  }, [captureUi, navigate, showToast]);
-
-  const transferRemainingUndo = useCallback((session: SavedSession) => {
-    if (!session.submission.isCurrent()) return;
-    const remaining = session.deadline - Date.now();
-    if (remaining > 0 && session.lock.action === "idle" && !session.lock.transferred) {
-      session.lock.transferred = true;
-      showToast({ tone: "info", title: "תדלוק חדש", duration: remaining,
-        undoLabel: "ביטול", onUndo: () => undoSaved(session, false) });
-    }
-  }, [showToast, undoSaved]);
-  useEffect(() => () => {
-    // Browser Back has the same remaining Undo as Done. The provider guard
-    // rejects account/vehicle changes; StrictMode's initial cleanup has no save.
-    const session = committedSaved.current;
-    if (session) transferRemainingUndo(session);
-  }, [transferRemainingUndo]);
+  }
 
   function finishSaved() {
     if (!saved || !saved.submission.isCurrent()) return;
     const leave = () => {
       if (!saved.submission.isCurrent()) return;
-      transferRemainingUndo(saved);
       navigate("/", { replace: true });
     };
     const { written } = saved.result;
@@ -1061,20 +1063,18 @@ function FillupEditor({
     const stillMounted = captureUi();
     const vehicle = { ...activeVehicle };
     const history = others.map(fill => ({ ...fill, station: fill.station ? { ...fill.station } : null }));
-    const submitted: { current: FillupSubmission | null; at: number } = { current: null, at: 0 };
+    const submitted: { current: FillupSubmission | null } = { current: null };
     const finishMeasurement = measureNewFillup ? beginFillupSave() : () => {};
     const onSubmitted = (entry: FillupSubmission) => {
       submitted.current = entry;
-      submitted.at = Date.now();
     };
-    // Labelled once the undo window has passed; an undone save labels nothing.
-    const labelScans = () => {
+    const labelScans = (defer = false) => {
       const book=scanBookRef.current;
       const fields=savedOrigins(receipt,origins.current,restoredDraft?'restored':editing?'protected':'unknown');
       const entries=book.samples.map(e=>e.applied===undefined?e:{...e,
         provenance:{...fields,applied:e.applied,multiple:book[e.kind]>1}});
       scanBookRef.current = { ...scanBookRef.current, samples: [] };
-      return scheduleScanLabels(user?.uid ?? "", entries, { total: String(nextRecord.totalCost), liters: String(nextRecord.liters), odometer: String(nextRecord.odometer) });
+      return scheduleScanLabels(user?.uid ?? "", entries, { total: String(nextRecord.totalCost), liters: String(nextRecord.liters), odometer: String(nextRecord.odometer) }, defer ? null : undefined);
     };
     try {
       if (editing && (!operation || operation.opType === "update" || operation.kind === "fillup.update")) {
@@ -1123,23 +1123,21 @@ function FillupEditor({
         if (queuedId && parked) trackUsage('parked_record_saved');
         if (queuedId && stop) void finishStop((user?.uid ?? '') + '/' + vehicle.id,stop.id).catch(()=>{});
         finishMeasurement(!!queuedId);
-        const labels = labelScans();
         const submission = submitted.current;
+        const showSummary = !operation && stillMounted() && submission?.isCurrent();
+        const labels = labelScans(!!showSummary);
         void submission?.receipt.settled.then(ok=>{if(!ok)labels.cancel();});
         clearDraft();
         if (!stillMounted() || !submission?.isCurrent()) return;
-        const session: SavedSession = { labels,
-          submission, result: savedFillupResult(submission.written, history, vehicle, prices, historyComplete),
-          vehicleId: vehicle.id, fuelType: submission.written.fuelType ?? vehicle.fuelType,
-          deadline: submitted.at + 5000, lock: { action: "idle", transferred: false },
-        };
         if (operation) {
-          if (submission.undoCreation) showToast({ tone: "info", title: "שליחה מחדש",
-            duration: Math.max(1, session.deadline - Date.now()),
-            undoLabel: "ביטול", onUndo: () => undoSaved(session, false) });
           navigate("/settings/unsynced", { replace: true });
         } else {
-          setUndoExpired(Date.now() >= session.deadline);
+          const session: SavedSession = {
+            labels, submission, draft,
+            result: savedFillupResult(submission.written, history, vehicle, prices, historyComplete),
+            vehicleId: vehicle.id, fuelType: submission.written.fuelType ?? vehicle.fuelType,
+            lock: { action: "idle" },
+          };
           setWriteState("pending");
           setSaved(session);
           window.scrollTo({ top: 0, behavior: "instant" });
@@ -1215,6 +1213,8 @@ function FillupEditor({
       if (!mutation) throw new Error("האישור לא נרשם. נסו שוב.");
       setPumpWriteState("pending");
       const accepted = await mutation.receipt.settled;
+      if (accepted) saved.updated = mutation;
+      saved.lock.action = "idle";
       if (stillMounted() && saved.submission.isCurrent()) setPumpWriteState(accepted ? "accepted" : "attention");
     } catch (error) {
       if (!stillMounted() || !saved.submission.isCurrent()) return;
@@ -1254,6 +1254,7 @@ function FillupEditor({
         setPumpWriteState("pending");
       }
       const accepted = await receipt.settled;
+      saved.lock.action = "idle";
       if (stillMounted() && saved.submission.isCurrent()) setPumpWriteState(accepted ? "accepted" : "attention");
     } catch (error) {
       if (!saved.submission.isCurrent()) return;
@@ -1274,12 +1275,12 @@ function FillupEditor({
   }
   if (!activeVehicle) return <EditState kind="not-found" title="בחרו רכב לתדלוק"
     onBack={() => navigate("/vehicle", { replace: true })} action={{ label: "לבחירת רכב", onClick: () => navigate("/vehicle") }} />;
-  if (saved) return <FillupSaved result={saved.result} units={settings.units} deadline={saved.deadline}
-    showUndo={!undoExpired && !!saved.submission.undoCreation && saved.lock.action !== "pump"} writeState={writeState}
+  if (saved) return <FillupSaved result={saved.result} units={settings.units}
+    showUndo={!!saved.submission.undoCreation} writeState={writeState}
     tireAirSetup={tireAir?.enabled && saved.result.written.energyUnit !== "kWh" ? {
       configured: tireAir.configured, onOpen: () => tireAir.openSetup(saved.result.written.id),
     } : undefined}
-    undoBusy={undoBusy} onUndo={() => void undoSaved(saved, true)} onDone={finishSaved}
+    undoBusy={undoBusy} onUndo={keepDraft => void undoSaved(saved, keepDraft)} onDone={finishSaved}
     onReviewWrite={() => navigate("/settings/unsynced")} canConfirm={writeState === "accepted" && saved.lock.action === "idle"}
     pumpDifferent={pumpDifferent} pumpPrice={confirmedPumpPrice} onPumpPrice={value => { setConfirmedPumpPrice(value); setPumpError(null); }}
     onBackToPumpQuestion={() => {

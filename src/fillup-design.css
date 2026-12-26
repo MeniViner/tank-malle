@@ -103,7 +103,10 @@
 .fillup-pump-error { color: #8A231B; }
 .fillup-saved-bottom { background: linear-gradient(to top, var(--accent) 75%, transparent); }
 .fillup-saved .tm-button-ink { background: #111; color: var(--accent); border-color: #111; }
-.fillup-saved-undo { min-height: 44px; padding: 5px 8px; color: #111; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fillup-saved-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fillup-cancel-options { display: grid; gap: 12px; }
+.fillup-cancel-options p { margin: 0 0 4px; line-height: 1.5; }
+.fillup-saved-undo { min-height: 44px; min-width: 44px; padding: 5px 0; color: #111; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .fillup-saved-undo:disabled { text-decoration: none; cursor: default; }
 :is(.fillup-saved-undo,.fillup-pump-question button,.fillup-saved-write-state button,.fillup-pump-result):focus-visible { outline: 2px solid #111; outline-offset: 3px; }
 [data-theme="dark"] .fillup-pump-question { background: #F4EEDD; }

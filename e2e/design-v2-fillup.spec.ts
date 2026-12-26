@@ -453,8 +453,7 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
     await page.getByTestId("fillup-saved-undo").focus();
     measurements.push(await focusState(page, "undo-focused"));
     await expect(page.getByTestId("fillup-pump-no")).toBeEnabled();
-    await expect(page.getByTestId("fillup-saved-done")).toBeFocused();
-    measurements.push(await focusState(page, "undo-expired"));
+    await expect(page.getByTestId("fillup-saved-undo")).toBeFocused();
     await page.getByTestId("fillup-pump-no").click();
     await expect(page.getByTestId("fillup-pump-price")).toBeFocused();
     measurements.push(await focusState(page, "different-price-opened"));

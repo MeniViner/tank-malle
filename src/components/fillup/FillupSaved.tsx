@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DraftEvaluation, Fillup, Segment } from "../../lib/stats";
 import type { Units } from "../../lib/types";
 import { consumption, num, price } from "../../lib/format";
 import { consumptionComparison } from "../../lib/consumptionPresentation";
+import { Sheet } from "../Sheet";
 import { Button } from "../Button";
 import { NumericInput } from "../NumericInput";
 import { CloseIcon, CheckIcon, TireAirIcon, ChevronStart } from "../icons";
@@ -25,11 +26,10 @@ export type PumpWriteState = "idle" | "journaling" | "pending" | "accepted" | "a
 export interface FillupSavedProps {
   result: SavedFillupResult;
   units: Units;
-  deadline: number;
   showUndo: boolean;
   writeState: SavedWriteState;
   undoBusy: boolean;
-  onUndo: () => void;
+  onUndo: (keepDraft: boolean) => void;
   onDone: () => void;
   onReviewWrite: () => void;
   canConfirm: boolean;
@@ -48,7 +48,7 @@ export interface FillupSavedProps {
 }
 
 /** All mutations and their lifetime locks belong to the controller. */
-export function FillupSaved({ result, units, deadline, showUndo, writeState, undoBusy,
+export function FillupSaved({ result, units, showUndo, writeState, undoBusy,
   onUndo, onDone, onReviewWrite, canConfirm, pumpDifferent, pumpPrice, onPumpPrice,
   onSamePrice, onDifferentPrice, onBackToPumpQuestion, onSavePumpPrice, pumpWriteState, pumpError, pumpScopeKind,
   ruleStatus, tireAirSetup,
@@ -60,7 +60,7 @@ export function FillupSaved({ result, units, deadline, showUndo, writeState, und
   const answered = pumpWriteState === "accepted" || pumpWriteState === "attention";
   const retainedPosted = result.written.postedPricePerLiter != null;
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const footerRef = useRef<HTMLElement>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const pumpResultRef = useRef<HTMLParagraphElement>(null);
   const samePriceRef = useRef<HTMLButtonElement>(null);
   const returningToQuestion = useRef(false);
@@ -71,26 +71,24 @@ export function FillupSaved({ result, units, deadline, showUndo, writeState, und
     }
   }, [pumpDifferent]);
   const pumpHadFocus = useRef(false);
-  const undoHadFocus = useRef(false);
   useEffect(() => { headingRef.current?.focus(); }, []);
-  useEffect(() => {
-    if (showUndo || !undoHadFocus.current) return;
-    undoHadFocus.current = false;
-    if (document.activeElement === document.body) {
-      footerRef.current?.querySelector<HTMLButtonElement>('[data-testid="fillup-saved-done"]')?.focus();
-    }
-  }, [showUndo]);
   useEffect(() => {
     if (answered && pumpHadFocus.current && document.hasFocus() && document.activeElement === document.body) {
       pumpResultRef.current?.focus();
     }
   }, [answered]);
 
-  return <main className="fillup-saved" data-testid="fillup-saved" data-undo-deadline={deadline}
+  return <main className="fillup-saved" data-testid="fillup-saved"
     data-write-state={writeState}>
     <div className="fillup-saved-content">
       <header className="fillup-saved-header">
-        <h1 ref={headingRef} tabIndex={-1} className="fillup-saved-stamp"><span><CheckIcon size={18} /></span>נשמר</h1>
+        <div className="fillup-saved-title"><h1 ref={headingRef} tabIndex={-1} className="fillup-saved-stamp"><span><CheckIcon size={18} /></span>נשמר</h1>
+          {showUndo && <>
+            <span aria-hidden="true">–</span>
+            <button type="button" className="fillup-saved-undo" data-testid="fillup-saved-undo" aria-haspopup="dialog"
+              disabled={busy || undoBusy} onClick={() => setCancelOpen(true)}>ביטול?</button>
+          </>}
+        </div>
         <button type="button" className="tm-icon-button" aria-label="סגירת מסך השמירה" onClick={onDone}><CloseIcon size={20} /></button>
       </header>
       <div className="fillup-saved-write-state" data-testid="fillup-saved-status" role="status">
@@ -163,12 +161,20 @@ export function FillupSaved({ result, units, deadline, showUndo, writeState, und
         <TireAirIcon size={24} /> <span>{tireAirSetup.configured ? "עריכת תזכורת לניפוח צמיגים" : "הגדרת תזכורת לניפוח צמיגים"}</span><ChevronStart size={17} />
       </button>}
     </div>
-    <footer ref={footerRef} className="fillup-bottom-bar fillup-saved-bottom">
+    <footer className="fillup-bottom-bar fillup-saved-bottom">
       <Button variant="ink" full onClick={onDone} data-testid="fillup-saved-done">סיום</Button>
-      {showUndo ? <button type="button" className="fillup-saved-undo" data-testid="fillup-saved-undo" disabled={undoBusy} onClick={onUndo}
-        onFocus={() => { undoHadFocus.current = true; }} onBlur={event => { if (event.relatedTarget) undoHadFocus.current = false; }}>
-        {undoBusy ? "רושמים ביטול…" : "ביטול השמירה"}
-      </button> : null}
     </footer>
+    <Sheet open={cancelOpen} title="ביטול השמירה" onClose={() => { if (!undoBusy) setCancelOpen(false); }}>
+      <div className="fillup-cancel-options">
+        <p>{result.written.energyUnit === "kWh" ? "להסיר את הטעינה מהיומן?" : "להסיר את התדלוק מהיומן?"} אפשר לשמור את הפרטים כטיוטה במכשיר ולהמשיך מאוחר יותר.</p>
+        {pumpDifferent && pumpWriteState === "accepted" && pumpScopeKind !== "receipt" &&
+          <p>ההתאמה האישית שכבר נשמרה לתדלוקים הבאים תישאר בתוקף.</p>}
+        <Button full variant="ink" disabled={undoBusy} data-testid="fillup-save-draft" onClick={() => onUndo(true)}>שמירה כטיוטה</Button>
+        <Button full variant="danger" disabled={undoBusy} data-testid="fillup-confirm-delete" onClick={() => onUndo(false)}>
+          {result.written.energyUnit === "kWh" ? "מחיקת הטעינה" : "מחיקת התדלוק"}
+        </Button>
+        <Button full variant="ghost" disabled={undoBusy} onClick={() => setCancelOpen(false)}>חזרה לסיכום</Button>
+      </div>
+    </Sheet>
   </main>;
 }

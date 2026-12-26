@@ -19,16 +19,9 @@ async function create(page: Page) {
   return scope;
 }
 
-async function savedDeadline(page: Page) {
-  await expect(page.getByTestId("fillup-saved")).toBeVisible();
-  const deadline = Number(await page.getByTestId("fillup-saved").getAttribute("data-undo-deadline"));
-  expect(Number.isFinite(deadline)).toBe(true);
-  return deadline;
-}
-
-async function waitUntil(page: Page, epoch: number) {
-  const remaining = await page.evaluate(epoch => epoch - Date.now(), epoch);
-  if (remaining > 0) await page.waitForTimeout(remaining);
+async function removeSaved(page: Page) {
+  await page.getByTestId("fillup-saved-undo").click();
+  await page.getByRole("button", { name: "מחיקת התדלוק", exact: true }).click();
 }
 
 async function pair(page: Page, uid: string) {
@@ -47,30 +40,46 @@ async function pair(page: Page, uid: string) {
   return { create: create!, undo: undo! };
 }
 
-test("Done transfers only the original five-second Undo remainder and reload never restarts it", async ({ page }) => {
+test("summary offers untimed cancellation, dismissal and draft restoration after reload", async ({ page }) => {
   const scope = await create(page);
-  const clickedAt = await page.evaluate(() => Date.now());
   await page.getByTestId("fillup-save").click();
-  const deadline = await savedDeadline(page);
-  const visibleAt = await page.evaluate(() => Date.now());
-  expect(deadline).toBeGreaterThanOrEqual(clickedAt + 5000);
-  expect(deadline).toBeLessThanOrEqual(visibleAt + 5000);
-  await expect(page.getByTestId("fillup-saved-undo")).toHaveText("ביטול השמירה");
+  const undo = page.locator(".fillup-saved-header").getByTestId("fillup-saved-undo");
+  await expect(undo).toHaveText("ביטול?");
+  await expect(undo).toHaveCSS("text-decoration-line", "underline");
   await expect(page.getByTestId("fillup-pump-waiting")).toHaveCount(0);
   await expect(page.getByTestId("fillup-pump-yes")).toBeEnabled();
-  expect(await page.evaluate(() => Date.now())).toBeLessThan(deadline);
-  await waitUntil(page, deadline - 2000);
-  await page.getByTestId("fillup-saved-done").click();
+  await undo.click();
+  const dialog = page.getByRole("dialog", { name: "ביטול השמירה" });
+  await dialog.getByRole("button", { name: "חזרה לסיכום" }).click();
+  await expect(undo).toBeFocused();
+  await newServerFillup(scope, 100000);
+  await page.waitForTimeout(5250);
+  await undo.click();
+  await dialog.getByRole("button", { name: "שמירה כטיוטה" }).click();
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("button", { name: "ביטול", exact: true })).toBeVisible();
-  await waitUntil(page, deadline + 350);
-  await expect(page.getByRole("button", { name: "ביטול", exact: true })).toHaveCount(0);
-  const saved = await newServerFillup(scope, 100000);
-  await page.reload();
-  await expect(page.getByTestId("home-page")).toBeVisible();
-  await expect(page.getByRole("button", { name: "ביטול", exact: true })).toHaveCount(0);
-  expect(await getDocument(`${scope.collection}/${saved.id}`)).toMatchObject({ liters: 20, totalCost: 140 });
+  await expect.poll(() => listDocuments(scope.collection)).toHaveLength(0);
+  await page.goto("/fillup/new");
+  await expect(page.getByTestId("fillup-odometer")).toHaveValue("100000");
+  await expect(page.getByTestId("fillup-liters")).toHaveValue(/^20(\.0+)?$/);
+});
+
+test("draft storage failure does not delete the saved fillup", async ({ page }) => {
+  const scope = await create(page);
+  await page.getByTestId("fillup-save").click();
+  await newServerFillup(scope, 100000);
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key.startsWith("tm.fillup-draft.")) throw new DOMException("Quota", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  await page.getByTestId("fillup-saved-undo").click();
+  await page.getByTestId("fillup-save-draft").click();
+  await expect(page.getByText("הטיוטה לא נשמרה", { exact: true })).toBeVisible();
   expect(await listDocuments(scope.collection)).toHaveLength(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("fillup-saved-undo")).toBeEnabled();
 });
 
 test("Back discards a different pump price and lets the driver confirm the original price", async ({ page }) => {
@@ -90,35 +99,30 @@ test("Back discards a different pump price and lets the driver confirm the origi
   expect(await listDocuments(`users/${scope.uid}/personalPriceRules`)).toHaveLength(0);
 });
 
-test("pump confirmation works immediately after save and cancels creation Undo", async ({ page }) => {
+test("pump confirmation works immediately and deletion targets its updated version", async ({ page }) => {
   const scope = await create(page);
   await page.getByTestId("fillup-save").click();
-  const deadline = await savedDeadline(page);
+  await expect(page.getByTestId("fillup-saved")).toHaveAttribute("data-write-state", "accepted");
+  await expect(page.getByTestId("fillup-pump-yes")).toBeEnabled({ timeout: 1000 });
   await page.getByTestId("fillup-pump-yes").click();
   await expect(page.getByTestId("fillup-pump-confirmed")).toBeVisible();
-  expect(await page.evaluate(() => Date.now())).toBeLessThan(deadline);
-  await expect(page.getByTestId("fillup-saved-undo")).toHaveCount(0);
-  await page.getByTestId("fillup-saved-done").click();
-  await expect(page).toHaveURL("/");
-  await expect(page.getByRole("button", { name: "ביטול", exact: true })).toHaveCount(0);
   expect((await newServerFillup(scope, 100000)).data).toMatchObject({ postedPricePerLiter: 7 });
+  await removeSaved(page);
+  await expect(page).toHaveURL("/");
+  await expect.poll(() => listDocuments(scope.collection)).toHaveLength(0);
+  await expect.poll(() => outboxCount(page, scope.uid)).toBe(0);
 });
 
-for (const close of ["Done", "Back"] as const) test(`${close} transfers Undo which still deletes its exact creation after the form unmounts`, async ({ page }) => {
+for (const close of ["Done", "Back"] as const) test(`${close} leaves the record saved without a second undo prompt`, async ({ page }) => {
   const scope = await create(page);
   await page.getByTestId("fillup-save").click();
-  await savedDeadline(page);
+  await expect(page.getByTestId("fillup-saved")).toBeVisible();
   if (close === "Done") await page.getByTestId("fillup-saved-done").click();
   else await page.goBack();
   await expect(page).toHaveURL("/");
-  const saved = await newServerFillup(scope, 100000);
-  await page.getByRole("button", { name: "ביטול", exact: true }).click();
-  await expect.poll(() => getDocument(`${scope.collection}/${saved.id}`)).toBeNull();
-  await expect.poll(() => outboxCount(page, scope.uid)).toBe(0);
-  expect(await listDocuments(scope.collection)).toHaveLength(0);
-  await page.reload();
-  await expect(page.getByTestId("home-first-fillup")).toBeVisible();
-  expect(await listDocuments(scope.collection)).toHaveLength(0);
+  await newServerFillup(scope, 100000);
+  await expect(page.getByRole("button", { name: "ביטול", exact: true })).toHaveCount(0);
+  expect(await listDocuments(scope.collection)).toHaveLength(1);
 });
 
 test("pump confirmation requires true creation ACK, while Done stays available offline", async ({ page, context }) => {
@@ -126,13 +130,11 @@ test("pump confirmation requires true creation ACK, while Done stays available o
   await context.setOffline(true);
   try {
     await page.getByTestId("fillup-save").click();
-    const deadline = await savedDeadline(page);
     await expect(page.getByTestId("fillup-saved")).toHaveAttribute("data-write-state", "pending");
     await expect(page.getByTestId("fillup-saved-done")).toBeEnabled();
     await expect(page.getByTestId("fillup-pump-yes")).toBeDisabled();
     await expect(page.getByTestId("fillup-pump-no")).toBeDisabled();
-    await waitUntil(page, deadline + 250);
-    await expect(page.getByTestId("fillup-saved-undo")).toHaveCount(0);
+    await expect(page.getByTestId("fillup-saved-undo")).toBeEnabled();
     await expect(page.getByTestId("fillup-pump-yes")).toBeDisabled();
     await expect(page.getByTestId("fillup-pump-no")).toBeDisabled();
     expect(await listDocuments(scope.collection)).toHaveLength(0);
@@ -155,7 +157,7 @@ test("live offline creation Undo drains the SDK create before deletion and canno
   await context.setOffline(true);
   try {
     await page.getByTestId("fillup-save").click();
-    await page.getByTestId("fillup-saved-undo").click();
+    await removeSaved(page);
     const linked = await pair(page, scope.uid);
     expect(linked.create.payload).toMatchObject({ odometer: 100000, liters: 20, pricePerLiter: 7, totalCost: 140 });
     expect(await listDocuments(scope.collection)).toHaveLength(0);
@@ -174,7 +176,7 @@ test("offline creation Undo survives reload as a linked retry and retires in ord
   let linked: Awaited<ReturnType<typeof pair>>;
   try {
     await page.getByTestId("fillup-save").click();
-    await page.getByTestId("fillup-saved-undo").click();
+    await removeSaved(page);
     linked = await pair(page, scope.uid);
     await cutFirestore(context);
     await context.setOffline(false);
@@ -208,7 +210,7 @@ test("Undo of a rejected initial creation retires the exact failed input and rem
   const creation = operations.find(op => op.kind === "fillup.add")!;
   expect(creation.status).toBe("failed");
   expect(creation.payload).toMatchObject({ odometer: 100000, liters: 20, totalCost: 140 });
-  await page.getByTestId("fillup-saved-undo").click();
+  await removeSaved(page);
   await expect.poll(() => outboxCount(page, scope.uid)).toBe(0);
   expect(await listDocuments(scope.collection)).toHaveLength(0);
   await restoreRules();
@@ -223,7 +225,7 @@ test("a newer parent input cannot be retired or resent across its retained earli
   await context.setOffline(true);
   try {
     await page.getByTestId("fillup-save").click();
-    await page.getByTestId("fillup-saved-undo").click();
+    await removeSaved(page);
     const linked = await pair(page, scope.uid);
     const replacement = await page.evaluate(async ({ uid, original }) => {
       const box = await (window as unknown as { __tankMalleTest: { openOutbox: (uid: string) => Promise<Outbox> } }).__tankMalleTest.openOutbox(uid);
@@ -270,18 +272,17 @@ test("a newer parent input cannot be retired or resent across its retained earli
   } finally { await context.setOffline(false); }
 });
 
-test("a transferred creation Undo cannot mutate after an active vehicle A→B→A session change", async ({ page }) => {
+test("a closed summary cannot mutate after an active vehicle A→B→A session change", async ({ page }) => {
   const scope = await create(page);
   await seedVehicle(scope.uid, "other", { ...FILLUP_CAR, model: "רכב אחר" });
   await page.getByTestId("fillup-save").click();
-  const deadline = await savedDeadline(page);
+  await expect(page.getByTestId("fillup-saved")).toBeVisible();
   await page.getByTestId("fillup-saved-done").click();
   const saved = await newServerFillup(scope, 100000);
   await setActiveVehicle(scope.uid, "other");
   await expect(page.getByTestId("open-car-switch")).toContainText("רכב אחר");
   await setActiveVehicle(scope.uid, scope.vehicleId);
   await expect(page.getByTestId("open-car-switch")).toContainText("מאזדה 3");
-  expect(await page.evaluate(() => Date.now())).toBeLessThan(deadline);
   const oldUndo = page.getByRole("button", { name: "ביטול", exact: true });
   if (await oldUndo.count()) await oldUndo.click();
   await expect.poll(() => outboxCount(page, scope.uid)).toBe(0);

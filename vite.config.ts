@@ -9,6 +9,7 @@ import { VitePWA } from "vite-plugin-pwa";
 // never reload a running form or detach a confirmation during browser QA.
 const developmentWatch = { ignored: [
   "**/.care-device/**", "**/test-results/**", "**/design/v2/evidence/**",
+  "**/dist-native/**", "**/android/**/build/**", "**/android/app/src/main/assets/public/**",
   "**/design/v2/PROGRESS.md", "**/design/v2/HANDOFF.md",
 ] };
 

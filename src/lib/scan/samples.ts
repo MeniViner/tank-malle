@@ -232,24 +232,27 @@ function arm(job: LabelJob, now: number): void {
  * `flush` labels now, for an undo that failed. An undone save is never labelled: its numbers were
  * not what the person kept.
  */
-export function scheduleScanLabels(uid: string, entries: readonly ScanSampleEntry[], saved: Partial<ScanFinal>, delayMs = LABEL_AFTER_MS): { cancel: () => void; flush: () => void } {
+export function scheduleScanLabels(uid: string, entries: readonly ScanSampleEntry[], saved: Partial<ScanFinal>, delayMs: number | null = LABEL_AFTER_MS) {
   const existing=readJobs();
   if(auth.currentUser?.uid!==uid){deliveryCounts.account++;entries=[];}
   const known=new Set(existing.filter(j=>j.uid===uid).flatMap(j=>j.entries.map(e=>e.id)));
   entries=entries.filter(e=>!known.has(e.id)&&known.add(e.id)).slice(0,50);
   if(existing.length>=50){deliveryCounts.storage++;entries=[];}
-  if (!entries.length) return { cancel: () => {}, flush: () => {} };
+  if (!entries.length) return { cancel: () => {}, flush: () => {}, resume: () => {} };
   const now = Date.now();
   // A partial protected pair only needs the origin map. Keep its numbers out of the queue.
   const pump=entries.some(e=>e.kind==='pump'&&!e.partial);
-  const job:LabelJob={id:crypto.randomUUID(),uid,dueAt:now+delayMs,
+  const job:LabelJob={id:crypto.randomUUID(),uid,dueAt:now+(delayMs ?? 0),
     entries:entries.map(e=>e.partial?{...e,guess:null}:e),
     saved:{...(pump?{total:saved.total,liters:saved.liters}:{}),
       ...(entries.some(e=>e.kind==='odometer')?{odometer:saved.odometer}:{})}};
   writeJobs([...readJobs(), job]);
-  arm(job, now);
+  // A saved summary can be cancelled until it closes. Keep the job durable
+  // for reload recovery, but defer delivery while that summary is open.
+  if (delayMs !== null) arm(job, now);
   let held: LabelJob | null = null;
   return {
+    resume: () => { if (readJobs().some(j => j.id === job.id)) arm(job, Date.now()); },
     cancel: () => { clearTimeout(timers.get(job.id)); timers.delete(job.id); if (readJobs().some(j => j.id === job.id)) { held = job; dropJob(job.id); } },
     flush: () => { if (held) { const again = held; held = null; writeJobs([...readJobs(), again]); runJob(again); } else runJob(job); },
   };

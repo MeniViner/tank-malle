@@ -157,6 +157,7 @@ test('one fill-up is one scan session; labels survive a reload, skip an undone s
   await page.getByTestId('fillup-odometer').fill('128460');
   await page.getByRole('button', { name: /שמירת תדלוק/ }).click();
   await page.getByTestId('fillup-saved-undo').click();
+  await page.getByTestId('fillup-confirm-delete').click();
   await expect(async () => expect(await mine()).toHaveLength(5)).toPass();
   await page.waitForTimeout(7_000);
   samples = await mine();

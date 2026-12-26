@@ -478,6 +478,7 @@ test('Undo of a newly created fill-up uses its actual write marker and removes i
       version:1, writeId:expect.stringMatching(/^op_.+\.1$/) });
   }).toPass({timeout:4000});
   await undo.click();
+  await page.getByTestId('fillup-confirm-delete').click();
   await expect(async () => expect(await listDocuments(`users/${uid}/vehicles/${vehicleId}/fillups`)).toHaveLength(0)).toPass({timeout:15000});
   await expect.poll(() => outboxCount(page, uid), {timeout:15000}).toBe(0);
 });
