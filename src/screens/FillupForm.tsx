@@ -499,7 +499,7 @@ function FillupEditor({
   const [saved, setSaved] = useState<SavedSession | null>(null);
   const committedSaved = useRef<SavedSession | null>(null);
   useLayoutEffect(() => { committedSaved.current = saved; }, [saved]);
-  const [clock, setClock] = useState(0);
+  const [undoExpired, setUndoExpired] = useState(false);
   const [writeState, setWriteState] = useState<SavedWriteState>("pending");
   const [undoBusy, setUndoBusy] = useState(false);
   const [pumpDifferent, setPumpDifferent] = useState(false);
@@ -964,12 +964,12 @@ function FillupEditor({
   }, [shaking]);
   useEffect(() => {
     if (!saved) return;
-    const timer = setInterval(() => setClock(Date.now()), 250);
+    const timer = setTimeout(() => setUndoExpired(true), Math.max(0, saved.deadline - Date.now()));
     const stillMounted = captureUi();
     void saved.submission.receipt.settled.then(accepted => {
       if (stillMounted() && saved.submission.isCurrent()) setWriteState(accepted ? "accepted" : "attention");
     });
-    return () => clearInterval(timer);
+    return () => clearTimeout(timer);
   }, [saved, captureUi]);
 
   function clearDraft() {
@@ -1139,7 +1139,7 @@ function FillupEditor({
             undoLabel: "ביטול", onUndo: () => undoSaved(session, false) });
           navigate("/settings/unsynced", { replace: true });
         } else {
-          setClock(Date.now());
+          setUndoExpired(Date.now() >= session.deadline);
           setWriteState("pending");
           setSaved(session);
           window.scrollTo({ top: 0, behavior: "instant" });
@@ -1195,7 +1195,7 @@ function FillupEditor({
   }
 
   function confirmationAllowed(session: SavedSession) {
-    return session.submission.isCurrent() && Date.now() >= session.deadline &&
+    return session.submission.isCurrent() &&
       writeState === "accepted" && session.lock.action === "idle";
   }
   async function confirmSamePrice() {
@@ -1275,13 +1275,19 @@ function FillupEditor({
   if (!activeVehicle) return <EditState kind="not-found" title="בחרו רכב לתדלוק"
     onBack={() => navigate("/vehicle", { replace: true })} action={{ label: "לבחירת רכב", onClick: () => navigate("/vehicle") }} />;
   if (saved) return <FillupSaved result={saved.result} units={settings.units} deadline={saved.deadline}
-    secondsLeft={Math.max(0, Math.ceil((saved.deadline - clock) / 1000))} writeState={writeState}
+    showUndo={!undoExpired && !!saved.submission.undoCreation && saved.lock.action !== "pump"} writeState={writeState}
     tireAirSetup={tireAir?.enabled && saved.result.written.energyUnit !== "kWh" ? {
       configured: tireAir.configured, onOpen: () => tireAir.openSetup(saved.result.written.id),
     } : undefined}
     undoBusy={undoBusy} onUndo={() => void undoSaved(saved, true)} onDone={finishSaved}
-    onReviewWrite={() => navigate("/settings/unsynced")} canConfirm={writeState === "accepted" && clock >= saved.deadline && saved.lock.action === "idle"}
+    onReviewWrite={() => navigate("/settings/unsynced")} canConfirm={writeState === "accepted" && saved.lock.action === "idle"}
     pumpDifferent={pumpDifferent} pumpPrice={confirmedPumpPrice} onPumpPrice={value => { setConfirmedPumpPrice(value); setPumpError(null); }}
+    onBackToPumpQuestion={() => {
+      if (saved.lock.action !== "idle") return;
+      setPumpDifferent(false);
+      setConfirmedPumpPrice("");
+      setPumpError(null);
+    }}
     onSamePrice={() => void confirmSamePrice()} onDifferentPrice={showDifferentPrice} onSavePumpPrice={() => void confirmDifferentPrice()}
     pumpWriteState={pumpWriteState} pumpError={pumpError} pumpScopeKind={pumpScopeKind} ruleStatus={priceRulesStatus} />;
 

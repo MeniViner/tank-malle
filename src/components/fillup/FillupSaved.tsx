@@ -26,7 +26,7 @@ export interface FillupSavedProps {
   result: SavedFillupResult;
   units: Units;
   deadline: number;
-  secondsLeft: number;
+  showUndo: boolean;
   writeState: SavedWriteState;
   undoBusy: boolean;
   onUndo: () => void;
@@ -38,6 +38,7 @@ export interface FillupSavedProps {
   onPumpPrice: (value: string) => void;
   onSamePrice: () => void;
   onDifferentPrice: () => void;
+  onBackToPumpQuestion: () => void;
   onSavePumpPrice: () => void;
   pumpWriteState: PumpWriteState;
   pumpError: string | null;
@@ -47,9 +48,9 @@ export interface FillupSavedProps {
 }
 
 /** All mutations and their lifetime locks belong to the controller. */
-export function FillupSaved({ result, units, deadline, secondsLeft, writeState, undoBusy,
+export function FillupSaved({ result, units, deadline, showUndo, writeState, undoBusy,
   onUndo, onDone, onReviewWrite, canConfirm, pumpDifferent, pumpPrice, onPumpPrice,
-  onSamePrice, onDifferentPrice, onSavePumpPrice, pumpWriteState, pumpError, pumpScopeKind,
+  onSamePrice, onDifferentPrice, onBackToPumpQuestion, onSavePumpPrice, pumpWriteState, pumpError, pumpScopeKind,
   ruleStatus, tireAirSetup,
 }: FillupSavedProps) {
   const segment = result.historyComplete ? result.segment : null;
@@ -61,16 +62,24 @@ export function FillupSaved({ result, units, deadline, secondsLeft, writeState, 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const footerRef = useRef<HTMLElement>(null);
   const pumpResultRef = useRef<HTMLParagraphElement>(null);
+  const samePriceRef = useRef<HTMLButtonElement>(null);
+  const returningToQuestion = useRef(false);
+  useEffect(() => {
+    if (!pumpDifferent && returningToQuestion.current) {
+      returningToQuestion.current = false;
+      samePriceRef.current?.focus();
+    }
+  }, [pumpDifferent]);
   const pumpHadFocus = useRef(false);
   const undoHadFocus = useRef(false);
   useEffect(() => { headingRef.current?.focus(); }, []);
   useEffect(() => {
-    if (secondsLeft > 0 || !undoHadFocus.current) return;
+    if (showUndo || !undoHadFocus.current) return;
     undoHadFocus.current = false;
     if (document.activeElement === document.body) {
       footerRef.current?.querySelector<HTMLButtonElement>('[data-testid="fillup-saved-done"]')?.focus();
     }
-  }, [secondsLeft]);
+  }, [showUndo]);
   useEffect(() => {
     if (answered && pumpHadFocus.current && document.hasFocus() && document.activeElement === document.body) {
       pumpResultRef.current?.focus();
@@ -125,7 +134,11 @@ export function FillupSaved({ result, units, deadline, secondsLeft, writeState, 
           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) pumpHadFocus.current = false;
         }}>
         {!answered ? <>
-          <p>{pumpDifferent ? "מה המחיר שהיה כתוב במשאבה?" : <>המחיר במשאבה היה <NumRun>{price(result.written.pricePerLiter)}</NumRun>?</>}</p>
+          {pumpDifferent ? <div className="fillup-pump-heading">
+            <p>מה המחיר שהיה כתוב במשאבה?</p>
+            <button type="button" data-testid="fillup-pump-back" disabled={busy}
+              onClick={() => { returningToQuestion.current = true; onBackToPumpQuestion(); }}>חזרה</button>
+          </div> : <p>המחיר במשאבה היה <NumRun>{price(result.written.pricePerLiter)}</NumRun>?</p>}
           {pumpDifferent ? <div className="fillup-pump-answer">
             <label htmlFor="fillup-pump-price" className="sr-only">מחיר המשאבה</label>
             <span className="fillup-pump-price-field"><NumericInput id="fillup-pump-price" data-testid="fillup-pump-price" dir="ltr" inputMode="decimal"
@@ -135,12 +148,11 @@ export function FillupSaved({ result, units, deadline, secondsLeft, writeState, 
             <button type="button" data-testid="fillup-pump-confirm" disabled={!canConfirm || busy || ruleStatus !== "ready"}
               onClick={onSavePumpPrice}>{pumpWriteState === "journaling" ? "שומרים…" : "שמירה"}</button>
           </div> : <div className="fillup-pump-choices">
-            <button type="button" className="fillup-pump-yes" data-testid="fillup-pump-yes" disabled={!canConfirm || busy} onClick={onSamePrice}>כן</button>
+            <button ref={samePriceRef} type="button" className="fillup-pump-yes" data-testid="fillup-pump-yes" disabled={!canConfirm || busy} onClick={onSamePrice}>כן</button>
             <button type="button" data-testid="fillup-pump-no" disabled={!canConfirm || busy} onClick={onDifferentPrice}>לא, היה אחר</button>
           </div>}
           {pumpDifferent ? <small>ההפרש יירשם כהנחה או התאמה אישית, ולא כמחיר התחנה.</small> : null}
           {pumpDifferent && ruleStatus !== "ready" ? <small role="status">{ruleStatus === "loading" ? "טוענים את ההנחות שלך…" : "ההנחות שלך לא זמינות כרגע. אפשר לסיים ולבדוק בהמשך."}</small> : null}
-          {!canConfirm && !busy && writeState === "accepted" ? <small data-testid="fillup-pump-waiting">אפשר לאשר אחרי שזמן הביטול יסתיים.</small> : null}
           {pumpWriteState === "pending" ? <p role="status" data-testid="fillup-pump-pending" className="sr-only">שומרים…</p> : null}
         </> : pumpWriteState === "accepted" ? <p ref={pumpResultRef} tabIndex={-1} className="fillup-pump-result" role="status" data-testid="fillup-pump-confirmed">
           {pumpDifferent ? pumpScopeKind === "receipt" ? "ההתאמה נשמרה לתדלוק הזה בלבד." : "ההתאמה האישית נשמרה לתדלוקים הבאים כאן." : "מחיר המשאבה אושר."}
@@ -153,9 +165,9 @@ export function FillupSaved({ result, units, deadline, secondsLeft, writeState, 
     </div>
     <footer ref={footerRef} className="fillup-bottom-bar fillup-saved-bottom">
       <Button variant="ink" full onClick={onDone} data-testid="fillup-saved-done">סיום</Button>
-      {secondsLeft > 0 ? <button type="button" className="fillup-saved-undo" data-testid="fillup-saved-undo" disabled={undoBusy} onClick={onUndo}
+      {showUndo ? <button type="button" className="fillup-saved-undo" data-testid="fillup-saved-undo" disabled={undoBusy} onClick={onUndo}
         onFocus={() => { undoHadFocus.current = true; }} onBlur={event => { if (event.relatedTarget) undoHadFocus.current = false; }}>
-        {undoBusy ? "רושמים ביטול…" : <>ביטול השמירה (<NumRun>{secondsLeft}</NumRun>)</>}
+        {undoBusy ? "רושמים ביטול…" : "ביטול השמירה"}
       </button> : null}
     </footer>
   </main>;

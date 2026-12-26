@@ -55,8 +55,10 @@ test("Done transfers only the original five-second Undo remainder and reload nev
   const visibleAt = await page.evaluate(() => Date.now());
   expect(deadline).toBeGreaterThanOrEqual(clickedAt + 5000);
   expect(deadline).toBeLessThanOrEqual(visibleAt + 5000);
-  await expect(page.getByTestId("fillup-saved-undo")).toBeVisible();
-  await expect(page.getByTestId("fillup-pump-yes")).toBeDisabled();
+  await expect(page.getByTestId("fillup-saved-undo")).toHaveText("ביטול השמירה");
+  await expect(page.getByTestId("fillup-pump-waiting")).toHaveCount(0);
+  await expect(page.getByTestId("fillup-pump-yes")).toBeEnabled();
+  expect(await page.evaluate(() => Date.now())).toBeLessThan(deadline);
   await waitUntil(page, deadline - 2000);
   await page.getByTestId("fillup-saved-done").click();
   await expect(page).toHaveURL("/");
@@ -69,6 +71,37 @@ test("Done transfers only the original five-second Undo remainder and reload nev
   await expect(page.getByRole("button", { name: "ביטול", exact: true })).toHaveCount(0);
   expect(await getDocument(`${scope.collection}/${saved.id}`)).toMatchObject({ liters: 20, totalCost: 140 });
   expect(await listDocuments(scope.collection)).toHaveLength(1);
+});
+
+test("Back discards a different pump price and lets the driver confirm the original price", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const scope = await create(page);
+  await page.getByTestId("fillup-save").click();
+  await page.getByTestId("fillup-pump-no").click();
+  await page.getByTestId("fillup-pump-price").fill("7.77");
+  await page.getByRole("button", { name: "חזרה", exact: true }).click();
+  await expect(page.getByTestId("fillup-pump-yes")).toBeFocused();
+  await page.getByTestId("fillup-pump-no").click();
+  await expect(page.getByTestId("fillup-pump-price")).toHaveValue("");
+  await page.getByTestId("fillup-pump-back").click();
+  await page.getByTestId("fillup-pump-yes").click();
+  await expect(page.getByTestId("fillup-pump-confirmed")).toBeVisible();
+  expect((await newServerFillup(scope, 100000)).data).toMatchObject({ postedPricePerLiter: 7 });
+  expect(await listDocuments(`users/${scope.uid}/personalPriceRules`)).toHaveLength(0);
+});
+
+test("pump confirmation works immediately after save and cancels creation Undo", async ({ page }) => {
+  const scope = await create(page);
+  await page.getByTestId("fillup-save").click();
+  const deadline = await savedDeadline(page);
+  await page.getByTestId("fillup-pump-yes").click();
+  await expect(page.getByTestId("fillup-pump-confirmed")).toBeVisible();
+  expect(await page.evaluate(() => Date.now())).toBeLessThan(deadline);
+  await expect(page.getByTestId("fillup-saved-undo")).toHaveCount(0);
+  await page.getByTestId("fillup-saved-done").click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("button", { name: "ביטול", exact: true })).toHaveCount(0);
+  expect((await newServerFillup(scope, 100000)).data).toMatchObject({ postedPricePerLiter: 7 });
 });
 
 for (const close of ["Done", "Back"] as const) test(`${close} transfers Undo which still deletes its exact creation after the form unmounts`, async ({ page }) => {
@@ -88,7 +121,7 @@ for (const close of ["Done", "Back"] as const) test(`${close} transfers Undo whi
   expect(await listDocuments(scope.collection)).toHaveLength(0);
 });
 
-test("pump confirmation requires the expired deadline and true creation ACK, while Done stays available offline", async ({ page, context }) => {
+test("pump confirmation requires true creation ACK, while Done stays available offline", async ({ page, context }) => {
   const scope = await create(page);
   await context.setOffline(true);
   try {

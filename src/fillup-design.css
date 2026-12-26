@@ -92,6 +92,8 @@
 .fillup-pump-question button { min-height: 44px; min-width: 44px; padding: 8px 12px; border: 1px solid rgb(17 17 17 / .25); border-radius: var(--r-md); background: #fff; color: #111; font-size: 14px; font-weight: 600; cursor: pointer; }
 .fillup-pump-question button:disabled { opacity: .8; cursor: default; }
 .fillup-pump-question .fillup-pump-yes { background: #111; color: var(--accent); }
+.fillup-pump-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fillup-pump-heading button { flex: none; }
 .fillup-pump-answer { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
 .fillup-pump-price-field { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding: 6px 10px; border: 1px solid rgb(17 17 17 / .25); border-radius: var(--r-md); background: #fff; }
 
