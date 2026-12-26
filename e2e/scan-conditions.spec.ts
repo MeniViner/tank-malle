@@ -112,7 +112,8 @@ for(const mode of ['latePump','worker','offer','cloud','black','warm','missing',
         await page.waitForTimeout(500);
         await expect(dialog).toBeVisible();
         await dialog.getByRole('button',{name:'מילוי ידני'}).click();
-        await expect(page.getByTestId('fillup-odometer')).toHaveValue('');
+        // Manual fallback may prefill the known prefix, never the discarded scan.
+        await expect(page.getByTestId('fillup-odometer')).toHaveValue('174');
       }else if(mode==='jump'){
         await approve.click();
         await expect(page.getByTestId('fillup-odometer')).toHaveValue('574000');
@@ -125,7 +126,8 @@ for(const mode of ['latePump','worker','offer','cloud','black','warm','missing',
         else await expect(dialog.locator('.scan-camera')).toHaveAttribute('data-state',/invalid|error|stalled/);
         if(['missing','black'].includes(mode))expect(await page.evaluate(()=>(window as any).calls)).toBe(0);
         await dialog.getByRole('button',{name:'מילוי ידני'}).click();
-        await expect(page.getByTestId('fillup-odometer')).toHaveValue('');
+        // Manual fallback may prefill the known prefix, never the discarded scan.
+        await expect(page.getByTestId('fillup-odometer')).toHaveValue('174');
       }
       await expect.poll(()=>page.evaluate(()=>[(window as any).workers,(window as any).streams.filter((s:MediaStream)=>s.active).length])).toEqual([0,0]);
     });

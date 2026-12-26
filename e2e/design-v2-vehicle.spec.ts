@@ -357,13 +357,18 @@ for (const theme of ["light", "dark"] as const) for (const accent of ["plate", "
     const styles: { id: string; sample: Awaited<ReturnType<typeof vehicleStyle>> }[] = [];
     const narrow: Awaited<ReturnType<typeof narrowVehicleState>>[] = [];
     const geometry = [];
-    const overview = await page.locator(".tm-vehicle-overview").evaluate(element => ({
-      top: element.querySelector(".tm-vehicle-topline")!.getBoundingClientRect().top,
-      plateTop: element.querySelector(".tm-plate-xl")!.getBoundingClientRect().top,
-    }));
-    expect(overview.top).toBeCloseTo(52, 1);
-    expect(overview.plateTop).toBeCloseTo(120, 1);
-    geometry.push({ id: "vehicle-overview-placement", ...overview });
+    const header = page.locator(".vehicle-sticky-header");
+    const plate = header.locator(".tm-plate-xl");
+    const slot = page.locator(".tm-vehicle-overview .vehicle-plate-slot");
+    await expect(plate).toBeVisible();
+    await expect(slot).toBeVisible();
+    const barBox = (await header.boundingBox())!;
+    const plateBox = (await plate.boundingBox())!;
+    const slotBox = (await slot.boundingBox())!;
+    expect(barBox.height).toBe(60);
+    expect(plateBox.y).toBeCloseTo(slotBox.y, 0);
+    expect(plateBox.width).toBeCloseTo(slotBox.width, 0);
+    geometry.push({ id: "vehicle-overview-placement", top: barBox.y, plateTop: plateBox.y });
     if (theme === "dark") {
       const secondary = page.getByRole("button", { name: /משהו השתנה ברכב/ }).locator("small");
       await secondary.evaluate(element => element.scrollIntoView({ block: "center" }));

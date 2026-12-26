@@ -144,7 +144,8 @@ test.describe("wide browser without touch", () => {
     await shot('vehicle-small');
     for (const width of [741, 800, 1024]) {
       await page.setViewportSize({width, height: 480});
-      const plate = page.locator('.tm-vehicle-overview .tm-plate-number');
+      const plate = page.locator('.vehicle-sticky-header .tm-plate-number');
+      await expect(plate).toBeVisible();
       expect(await plate.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     }
     await page.setViewportSize({width: 800, height: 480});
