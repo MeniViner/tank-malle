@@ -25,7 +25,7 @@ import org.json.*;
 final class StationCarScreen extends Screen implements DefaultLifecycleObserver, LocationListener {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static volatile List<CarStations.Station> catalog;
-    enum Page { HOME, STATIONS, SEARCH, MAP, STATION, RANGE, PARKED, FUEL_HISTORY, ALTERNATIVES }
+    enum Page { HOME, STATIONS, SEARCH, MAP, STATION, RANGE, MEASUREMENT, PARKED, FUEL_HISTORY, ALTERNATIVES }
     private final String selectedScope;
     private final String selectedKey;
     private boolean listening;
@@ -115,7 +115,7 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         // update or a clock tick must not redraw the host's active text input.
         if (page == Page.SEARCH || page == Page.FUEL_HISTORY) return;
         handler.postDelayed(tick,30_000);
-        if (page == Page.RANGE) return;
+        if (page == Page.RANGE || page == Page.MEASUREMENT) return;
         if (gps != null && hasLocationPermission()) {
             try {
                 fix = gps.getLastKnownLocation(LocationManager.GPS_PROVIDER);
@@ -534,6 +534,10 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
         for(Row row:homeFuelRows(data))
             if(row.getTitle().toString().startsWith("תדלוק אחרון")) rows.addItem(row);
         rows.addItem(link("תחנות דלק","חיפוש וניווט",() -> open(Page.STATIONS)));
+        if (!data.optBoolean("electric"))
+            rows.addItem(new Row.Builder().setTitle("איך פועלת מדידת נסיעות?")
+                    .setImage(icon(R.drawable.ic_car_trip_info)).addText("בחניה · מה מודדים ואיך זה עוזר")
+                    .setOnClickListener(ParkedOnlyOnClickListener.create(() -> open(Page.MEASUREMENT))).build());
         ItemList result=rows.build();
         List<Item> shown=result.getItems().subList(0,Math.min(maximum,result.getItems().size()));
         if(shown.isEmpty()) return message("דלק וטווח נסיעה","המידע אינו זמין במסך הזה.");
@@ -957,6 +961,10 @@ final class StationCarScreen extends Screen implements DefaultLifecycleObserver,
             case STATION -> station(data);
             case ALTERNATIVES -> alternatives(data);
             case RANGE -> tank(data);
+            case MEASUREMENT -> message("מדידת נסיעות",
+                    "כשהמדידה פעילה, הטלפון מודד מרחק בעזרת GPS מהחיבור לרכב עד הניתוק. "
+                    + "המרחק עוזר להעריך כמה דלק נשאר ומה טווח הנסיעה. "
+                    + "זמן ומרחק נשמרים בטלפון עד 90 יום, בלי המסלול. אפשר לכבות בהגדרות Android Auto בטנק מלא.");
             case PARKED -> parked(data);
             case FUEL_HISTORY -> fuelHistoryPage(data);
         };

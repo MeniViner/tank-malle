@@ -378,6 +378,11 @@ public class CarHomeScreenTest {
                 rows.addAll(sectionItems((RowSection)sections.getSections().get(0)));
             else for(Item item:((ListTemplate)content).getSingleList().getItems()) rows.add((Row)item);
             assertTrue(rows.stream().anyMatch(row -> row.getTitle().toString().equals("צריכת דלק לפי תדלוקים")));
+            Row help=rows.stream().filter(row -> row.getTitle().toString().equals("איך פועלת מדידת נסיעות?")).findFirst().orElseThrow();
+            assertNotNull(help.getImage());
+            assertTrue(help.getOnClickDelegate().isParkedOnly());
+            var info=(MessageTemplate)Bundleable.create(screen(StationCarScreen.Page.MEASUREMENT).onGetTemplate()).get();
+            assertTrue(info.getMessage().toString().contains("טווח הנסיעה"));
             assertTrue(rows.stream().anyMatch(row -> row.getTitle().toString().startsWith("תדלוק אחרון")));
             assertFalse(rows.stream().anyMatch(row -> row.getTitle().toString().contains("עלות הרכב")));
         }

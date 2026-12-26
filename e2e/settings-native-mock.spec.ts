@@ -42,12 +42,15 @@ test('Android Auto settings use the selected vehicle and honor both permission a
   const trip=page.getByRole('switch',{name:'מדידת מרחק לרכב הזה'});
   const entry=page.getByRole('switch',{name:'תזכורת בטלפון בכניסה לרכב'});
   await expect(trip).toBeEnabled();await expect(entry).toBeEnabled();
-  if(evidence){
-    await page.screenshot({path:`${evidence}/tank-settings-390-auto-mock.png`,fullPage:true});
-    const info=page.getByRole('button',{name:'איך פועלת מדידת נסיעות'});
-    await info.click();await expect(info).toHaveAttribute('aria-expanded','true');
-    await page.screenshot({path:`${evidence}/tank-settings-390-auto-info-mock.png`,fullPage:true});await info.click();
-  }
+  if(evidence)await page.screenshot({path:`${evidence}/tank-settings-390-auto-mock.png`,fullPage:true});
+  const info=page.getByRole('button',{name:'איך פועלת מדידת נסיעות'});
+  await info.click();await expect(info).toHaveAttribute('aria-expanded','true');
+  const sheet=page.getByRole('dialog').filter({hasText:'איך זה עוזר?'});
+  await expect(sheet).toContainText('המסלול לא נשמר');
+  if(evidence)await page.screenshot({path:`${evidence}/tank-settings-390-auto-info-mock.png`,fullPage:true});
+  await sheet.getByRole('button',{name:'הבנתי'}).click();
+  await expect(info).toBeFocused();
+  await expect(trip).not.toBeChecked();
   await trip.click();await expect(page.getByRole('alert')).toContainText('מיקום מדויק');await expect(trip).not.toBeChecked();
   await entry.click();await expect(page.getByRole('alert').filter({hasText:'לאפשר התראות לטנק מלא'})).toBeVisible();await expect(entry).not.toBeChecked();
   await page.evaluate(()=>{Object.assign(Reflect.get(window,'testAuto'),{location:'granted',notifications:'granted'});});

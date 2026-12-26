@@ -6,9 +6,8 @@ import { compareTripForecasts, type TripComparison } from '../lib/tank/tripCompa
 import { trackUsage } from '../lib/monitoring/usage';
 import { num, vehicleLabel } from '../lib/format';
 import { useAccountScope } from './account/useAccountScope';
-import { SettingsDisclosure } from './account/SettingsDisclosure';
 import { GroupRow } from './DesignPrimitives';
-import { CarIcon, GaugeIcon } from './icons';
+import { CarIcon, GaugeIcon, InfoIcon } from './icons';
 import { Toggle } from './Segmented';
 import { Button } from './Button';
 import { ConfirmDialog, Sheet } from './Sheet';
@@ -25,6 +24,7 @@ export function TripMeasurement() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reportOpen, setReportOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [report, setReport] = useState<TripComparison | null>(null);
   if (!activeVehicle || !scope || demo || !canCaptureTrips()) return null;
@@ -51,17 +51,25 @@ export function TripMeasurement() {
     <section className="account-section" aria-labelledby="trip-measurement">
       <h2 id="trip-measurement" className="account-section-title">מדידת נסיעות</h2>
       <div className="tm-group">
-        <SettingsDisclosure label="איך פועלת מדידת נסיעות" content={<>
-          <p>כשהמדידה פעילה, חיבור ל־Android Auto מתחיל דגימת מיקום עבור הרכב הנבחר. הניתוק מפסיק אותה. בנסיעה ברכב אחר יש לכבות את המדידה.</p>
-          <p>זמן ומרחק נשמרים במכשיר עד 90 יום, בלי לשמור את המסלול. אחרי הפעלה מחדש של המכשיר יש להפעיל שוב.</p>
-        </>}>{trigger => <GroupRow title="מדידת מרחק לרכב הזה" icon={<GaugeIcon/>}>
-          {trigger}<Toggle ariaLabel="מדידת מרחק לרכב הזה" checked={status !== 'off'} disabled={busy || !capturedAt} onChange={on=>void handle(on ? 'start' : 'stop')}/>
-        </GroupRow>}</SettingsDisclosure>
+        <GroupRow title="מדידת מרחק לרכב הזה" icon={<GaugeIcon/>}>
+          <button type="button" className="settings-info" aria-label="איך פועלת מדידת נסיעות" aria-haspopup="dialog"
+            aria-expanded={infoOpen} onClick={()=>setInfoOpen(true)}><InfoIcon size={17}/></button>
+          <Toggle ariaLabel="מדידת מרחק לרכב הזה" checked={status !== 'off'} disabled={busy || !capturedAt} onChange={on=>void handle(on ? 'start' : 'stop')}/>
+        </GroupRow>
         <GroupRow title="מדידות והשוואה" icon={<GaugeIcon/>} subtitle={trips.length ? `${num(trips.reduce((sum,t)=>sum+t.km,0),1)} ק״מ שנמדדו` : 'זמין אחרי שנשמרות נסיעות'}
           onClick={()=>setReportOpen(true)} disabled={!trips.length}/>
       </div>
       {error && <p className="account-error" role="alert">{error}</p>}
     </section>
+    <Sheet open={infoOpen} onClose={()=>setInfoOpen(false)} title="איך פועלת מדידת נסיעות?">
+      <div className="trip-measurement-help">
+        <section><h3>מה מודדים?</h3><p>כשהמדידה פעילה, הטלפון משתמש ב־GPS כדי לחשב כמה קילומטרים נסעתם ברכב הנבחר. המדידה מתחילה בחיבור ל־<bdi>Android Auto</bdi> ומסתיימת בניתוק.</p></section>
+        <section><h3>איך זה עוזר?</h3><p>המרחק שנסעתם מאז התדלוק עוזר להעריך כמה דלק נשאר וכמה רחוק אפשר לנסוע. אחרי תדלוק מלא אפשר לבדוק ב״מדידות והשוואה״ אם המדידה שיפרה את האומדן.</p></section>
+        <section><h3>מה נשמר?</h3><p>זמן ומרחק נשמרים במכשיר עד 90 יום. המסלול לא נשמר. אפשר למחוק את המדידות בכל עת.</p></section>
+        <p>נוסעים ברכב אחר? כבו את המדידה. אחרי הפעלה מחדש של הטלפון צריך להפעיל אותה שוב.</p>
+        <Button full onClick={()=>setInfoOpen(false)}>הבנתי</Button>
+      </div>
+    </Sheet>
     <Sheet open={reportOpen} onClose={()=>{if(!busy)setReportOpen(false);}} title="מדידות והשוואה">
       <div className="account-sheet-stack">
         <Button variant="secondary" onClick={()=>{
