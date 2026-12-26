@@ -8,9 +8,8 @@
  *   # print what it would write, no credentials needed
  *   node scripts/updateFuelPrices.mjs --dry-run
  *
- *   # write it (a service-account key, by path or inline JSON)
- *   GOOGLE_APPLICATION_CREDENTIALS=key.json node scripts/updateFuelPrices.mjs
- *   FIREBASE_SERVICE_ACCOUNT='{"type":"service_account",…}' node scripts/…
+ *   # Write using Application Default Credentials from the workflow
+ *   GOOGLE_APPLICATION_CREDENTIALS=<adc> node scripts/updateFuelPrices.mjs
  *
  * WHAT IT READS. The Ministry of Energy publishes monthly and mid-month announcements at
  * gov.il/he/pages/fuel-<month>-<year>, and that page states the maximum
@@ -52,7 +51,6 @@
 
 import { execFile } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 const DRY_RUN = process.argv.includes("--dry-run");
@@ -135,16 +133,11 @@ export async function readPriceWithRetries(readPrice = readCurrentPrice, wait = 
   }
 }
 
-async function credentials() {
-  const inline = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (inline) return JSON.parse(inline);
-
-  const path = process.env.GOOGLE_APPLICATION_CREDENTIALS;
-  if (path) return JSON.parse(await readFile(path, "utf8"));
-
-  throw new Error(
-    "set FIREBASE_SERVICE_ACCOUNT (inline JSON) or GOOGLE_APPLICATION_CREDENTIALS (path)",
-  );
+// Workload Identity Federation in CI (google-github-actions/auth sets
+// GOOGLE_APPLICATION_CREDENTIALS to an external-account file), or local ADC.
+// No long-lived service-account key is read here.
+function hasCredentials() {
+  return Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS || process.env.FIRESTORE_EMULATOR_HOST);
 }
 
 /** `Timestamp`, `Date` or a number → epoch ms, so the policy can compare months. */
@@ -325,13 +318,10 @@ function planSnapshot(existing, snapshot, now, projectId) {
 async function main() {
   // Credentials FIRST, so a failed read can still be reported to the document
   // the admin console watches. In a dry run they are optional.
-  let account = null;
-  if (DRY_RUN) {
-    account = await credentials().catch(() => null);
-  } else {
-    account = await credentials();
+  if (!DRY_RUN && !hasCredentials()) {
+    throw new Error('No Application Default Credentials: run via the WIF workflow or set GOOGLE_APPLICATION_CREDENTIALS');
   }
-  const projectId = account?.project_id ?? null;
+  const projectId = process.env.GCLOUD_PROJECT ?? 'tank-malle';
   console.log(`target project: ${projectId ?? "(none — dry run without credentials)"}`);
 
   const { now, reading } = await readPriceWithRetries();
@@ -355,10 +345,10 @@ async function main() {
     return;
   }
 
-  const { cert, initializeApp } = await import("firebase-admin/app");
+  const { applicationDefault, initializeApp } = await import("firebase-admin/app");
   const { getFirestore } = await import("firebase-admin/firestore");
 
-  initializeApp({ credential: cert(account), projectId });
+  initializeApp({ credential: applicationDefault(), projectId });
   const db = getFirestore();
   const ref = db.doc("appConfig/fuelPrices");
 

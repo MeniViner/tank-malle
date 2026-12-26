@@ -6,7 +6,8 @@ name: Phone notifications
 # GitHub schedules may be delayed by a few minutes to an hour.
 #
 # ONE-TIME SETUP
-#   1. FIREBASE_SERVICE_ACCOUNT: the same secret the fuel-price job uses.
+#   1. Workload Identity Federation: vars.WIF_PROVIDER and
+#      vars.WIF_SERVICE_ACCOUNT_PUSH_NOTIFICATIONS (see PR 2 description).
 #   2. WEB_PUSH_PRIVATE_KEY: the private half of the VAPID key whose public half
 #      is in src/lib/push/config.ts. Settings → Secrets and variables → Actions.
 #   3. Actions → Phone notifications → Run workflow (optionally with dry run).
@@ -22,7 +23,7 @@ on:
         default: false
     secrets:
       FIREBASE_SERVICE_ACCOUNT:
-        required: true
+        required: false
       WEB_PUSH_PRIVATE_KEY:
         required: true
   workflow_dispatch:
@@ -38,6 +39,7 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   send:
@@ -47,6 +49,16 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      # Opt in after provisioning the four service accounts. An enabled WIF failure stops the job.
+      - uses: google-github-actions/auth@v3
+        if: vars.WIF_ENABLED == 'true'
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT_PUSH_NOTIFICATIONS }}
+      - uses: google-github-actions/auth@v3
+        if: vars.WIF_ENABLED != 'true'
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
       - uses: actions/setup-node@v4
         with:
@@ -64,7 +76,6 @@ jobs:
 
       - name: Send
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}
           TZ: Asia/Jerusalem
         run: node "$RUNNER_TEMP/tank-push/push.mjs" ${{ inputs.prices && '--prices' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }}
@@ -72,6 +83,5 @@ jobs:
       - name: Android monthly recap
         if: ${{ !cancelled() && !inputs.prices }}
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           TZ: Asia/Jerusalem
         run: node "$RUNNER_TEMP/tank-push/push.mjs" --monthly ${{ inputs.dry_run && '--dry-run' || '' }}
