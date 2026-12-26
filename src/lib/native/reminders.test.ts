@@ -48,6 +48,7 @@ it('keeps the tire alarm separate from recurring reminders and replaces it on sn
   await reconcileNativeReminders('alice', [], () => true);
   await syncTireSnooze(at, false, () => true);
   expect(LocalNotifications.schedule).toHaveBeenCalledTimes(1);
+  expect(pending[0].smallIcon).toBe('ic_tire_air');
   expect(pending[0].schedule?.at).toEqual(new Date(at));
   await syncTireSnooze(at + 5000, true, () => true);
   expect(pending).toHaveLength(1);

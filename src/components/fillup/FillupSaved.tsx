@@ -5,7 +5,7 @@ import { consumption, num, price } from "../../lib/format";
 import { consumptionComparison } from "../../lib/consumptionPresentation";
 import { Button } from "../Button";
 import { NumericInput } from "../NumericInput";
-import { CloseIcon, CheckIcon, GaugeIcon, ChevronEnd } from "../icons";
+import { CloseIcon, CheckIcon, TireAirIcon, ChevronStart } from "../icons";
 import { ConsumptionValue, Distance, Money, NumRun, NumericText, Percent, Quantity } from "../Fmt";
 
 export interface SavedFillupResult {
@@ -160,7 +160,7 @@ export function FillupSaved({ result, units, deadline, showUndo, writeState, und
         {pumpError ? <p id="fillup-pump-error" className="fillup-pump-error" role="alert"><NumericText>{pumpError}</NumericText></p> : null}
       </section> : null}
       {tireAirSetup && <button type="button" className="tire-air-entry" onClick={tireAirSetup.onOpen}>
-        <GaugeIcon size={20} /> <span>{tireAirSetup.configured ? "עריכת תזכורת לניפוח צמיגים" : "הגדרת תזכורת לניפוח צמיגים"}</span><ChevronEnd size={17} />
+        <TireAirIcon size={24} /> <span>{tireAirSetup.configured ? "עריכת תזכורת לניפוח צמיגים" : "הגדרת תזכורת לניפוח צמיגים"}</span><ChevronStart size={17} />
       </button>}
     </div>
     <footer ref={footerRef} className="fillup-bottom-bar fillup-saved-bottom">

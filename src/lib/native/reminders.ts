@@ -36,7 +36,7 @@ export function syncTireSnooze(deadline: number | null, ask: boolean, current: (
     }
     if (!current() || display !== 'granted' || deadline <= Date.now()) return false;
     await LocalNotifications.schedule({ notifications: [{
-      id: TIRE_AIR_ID, title: 'תזכורת לניפוח צמיגים', body: 'מילאת אוויר בצמיגים?',
+      id: TIRE_AIR_ID, smallIcon: 'ic_tire_air', title: 'תזכורת לניפוח צמיגים', body: 'מילאת אוויר בצמיגים?',
       schedule: { at: new Date(deadline), allowWhileIdle: true },
       isExactNotification: false, extra: { deadline },
     }] });

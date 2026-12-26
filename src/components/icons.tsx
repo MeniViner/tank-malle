@@ -10,6 +10,17 @@ function Svg({ size = 24, children, ...rest }: IconProps) {
 
 /** The complete symbol set from design/v2/prototype.html; no external icon runtime. */
 
+/** Wheel, air hose and pressure gauge. Keep in sync with ic_tire_air.xml. */
+export const TireAirIcon = (props: IconProps) => (
+  <Svg strokeWidth={1.8} {...props}>
+    <circle cx="8.5" cy="14.5" r="7" strokeWidth="2.4" />
+    <circle cx="8.5" cy="14.5" r="3" />
+    <path d="M15.5 15h2a2 2 0 0 0 2-2V9" />
+    <circle cx="18.5" cy="5.5" r="3.7" />
+    <path d="m18 6 1.5-1.5" />
+  </Svg>
+);
+
 export const PumpIcon = (props: IconProps) => (
   <Svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
     <path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M3 21h13"/><path d="M7 8h5"/><path d="M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/>

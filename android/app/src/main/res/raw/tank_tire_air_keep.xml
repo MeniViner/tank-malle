@@ -1,0 +1,2 @@
+<!-- Capacitor resolves notification icons by resource name. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_tire_air" />

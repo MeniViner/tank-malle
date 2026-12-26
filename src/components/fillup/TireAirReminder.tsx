@@ -10,7 +10,7 @@ import {
   tireAirDueOnFinish, respondToTireAir, type TireAirPlan,
 } from '../../lib/tireAirReminder';
 import { Button } from '../Button';
-import { BellIcon, ChevronEnd, CloseIcon, GaugeIcon } from '../icons';
+import { BellIcon, ChevronStart, CloseIcon, TireAirIcon } from '../icons';
 import { Sheet } from '../Sheet';
 import { TireAirContext, type TireAirControls } from './tireAirContext';
 import './tire-air.css';
@@ -181,7 +181,7 @@ export function TireAirReminderProvider({ children }: { children: ReactNode }) {
 
 function TireAirHeader({ title, subtitle, onClose }: { title: string; subtitle?: string; onClose?: () => void }) {
   return <div className="tire-air-header">
-    <span className="tire-air-gauge" aria-hidden="true"><GaugeIcon size={30} /></span>
+    <span className="tire-air-gauge" aria-hidden="true"><TireAirIcon size={30} /></span>
     <div>{subtitle && <p>{subtitle}</p>}<h2>{title}</h2></div>
     {onClose && <button type="button" className="tm-icon-button tm-sheet-close" aria-label="סגירה" onClick={onClose}><CloseIcon size={20} /></button>}
   </div>;
@@ -201,7 +201,7 @@ function TireAirSetup({ plan, onClose, onSave, onDisable }: {
         <bdi>{n}</bdi><span>תדלוקים</span>
       </button>)}
     </div>
-    {!custom ? <button type="button" className="tire-air-custom" onClick={() => { setCustom(true); setInterval(''); }}>בחירת מספר אחר<ChevronEnd size={17} /></button> :
+    {!custom ? <button type="button" className="tire-air-custom" onClick={() => { setCustom(true); setInterval(''); }}>בחירת מספר אחר<ChevronStart size={17} /></button> :
       <label className="tire-air-custom">מספר תדלוקים<input autoFocus type="text" inputMode="numeric" value={interval} onChange={e => setInterval(e.currentTarget.value)} dir="ltr" /></label>}
     <Button full variant="ink" disabled={!VALID_TIRE_INTERVAL(value)} onClick={() => onSave(value)}>{plan ? 'שמירת תזכורת' : 'הפעלת תזכורת'}</Button>
     {plan && <Button full variant="ghost" onClick={onDisable}>כיבוי תזכורת</Button>}
