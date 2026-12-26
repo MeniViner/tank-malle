@@ -8,6 +8,22 @@ const b:DisplayResult={...a,values:{odometer:'128460'}};
 const empty:DisplayResult={status:'unreadable',candidates:0};
 const pump:DisplayResult={...a,values:{total:'280',liters:'40'}};
 
+it('offers a fresh isolated pump read late in a live session only for confirmation',()=>{
+  const late={frames:4,elapsedMs:33500};
+  const frame=(r:DisplayResult,live=late,ms=6421,prior?:Evidence)=>
+    decide(prior,r,4,27000,27000+ms,0,27000,live).action;
+  expect(frame(pump)).toBe('suggest');
+  expect(frame(pump,{...late,frames:3})).toBe('hold');
+  expect(frame(pump,{...late,elapsedMs:4999})).toBe('hold');
+  expect(frame({...pump,review:'rival'})).toBe('hold');
+  expect(frame(a)).toBe('hold');
+  expect(frame(empty)).toBe('reset');
+  expect(frame(pump,late,8000)).toBe('expired');
+  const prior=decide(undefined,pump,3,26000,26900,0,26000).next;
+  expect(frame(pump,late,500,prior)).toBe('deliver');
+  expect(frame({...pump,values:{total:'282',liters:'40'}},late,500,prior)).toBe('conflict');
+});
+
 function replay(results:DisplayResult[],last=128100,step=2180,work=2000){
   let evidence:Evidence|undefined;
   return results.map((result,i)=>{

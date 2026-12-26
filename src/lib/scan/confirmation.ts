@@ -21,7 +21,8 @@ export function needsReview(v:DisplayReading,last:number) {
 // Only explicitly measured, back-to-back worker time can qualify for slow
 // recovery. No extension of automatic acceptance, cloud waits or pump pairs.
 export function decide(previous:Evidence|undefined, result:DisplayResult, id:number,
-  captured:number, now:number, last:number, dispatched?:number):Decision {
+  captured:number, now:number, last:number, dispatched?:number,
+  live?:{frames:number;elapsedMs:number}):Decision {
   if(![captured,now,id].every(Number.isFinite) || now-captured>=8000 || now<captured ||
     (dispatched!==undefined && (dispatched<captured || dispatched-captured>750)))
     return {action:'expired'};
@@ -47,6 +48,11 @@ export function decide(previous:Evidence|undefined, result:DisplayResult, id:num
   // A changed observation breaks the streak. Do not silently deliver
   // the next matching pair immediately after a competing reading.
   if(prior&&prior.signature!==signature)next.review=true;
+  // A slow live pump session may finish without a second matching frame.
+  // Offer only the current, fresh, unchallenged read for explicit review.
+  // Never recover an old best sample or promote a single frame to delivery.
+  if(!previous && 'total' in v && !review && live && live.frames>=4 && live.elapsedMs>=5000)
+    return {action:'suggest'};
   if(!prior || prior.signature!==signature)
     return {action:expired?'expired':prior?'conflict':'hold',next};
   // A gap requires a fresh pair, but it cannot clear a challenge in this streak.

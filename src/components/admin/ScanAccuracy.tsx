@@ -203,7 +203,9 @@ function Problem({ row, investigation = false }: { row: ScanSampleRow; investiga
   return <div className="admin-scan-problem">
     <div><strong>{investigation ? (PLATFORM[row.platform] ?? row.platform) : attemptNames[attemptClass(row)]} · {KIND[row.kind]}</strong><small><NumericText>{`${dayMonthShort(row.createdAt)} · ${SOURCE[row.source]} · ניסיון ${row.attempt} · ${row.appVersion}`}</NumericText></small></div>
     <p>נשמר <Num>{row.final ?? '—'}</Num>{offeredReading(row) ? <> · {row.evidence?.response==='confirmed'?'אושר':row.evidence?.offered ? 'הוצע' : row.outcome === 'read' ? 'הוצג בדיווח ישן' : 'ניחוש'} <Num>{offeredReading(row)}</Num></> : null}{row.confidence != null ? <> · ביטחון <Num>{num(row.confidence, 2)}</Num></> : null}</p>
-    {investigation && <small>{row.evidence ? [row.evidence.capture,row.evidence.recognition,row.evidence.reason,row.evidence.delivery,row.evidence.response,row.evidence.stage,
+    {investigation && row.evidence?.recognition==='read' && row.evidence.decision==='hold' && !row.evidence.offered &&
+      <small>המנוע המקומי זיהה ערך והמתין לקריאה נוספת. לא הוצגה הצעה.</small>}
+    {investigation && <small>{row.evidence ? [row.evidence.capture,row.evidence.recognition,row.evidence.decision,row.evidence.reason,row.evidence.delivery,row.evidence.response,row.evidence.stage,
       ...(row.provenance?[row.provenance.total,row.provenance.liters,row.provenance.price,row.provenance.odometer]:[])].join(' · ') : 'רשומה ישנה · מקור הערכים אינו ידוע'}</small>}
     {pictures === null ? <button type="button" className="admin-link" disabled={loading} onClick={show}>{loading ? 'טוענים…' : 'הצגת מה שהמנוע ראה'}</button>
       : pictures === 'none' ? <small>לא נשמרו קטעים לניסיון הזה.</small>
