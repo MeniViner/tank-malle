@@ -115,5 +115,5 @@ def generateCarDemo = tasks.register('generateCarDemo', Exec) {
     inputs.property('demoDay', new Date().format('yyyy-MM-dd'))
     outputs.dir demoAssets
 }
-android.sourceSets.maybeCreate('qaDebug').assets.srcDir(demoAssets)
+if (!buildInfo.mode || buildInfo.mode == 'native-qa') android.sourceSets.maybeCreate('qaDebug').assets.srcDir(demoAssets)
 tasks.matching { it.name == 'preQaDebugBuild' }.configureEach { dependsOn generateCarDemo }
