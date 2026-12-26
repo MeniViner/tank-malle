@@ -51,6 +51,7 @@ test('scan attempts are recorded, labelled by the saved fill-up, and measured in
   // The person corrects the odometer by one and saves: the pump reading was right, the odometer one was corrected.
   await page.getByTestId('fillup-odometer').fill('128451');
   await page.getByRole('button', { name: /שמירת תדלוק/ }).click();
+  await page.getByTestId('fillup-saved-done').click();
   await expect(async () => {
     samples = (await mine('scanSamples')).map(d => d.data);
     expect(pick('pump', 1)).toMatchObject({ final: '287.60|40.000', result: 'manual' });
@@ -143,13 +144,13 @@ test('one fill-up is one scan session; labels survive a reload, skip an undone s
   await page.reload();
   await expect(page.getByTestId('fillup-total')).toHaveValue('287.60');
   await page.getByRole('button', { name: /שמירת תדלוק/ }).click();
-  // Reloaded right after saving, inside the undo window: the labels still arrive.
+  // Reloaded with the summary still open: the labels still arrive.
   await expect(page.getByTestId('fillup-saved-undo')).toBeVisible();
   await page.reload();
   await expect(async () => { samples = await mine(); expect(samples.filter(s => s.final !== null)).toHaveLength(3); }).toPass({ timeout: 20_000 });
   expect(samples.map(s => s.result).sort()).toEqual(['manual', 'match', 'match']);
 
-  // Saved, then undone within the five seconds: those attempts are never labelled.
+  // Saved, then deleted from the summary: those attempts are never labelled.
   await page.goto('/fillup/new'); await page.getByTestId('fillup-camera').click();
   await dialog.locator('input[aria-label="תמונת משאבה"]').setInputFiles({ name: 'pump.png', mimeType: 'image/png', buffer: await png('pump') });
   await dialog.locator('input[aria-label="תמונת קילומטראז׳"]').setInputFiles({ name: 'odometer.png', mimeType: 'image/png', buffer: await png('odometer') });
@@ -172,6 +173,7 @@ test('one fill-up is one scan session; labels survive a reload, skip an undone s
   await expect(page.getByTestId('fillup-total')).toHaveValue('285');
   await expect(async () => expect(await mine()).toHaveLength(7)).toPass();
   await page.getByRole('button', { name: /שמירת תדלוק/ }).click();
+  await page.getByTestId('fillup-saved-done').click();
   await expect(async () => { samples = await mine(); expect(samples.filter(s => s.final !== null)).toHaveLength(4); }).toPass({ timeout: 15_000 });
   const latestSession = samples.find(s => s.kind === 'pump' && s.final === null && s.attempt === 1 && samples.filter(o => o.session === s.session).length === 2 && samples.some(o => o.session === s.session && o.kind === 'odometer' && o.final !== null));
   expect(latestSession).toMatchObject({final:null,evidence:{protected:1},provenance:{applied:2,total:'manual',liters:'local'}});
