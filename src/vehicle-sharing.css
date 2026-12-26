@@ -7,3 +7,92 @@
 .tm-sharing-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:.88rem;overflow-wrap:anywhere}
 .tm-sharing-row>div{display:flex;gap:8px;flex-shrink:0}
 .tm-sharing-row button{padding:8px 10px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font-size:.8rem;white-space:nowrap}
+
+/* Browser/PWA sharing screen only. The native layout above is unchanged. */
+.vs-page { min-height:100%; background:var(--bg); color:var(--ink); font-family:var(--font-sans); }
+.vs-wrap { max-width:680px; margin-inline:auto; padding:0 clamp(14px,4vw,24px) 24px; display:grid; gap:12px; min-width:0; }
+.vs-wrap :is(h1,h2,p) { margin:0; }
+.vs-wrap p { line-height:1.5; overflow-wrap:anywhere; }
+.vs-wrap svg { flex:none; }
+.vs-wrap :is(button,a,input,select,summary):focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
+.vs-top { display:flex; align-items:center; justify-content:space-between; min-height:52px; gap:8px; border-block-end:1px solid var(--line); font-size:14px; font-weight:700; }
+.vs-top :is(.vs-back,.vs-brand) { display:flex; align-items:center; gap:6px; min-height:44px; }
+.vs-top .vs-brand { white-space:nowrap; }
+.vs-brand > span,.vs-icon,.vs-avatar { display:grid; place-items:center; flex:none; }
+.vs-brand > span { width:24px; height:24px; border-radius:7px; background:var(--accent); color:var(--accent-contrast); }
+.vs-heading { isolation:isolate; position:relative; overflow:hidden; padding-block:4px 2px; }
+.vs-heading h1 { font:700 clamp(42px,12vw,62px)/1.04 var(--font-display); overflow-wrap:anywhere; }
+.vs-heading p { color:var(--ink-2); font-size:clamp(14px,4vw,17px); margin-block-start:5px; }
+.vs-heading h1:focus { outline:none; }
+.vs-road { inline-size:clamp(90px,28vw,140px); position:absolute; z-index:-1; inset-inline-end:0; inset-block-start:0; color:color-mix(in srgb,var(--accent) 38%,transparent); pointer-events:none; }
+.vs-segments { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding:4px; background:var(--surface-2); border:1px solid var(--line); border-radius:15px; }
+.vs-segments button { display:flex; align-items:center; justify-content:center; gap:7px; min-height:44px; border-radius:11px; padding:4px; font-weight:700; }
+.vs-segments button[aria-pressed=true] { background:var(--surface); box-shadow:0 1px 5px #0002; }
+.vs-segments button[aria-pressed=true]::before { content:""; inline-size:7px; block-size:7px; flex:none; border-radius:50%; background:var(--accent); }
+.vs-card,.vs-owner,.vs-folds { min-width:0; border-radius:18px; }
+.vs-card,.vs-folds { background:var(--surface); border:1px solid var(--line); }
+.vs-card,.vs-owner { display:grid; gap:10px; padding:12px; }
+.vs-card p,.vs-folds p { color:var(--ink-2); }
+.vs-card-title { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.vs-card-title h2,.vs-folds summary strong,.vs-composer legend { font-size:clamp(16px,4.55vw,22px); line-height:1.25; font-weight:750; }
+.vs-owner { background:radial-gradient(ellipse at top right,#40361e,transparent 77%),#25211a; color:#fff; padding:13px; }
+.vs-owner > p { color:#f2e7d0; }
+.vs-owner :is(button,select,summary):focus-visible { outline-color:#ffe199; }
+.vs-picker { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:9px; cursor:pointer; }
+.vs-picker > span:nth-child(2) { min-width:0; display:grid; }
+.vs-picker small { color:#ecdfc4; font-size:.8rem; }
+.vs-picker select { font-size:clamp(16px,4.8vw,22px); font-weight:750; min-height:44px; width:100%; min-width:0; padding:0; appearance:none; background:transparent; color:#fff; border:0; cursor:pointer; }
+.vs-picker option { color:#16130c; background:#fff; }
+.vs-icon { color:var(--warning-ink); background:var(--warning-soft); inline-size:38px; block-size:38px; border-radius:11px; }
+.vs-owner .vs-icon { inline-size:42px; block-size:42px; color:var(--accent-contrast); background:var(--accent); }
+.vs-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; padding:6px 10px; font:700 14px/1.3 var(--font-sans); border:1px solid var(--line-control); border-radius:10px; text-align:center; color:var(--ink); cursor:pointer; }
+.vs-button.vs-primary { background:var(--accent); color:var(--accent-contrast); border-color:transparent; }
+.vs-button.vs-plain { justify-self:start; border-color:transparent; padding-inline:0; }
+.vs-button:disabled,.vs-segments button:disabled,.vs-picker select:disabled { opacity:.62; cursor:not-allowed; }
+.vs-wrap summary { min-height:44px; cursor:pointer; list-style:none; }
+.vs-wrap summary::-webkit-details-marker { display:none; }
+.vs-wrap details[open] > summary > svg:last-child { transform:rotate(180deg); }
+.vs-permissions { color:#ffe4a5; }
+.vs-permissions summary { display:flex; align-items:center; gap:8px; font-size:.89rem; font-weight:700; }
+.vs-permissions > p { font-size:.88rem; padding-block:0 6px; }
+.vs-pill { width:fit-content; color:var(--ink-2); background:var(--surface-2); border-radius:50px; padding:3px 8px; font-size:12px; line-height:1.3; font-weight:700; white-space:nowrap; }
+.vs-pill[data-tone=pending] { color:var(--warning-ink); background:var(--warning-soft); }
+.vs-pill[data-tone=approved] { color:#285333; background:#e0eddf; }
+.vs-action-row,.vs-person,.vs-actions { display:flex; align-items:center; gap:6px; min-width:0; }
+.vs-action-row { justify-content:space-between; flex-wrap:wrap; padding-block:4px; }
+.vs-action-row + .vs-action-row { border-block-start:1px solid var(--line); padding-block-start:8px; }
+.vs-action-row bdi { overflow-wrap:anywhere; }
+.vs-person { flex:1 1 100px; }
+.vs-person strong,.vs-person small { display:block; }
+.vs-person small { color:var(--ink-2); font-size:.75rem; }
+.vs-avatar { inline-size:34px; block-size:34px; border:1px solid var(--line); background:var(--bg); border-radius:50%; }
+.vs-actions { flex-wrap:wrap; }
+.vs-folds details + details { border-block-start:1px solid var(--line); }
+.vs-folds summary { padding:6px 12px; display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:8px; }
+.vs-folds summary > svg:last-child { grid-column:4; }
+.vs-folds details > div { padding:0 12px 10px; }
+.vs-guest-title { justify-content:flex-start; align-items:center; }
+.vs-guest-title h2 { flex:1 1 85px; overflow-wrap:anywhere; }
+.vs-info,.vs-feedback { display:flex; align-items:flex-start; gap:8px; background:var(--surface-2); color:var(--ink-2); border-radius:12px; padding:10px 11px; }
+.vs-info svg { margin-block-start:2px; }
+.vs-feedback[hidden] { display:none; }
+.vs-wrap .vs-error { color:var(--danger-ink); background:var(--danger-soft); }
+.vs-attribution { font-size:.85rem; }
+.vs-grant-actions { display:flex; align-items:flex-start; gap:8px; flex-wrap:wrap; }
+.vs-grant-actions > .vs-primary { flex:1 1 140px; }
+.vs-manage summary { display:flex; align-items:center; font-weight:700; }
+.vs-composer fieldset { display:grid; gap:8px; border:0; padding:0; min-inline-size:0; }
+.vs-composer legend { padding:0 0 9px; }
+.vs-choice { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px; padding:9px; min-height:54px; border:1px solid var(--line-control); border-radius:11px; line-height:1.35; cursor:pointer; }
+.vs-choice[data-selected=true] { border-color:var(--warning-ink); background:var(--accent-soft); }
+.vs-choice small { display:block; color:var(--ink-2); font-size:.82rem; }
+.vs-choice input { accent-color:var(--warning-ink); inline-size:16px; block-size:16px; }
+.vs-field,.vs-link { display:grid; gap:5px; min-inline-size:0; font-weight:650; }
+.vs-field input,.vs-link input { min-height:44px; width:100%; min-width:0; border:1px solid var(--line-control); border-radius:9px; padding:6px 9px; background:var(--surface); color:var(--ink); font-size:16px; }
+.vs-link { grid-template-columns:minmax(0,1fr) auto; margin-block-start:4px; }
+@media (min-width:600px) {
+  .vs-wrap { gap:16px; }
+  .vs-card,.vs-owner { padding:16px; }
+  .vs-folds summary { padding-inline:16px; }
+  .vs-folds details > div { padding-inline:16px; }
+}
