@@ -54,6 +54,24 @@ describe('official dated notices', () => {
     const snapshot = await readPublicPrices(CHECKED_AT, fetcher);
     expect(snapshot.notices.map(p => [p.price, p.via])).toEqual([[7.35, 'public-reader']]);
   });
+  it('uses the optional official attachment after an unreadable page and reader', async () => {
+    const readAttachment = vi.fn(async url => url === NOVEMBER.url ? NOVEMBER_BODY : null);
+    const result = await readPublicPrices(CHECKED_AT, async () => new Response('<html></html>'), readAttachment);
+    expect(result.notices).toMatchObject([{ price: 7.35, url: NOVEMBER.url, via: 'direct' }]);
+  });
+  it('does not revive an explicitly cancelled page with a still-hosted attachment', async () => {
+    const readAttachment = vi.fn(async (url: string) => url === FIFTH.url ? NOVEMBER_FIFTH_BODY : null);
+    const result = await readPublicPrices(CHECKED_AT, async url => {
+      const address = String(url);
+      if (address.includes('collectors')) return new Response(FIFTH.url);
+      if (address.endsWith(FIFTH.url)) return new Response('הודעה זו בוטלה');
+      if (address === NOVEMBER.url) return new Response(NOVEMBER_BODY);
+      return new Response('', { status: 404 });
+    }, readAttachment);
+    expect(readAttachment).not.toHaveBeenCalledWith(FIFTH.url);
+    expect(result.checkedUrls).toContain(FIFTH.url);
+    expect(result.notices.some(p => p.url === FIFTH.url)).toBe(false);
+  });
   it('does not withdraw a confirmed notice when both routes return an unreadable shell', async () => {
     const later = CHECKED_AT + 3000;
     const snapshot = await readPublicPrices(later, async url => new Response(

@@ -203,7 +203,11 @@ async function read(url: string, fetcher: typeof fetch, via: 'direct' | 'public-
   } catch { return null; }
 }
 
-export async function readPublicPrices(now = Date.now(), fetcher: typeof fetch = fetch): Promise<PublicPriceSnapshot> {
+export async function readPublicPrices(
+  now = Date.now(),
+  fetcher: typeof fetch = fetch,
+  readAttachment?: (noticeUrl: string) => Promise<string | null>,
+): Promise<PublicPriceSnapshot> {
   const index = await read(PRICE_NEWS_URL, fetcher) ?? await read(PRICE_NEWS_URL, fetcher, 'public-reader');
   const [year, month] = israelMonthKey(now).split('-').map(Number);
   const fallback = [-1, 0, 1].map(offset => announcementTarget(Date.UTC(year, month - 1 + offset, 15)).url);
@@ -215,11 +219,21 @@ export async function readPublicPrices(now = Date.now(), fetcher: typeof fetch =
       page = await read(url, fetcher, 'public-reader');
       parsed = page && parsePublicNotice(page.body);
     }
+    const cancelled = [direct, page].some(result => result &&
+      /(?:הודעה זו|ההודעה על (?:עדכון|שינוי) מחירי הדלק) בוטלה/.test(plainText(result.body)));
+    // Only the scheduled Node job supplies this additional official-source route.
+    // A still-hosted older attachment must not revive an explicitly cancelled notice.
+    if (!parsed && !cancelled && readAttachment) {
+      const body = await readAttachment(url);
+      const attachment = body && parsePublicNotice(body);
+      if (body && attachment) {
+        page = { body, via: 'direct' };
+        parsed = attachment;
+      }
+    }
     if (!page || !parsed) {
       // A 200 response can be an empty shell. Only an explicit cancellation
       // can withdraw the previous notice when neither route has a dated price.
-      const cancelled = [direct, page].some(result => result &&
-        /(?:הודעה זו|ההודעה על (?:עדכון|שינוי) מחירי הדלק) בוטלה/.test(plainText(result.body)));
       return { url, checked: cancelled, reading: null };
     }
     if (now - parsed.effectiveFrom > 100 * DAY || parsed.effectiveFrom - now > 45 * DAY) {

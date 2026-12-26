@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { parseAnnouncement, planWrite } from "./updateFuelPrices.mjs";
+import { describe, expect, it, vi } from "vitest";
+import { normalizePdfNotice, officialPdfUrl, parseAnnouncement, planWrite, readPriceWithRetries } from "./updateFuelPrices.mjs";
+import { parsePublicNotice } from "../src/lib/prices/publicSource";
 
 /**
  * The parser behind the nightly price job.
@@ -55,6 +56,43 @@ describe("the ministry's monthly announcement", () => {
   it("rejects an implausible figure — a parse that went wrong", () => {
     const nonsense = SEPTEMBER_2026.replace("8.25 ש\"ח", "82.50 ש\"ח");
     expect(parseAnnouncement(nonsense)).toBeNull();
+  });
+});
+
+describe('official attachment fallback', () => {
+  it('builds a PDF URL for the exact official notice slug only', () => {
+    expect(officialPdfUrl('https://www.gov.il/he/pages/fuel-december-2026'))
+      .toBe('https://www.gov.il/BlobFolder/news/fuel-december-2026/he/fuel-december-2026.pdf');
+    expect(officialPdfUrl('https://example.test/he/pages/fuel-december-2026')).toBeNull();
+    expect(officialPdfUrl('https://www.gov.il/he/pages/fuel-december-2026?path=elsewhere')).toBeNull();
+  });
+
+  it('repairs RTL extraction without guessing a date or confusing the mainland and Eilat surcharges', () => {
+    const extracted = `בחצות שבין שני לשלישי (\u202a )01.12.2026\u202cיעודכן המחיר.
+      בנזין 95 בשירות עצמי לא יעלה על 7.61ש"ח.תוספת בעד שירות מלא תעמוד על 26אגורות.
+      בנזין 95 בשירות עצמי באילת לא יעלה על 6.45ש"ח. תוספת בעד שירות מלא תעמוד על 22אגורות.`;
+    expect(parsePublicNotice(normalizePdfNotice(extracted)))
+      .toMatchObject({ price: 7.61, fullService: 7.87, effectiveFrom: Date.parse('2026-11-30T22:00:00Z') });
+    expect(parsePublicNotice(normalizePdfNotice(extracted.replace('01.12.2026', '01.12.2026-04.12.2026')))).toBeNull();
+    expect(parsePublicNotice(normalizePdfNotice(extracted.replace('בחצות', 'אם הצו יאושר, בחצות')))).toBeNull();
+  });
+});
+
+describe('source-only retries', () => {
+  it('stops after a successful retry and does not wait the second interval', async () => {
+    const read = vi.fn().mockRejectedValueOnce(new Error('temporary source failure')).mockResolvedValueOnce({ notices: [] });
+    const wait = vi.fn().mockResolvedValue(undefined);
+    expect((await readPriceWithRetries(read, wait)).reading).toEqual({ ok: true, notices: [] });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(wait.mock.calls).toEqual([[25000]]);
+  });
+
+  it('reports the final failure after exactly three reads', async () => {
+    const read = vi.fn().mockRejectedValue(new Error('source unavailable'));
+    const wait = vi.fn().mockResolvedValue(undefined);
+    expect((await readPriceWithRetries(read, wait)).reading).toEqual({ ok: false, error: 'source unavailable' });
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(wait.mock.calls).toEqual([[25000], [60000]]);
   });
 });
 
