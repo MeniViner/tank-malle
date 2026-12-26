@@ -247,7 +247,8 @@ export function PhotoReader({ onDiagnostic,cloudEnabled,kind,autoOpen=false,onRe
     const session=camera.current;
     if(session){session.frames++;if(!session.best||result.status==="read"||result.sample&&(result.sample.confidence??-1)>=(session.best?.sample?.confidence??-1))session.best=result;}
     const hadEvidence=!!evidence.current;
-    const decision=decide(evidence.current,result,id,captured,performance.now(),context?.lastOdometer??0,dispatched);
+    const decision=decide(evidence.current,result,id,captured,performance.now(),context?.lastOdometer??0,dispatched,
+      session ? {frames:session.frames,elapsedMs:Date.now()-session.start} : undefined);
     evidence.current=decision.next;
     trace.current.decision=decision.action;
     if(decision.action!=='deliver')measure(decision.action==='reset'?'invalid':decision.action);

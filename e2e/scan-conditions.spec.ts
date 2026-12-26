@@ -4,7 +4,7 @@ import {seedVehicle,setActiveVehicle,listDocuments} from './helpers/emulator';
 import {readFileSync} from 'node:fs';
 const pumpCloudFixtures=JSON.parse(readFileSync(new URL('../src/lib/scan/engine/__fixtures__/cloud-pump-pairs.json',import.meta.url),'utf8')) as {eligible:string;blocked:string};
 
-for(const mode of ['worker','offer','cloud','black','warm','missing','reset','quality','terminated','jump','expire','threshold','orientation','rapid','zero','stalledCallback']){
+for(const mode of ['latePump','worker','offer','cloud','black','warm','missing','reset','quality','terminated','jump','expire','threshold','orientation','rapid','zero','stalledCallback']){
   for(const boundary of ['worker','offer','cloud'].includes(mode)?['account','vehicle']:['local']){
     test('scan conditions '+mode+' '+boundary,async({page})=>{
       if(mode==='threshold'){
@@ -29,7 +29,7 @@ for(const mode of ['worker','offer','cloud','black','warm','missing','reset','qu
       await page.goto('/fillup/new');
       await page.getByTestId('fillup-camera').click();
       const dialog=page.getByRole('dialog');
-      await dialog.getByRole('button',{name:'דילוג לקילומטראז׳'}).click();
+      if(mode!=='latePump')await dialog.getByRole('button',{name:'דילוג לקילומטראז׳'}).click();
       await page.evaluate(mode=>{
         const state=window as typeof window & {calls:number;pendingCloud?:boolean;late?:()=>void;streams:MediaStream[];workers:number;aborted?:boolean};
         state.calls=state.workers=0;state.streams=[];
@@ -48,12 +48,13 @@ for(const mode of ['worker','offer','cloud','black','warm','missing','reset','qu
           constructor(){state.workers++;}
           postMessage(){
             const n=++state.calls;
-            const data=mode==='cloud'?{status:'unreadable',cloudCrop:{width:10,height:10,data:new Uint8Array(100)}}:
+            const data=mode==='latePump'?(n===4?{status:'read',values:{total:'280.00',liters:'40.000'},confidence:.48}:{status:'unreadable',candidates:0}):
+              mode==='cloud'?{status:'unreadable',cloudCrop:{width:10,height:10,data:new Uint8Array(100)}}:
               {status:'read',values:{odometer:['jump','offer','expire'].includes(mode)?'574000':'174200'},confidence:.64};
             const deliver=()=>this.onmessage?.(new MessageEvent('message',{data}));
             if(['worker','threshold','orientation','rapid'].includes(mode)&&n===2)state.late=deliver;
             else if(['threshold','orientation','rapid'].includes(mode)&&n>3)return;
-            else setTimeout(deliver,30);
+            else setTimeout(deliver,mode==='latePump'?1350:30);
           }
           terminate(){state.workers--;}
         } as unknown as typeof Worker;
@@ -72,6 +73,14 @@ for(const mode of ['worker','offer','cloud','black','warm','missing','reset','qu
         }});
       },mode);
       await dialog.getByRole('button',{name:'פתיחת מצלמה',exact:true}).click();
+      if(mode==='latePump'){
+        const review=dialog.getByRole('group',{name:'הצעת משאבה'});
+        await expect(review).toBeVisible({timeout:15000});
+        await expect(dialog.getByText('המשאבה נקראה')).toHaveCount(0);
+        await review.getByRole('button',{name:/אישור/}).click();
+        await expect(dialog.getByText('המשאבה נקראה')).toBeVisible();
+        return;
+      }
       const approve=dialog.getByRole('button',{name:/אישור.*574000/});
       if(['offer','jump','expire'].includes(mode)){
         await expect(approve).toBeVisible();
